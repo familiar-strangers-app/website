@@ -49,6 +49,15 @@ async function once(ask, limitMs) {
 // It's sent as whoever is signed in, so once the member who pressed has gone it isn't tried again.
 export const sendSame = ask => read(ask, null, sameMember());
 
+// A write that can be sent twice, when another of the member's own saves is at the same rows: the database gives one of the two
+// up whole (40P01, 40001), and it goes through once the other is done. So it's sent once more, on those two answers only.
+export async function sendTurn(ask, still) {
+  const r = await read(ask, null, still);
+  if (!r.error || !['40P01', '40001'].includes(r.error.code)) return r;
+  await wait(timing.pauseMs);
+  return still() ? read(ask, null, still) : r;
+}
+
 // Has the member signed in here gone since? const mine = sameMember(); …later, mine(). lib.js's memberLeft() says when.
 let turn = 0;
 export const nextMember = () => { turn++; };

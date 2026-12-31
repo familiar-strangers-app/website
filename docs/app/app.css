@@ -1791,6 +1791,31 @@ dialog.showdlg:focus{outline:none}
 dialog.showdlg::backdrop{background:var(--scrim)}
 .showdlg .showmode .showname{font:900 var(--text-head)/1.15 var(--head)}
 body:has(>dialog.showdlg){overflow:hidden}
+/* what an open card asks (new-look 120): a sheet along the bottom of a phone, a box on a computer */
+dialog.setdlg.persondlg.asksheet h2{display:block;min-height:0;margin:0;font:900 var(--text-name)/1.15 var(--head);overflow-wrap:anywhere}
+.asksheet h2:focus{outline:none}
+dialog.setdlg.persondlg.asksheet p{margin:18px 0 0;font-size:var(--text-note)}
+dialog.setdlg.persondlg.asksheet .askwhy{margin:0 0 6px;font-size:var(--text-small);font-weight:700;color:var(--pink-deep)}
+.asksheet .asktop{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.asksheet .asktop>h2{min-width:0}
+.asksheet .cardhead{margin-top:18px}
+.asksheet .cardhead .avatar.lg{width:64px;height:64px;font-size:21px}
+dialog.setdlg.persondlg.asksheet .cardhead p{margin:0;font-size:var(--text)}
+dialog.setdlg.persondlg.asksheet .cardhead .name{font:900 24px/1.2 var(--head)}
+dialog.setdlg.persondlg.asksheet .cardhead .handle{font-weight:700}
+dialog.setdlg.persondlg.asksheet .cardhead .hint{font-size:var(--text-small)}
+.asksheet .cardrows{margin-top:12px}
+.askbtns{display:grid;grid-template-columns:1.4fr 1fr;gap:10px;margin-top:20px}
+.askbtns.even{grid-template-columns:1fr 1fr}
+.askbtns.one{grid-template-columns:1fr}
+.askbtns .btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px}
+.askbtns.even .icon{fill:currentColor;color:var(--pink-deep)}
+dialog.setdlg.persondlg.asksheet .askbtns+div+.hint{margin-top:14px;font-size:var(--text-small)}
+dialog.setdlg.persondlg.asksheet .askbad{margin-top:14px;color:var(--red)}
+.asksheet .saybox{margin-top:18px}
+dialog.setdlg.persondlg.asksheet .saybox p{margin-top:4px}
+@media (max-width:699px){dialog.setdlg.persondlg.asksheet{padding:20px 18px 24px}}
+@media print{dialog.asksheet{display:none}}
 @media print{
   body.showing .showtop,body.showing .facetabs,body.showing .cardfaces,body.showing .linkbox,body.showing .acts,body:has(>dialog.showdlg)>#app{display:none!important}
   body.showing .showcard{break-inside:avoid}
@@ -1839,6 +1864,38 @@ dialog.setdlg.persondlg.holddlg.workgone{margin-top:120px}@media (max-width:699p
 .bizopt b{display:block}.bizmenu .bizopt .hint{display:block;margin:0;font-size:var(--text-small)}
 .bizopt:hover,.bizopt[aria-selected=true]{background:var(--pale)}
 /* ==== end of work emails ==== */
+/* ==== what you do (new-look 103): the roles page, the row on "You", the line on the profile, the box to pick one ==== */
+.rolepage>h1+p{margin:8px 0 0}
+.rolepage .sechead{min-height:36px;margin:30px 0 8px;padding-bottom:7px}.rolepage .sechead h2{border:0;padding:0}
+.rolerow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:var(--line-thin) solid var(--grey-line)}
+.rolerow>b{min-width:0;overflow-wrap:anywhere}
+.rolerow .btn{min-height:44px;flex:none;display:inline-flex;align-items:center}
+.rolerow .ends{display:flex;gap:8px;flex:none}
+.rolepage .iconbtn.sq{width:44px;height:44px}
+.rolebiz{display:flex;align-items:center;gap:12px;min-width:0}
+.rolebiz>span:last-child{min-width:0;overflow-wrap:anywhere}.rolebiz .logo.sm{width:36px;height:36px;font-size:var(--text-label)}.rolebiz .logo:not(:has(img,svg)){background:#f3f3f3}
+.rolebiz b,.rolebiz .hint{display:block}
+.rolepage .rolespot .hint{margin:0;font-size:var(--text-small)}.rolepage .rolespot>p.hint{margin-top:8px}
+.rolerow+.notsaved{margin:8px 0}
+.roleadd{margin:12px 0 0}.roleadd .btn{min-height:44px}
+.rolenote{border:var(--line) solid var(--ink);padding:12px 14px;margin:16px 0 0}.rolenote:focus{outline:none}
+.namerole .rolerow{padding:4px 0;border-bottom:var(--line) solid var(--ink)}.namerole .btn{min-height:0}
+.namerole .hint{margin:1px 0 0}
+.mypage-role:empty,.mypage-others:empty,.roleline:empty{display:none}
+.mypage-others{overflow-wrap:anywhere}.mypage-others .link{font-size:inherit;padding:0}
+.editp .roleline{margin:5px 0 0}
+dialog.setdlg.persondlg.holddlg.rolepick{padding:24px 26px;margin-top:120px}
+dialog.rolepick h2{margin:0}
+.rolefind{display:flex;align-items:center;gap:8px;border-bottom:var(--line) solid var(--ink);margin-top:14px;padding:6px 4px}
+.rolefind:focus-within{background:var(--pale);border-color:var(--pink-deep)}
+.rolefind .icon{flex:none}.rolefind input,.rolefind input:focus{border:0;outline:none;background:transparent;padding:4px 2px;min-width:0;flex:1;font:var(--text-field) var(--mono)}
+.roleopt{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 0;cursor:pointer}
+.roleopt input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--pink-deep)}
+.roleopt>span{min-width:0;overflow-wrap:anywhere}.roleopt .hint{display:block}
+dialog.rolepick .btn[aria-disabled=true]{opacity:.45;cursor:default}
+@media (max-width:699px){dialog.setdlg.persondlg.holddlg.rolepick{margin-top:90px}}
+@media (min-width:900px){.rolefind input,.rolefind input:focus{font-size:var(--text)}}
+/* ==== end of what you do ==== */
 /* ==== cities (new-look 65c): the section on the profile, the cities page, and the picker (cities.js) ==== */
 .cityline{margin:0;overflow-wrap:anywhere}
 .mypage .cityline .hint{margin:0}

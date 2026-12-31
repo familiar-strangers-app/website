@@ -14,6 +14,8 @@ oldphoto_check.py 390
 oldphoto_check.py 1280
 profilepage_check.py 390
 profilepage_check.py 1280
+roles_check.py 390
+roles_check.py 1280
 profilestory_check.py 390
 profilestory_check.py 1280
 workemail_check.py 390
@@ -43,6 +45,8 @@ step2_check.py 1280
 sharekept_check.py
 scanask_check.py 390
 scanask_check.py 1280
+cardasks_check.py 390
+cardasks_check.py 1280
 block_check.py 390
 block_check.py 1280
 report_check.py 390

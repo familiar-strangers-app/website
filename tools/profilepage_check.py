@@ -317,16 +317,16 @@ with sync_playwright() as p:
         pg.locator('#you-edit').click(); wait(pg)
         check(W, pg.url.endswith('#/profile/name') and pg.locator('h1').inner_text() == 'You', 'the top Edit')
         shot(pg, W, 'Profilename')
-        pg.locator('input[name=city]').fill(''); pg.locator('input[name=roles]').fill('Producer'); save(pg); wait(pg, 400)
-        check(W, sent(pg, 'profiles')[-1] == {'roles': 'Producer', 'city': None, 'city_id': None}, 'what "You" sends', sent(pg, 'profiles')[-1])
-        same('"You"', 'profiles', ['city', 'city_id', 'country_code', 'roles']); check(W, pg.url.endswith('#/profile') and 'Producer · Box Brats' in pg.locator('main').inner_text(), 'back on the profile', pg.url)
+        pg.locator('input[name=city]').fill(''); pg.locator('input[name=company]').fill('Koze'); save(pg); wait(pg, 400)
+        check(W, sent(pg, 'profiles')[-1] == {'company': 'Koze', 'city': None, 'city_id': None}, 'what "You" sends', sent(pg, 'profiles')[-1])
+        same('"You"', 'profiles', ['city', 'city_id', 'country_code', 'company']); check(W, pg.url.endswith('#/profile') and 'Biz builder · Koze' in pg.locator('main').inner_text(), 'back on the profile', pg.url)
         ctx.close()
 
         # "You" after another device changed some of it: what's stored is what shows, and only what's changed here is sent
         ctx, pg = open_page(W)
         pg.evaluate("Object.assign(window.__MOCK.tables.profiles[0], { handle: 'newhandle', roles: 'DJ', company: 'Koze' })")
         pg.locator('#you-edit').click(); wait(pg, 500)
-        check(W, [pg.locator(f'input[name={k}]').input_value() for k in ('handle', 'roles', 'company')] == ['newhandle', 'DJ', 'Koze'], '"You" fills from an old copy')
+        check(W, [pg.locator(f'input[name={k}]').input_value() for k in ('handle', 'company')] + [pg.locator('#name-role-is').inner_text()] == ['newhandle', 'Koze', 'DJ'], '"You" fills from an old copy')
         pg.evaluate("Object.assign(window.__MOCK.tables.profiles[0], { handle: 'newer', aka: 'T' })")
         pg.locator('input[name=city]').fill('Lima'); pg.keyboard.press('Escape'); save(pg); wait(pg, 400)
         p1 = stored(pg, 'profiles')[0]

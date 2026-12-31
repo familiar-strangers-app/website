@@ -1,31 +1,33 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20261231215245';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261231215245';
-import { read, sendSame, sameMember, temporary } from './db.js?v=20261231215245';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261231215245';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261231215245';
-import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20261231215245';
-import { placePicker } from './places.js?v=20261231215245';
-import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20261231215245';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261231215245';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261231215245';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261231215245';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261231215245';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261231215245';
-import { businessWireSection } from './wire_biz.js?v=20261231215245';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261231215245';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261231215245';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261231215245';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261231215245';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261231215245';
-import { addPeopleButton } from './bizimport.js?v=20261231215245';
-import { noteDoor } from './doors.js?v=20261231215245';
-import { pubHeader, withNode, dayMonth, deletedOn, fullDay } from './pubhead.js?v=20261231215245';
-import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20261231215245';
-import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20261231215245';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20261231233310';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261231233310';
+import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20261231233310';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261231233310';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261231233310';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20261231233310';
+import { placePicker } from './places.js?v=20261231233310';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261231233310';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261231233310';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261231233310';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261231233310';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261231233310';
+import { businessWireSection } from './wire_biz.js?v=20261231233310';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261231233310';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261231233310';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261231233310';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261231233310';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261231233310';
+import { addPeopleButton } from './bizimport.js?v=20261231233310';
+import { noteDoor } from './doors.js?v=20261231233310';
+import { pubHeader, withNode, dayMonth, deletedOn, fullDay } from './pubhead.js?v=20261231233310';
+import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20261231233310';
+import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE } from './roles.js?v=20261231233310';
+import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20261231233310';
+import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20261231233310';
+import { watchAsks } from './asks.js?v=20261231233310';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261231215245';
+const STAMP = '20261231233310';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -39,7 +41,7 @@ let adm = NOT_ADMIN;   // admin_status(): on the list, code entered, staff, offi
 let unseenNotes = 0;   // in-app notes not yet seen, for the menu
 
 // Every profile column members may read (the QR token is kept secret)
-const PROFILE_COLS = 'id,handle,first_name,last_name,city,city_id,country_code,roles,company,linkedin,locale,auto_accept,searchable,find_level,find_by_email,aka,avatar_path,card_photo,pass_on,deleting_at,created_at,updated_at';
+const PROFILE_COLS = 'id,handle,first_name,last_name,city,city_id,country_code,roles,role_id,company,linkedin,locale,auto_accept,searchable,find_level,find_by_email,aka,avatar_path,card_photo,pass_on,deleting_at,created_at,updated_at';
 
 // With no screen in the address the app opens your profile; the card is one tap from there, so a share is
 // recorded only when someone chooses to show it (Tim, 18 Dec).
@@ -50,7 +52,7 @@ const route = () => partsOf(navNow && navNow.base ? navNow.base.at : location.ha
 const sentenceGap = () => locale() === 'ja' ? '' : ' ';   // two sentences side by side: Japanese has no space there
 function flash(msg, kind, ms = 3500) {
   const el = h('p', { class: 'flash ' + (kind || ''), role: 'status', text: msg });
-  (showing || document.body).append(el);   // an open card is over everything else, so it's said in there
+  (document.querySelector('dialog.asksheet[open]') || showing || document.body).append(el);   // an open card, or what it asks, is over everything else, so it's said in there
   setTimeout(() => el.remove(), ms);
   said(msg, kind);   // "Saved", after a Done or Save: the flourish, for whoever has sound on (sound.js)
 }
@@ -414,18 +416,31 @@ function untilAfter(until, first, firstDay, err) {
 // makes it the current one again, with nothing drawn or read (nav.resume). While it's beneath, the page can't move the
 // address: nav.go and nav.swap wait until the card closes, and nav.address keeps what its address has become.
 let navNow = null, navIn = null;
+let asking = null;   // what an open card of yours asks (askOverCard); it ends with the navigation
 const addressNow = () => location.hash || '#/profile';
-// The page a card is over: { nav, at: its address, crossed: the window has been narrower than a pop-up needs since }. Answers
+// Does a box on the page hold something the person put there and hasn't saved? Then the page stays as it is. Each box is
+// compared with what it held before it was first touched; `saved`, on a form, makes what's in it now the start. Words in a search box aren't anything to save.
+const boxHeld = x => ['checkbox', 'radio'].includes(x.type) ? x.checked : x.value ?? (x.textContent.trim() && x.innerHTML);
+const heldFirst = new WeakMap(), touched = new WeakSet(), BOXES = 'input,textarea,select,[contenteditable]';
+const boxIn = e => e.target.closest && e.target.closest(BOXES);
+['focusin', 'beforeinput'].forEach(on => document.addEventListener(on, e => { const x = boxIn(e); if (x && !touched.has(x)) heldFirst.set(x, boxHeld(x)); }, true));
+['input', 'change'].forEach(on => document.addEventListener(on, e => { const x = boxIn(e); if (!x) return; touched.add(x);
+  if (!heldFirst.has(x)) heldFirst.set(x, ['checkbox', 'radio'].includes(x.type) ? !x.checked : x.defaultValue ?? ''); }, true));   // never focused: a switch in Safari
+document.addEventListener('saved', e => { if (e.target.querySelectorAll) e.target.querySelectorAll(BOXES).forEach(x => heldFirst.set(x, boxHeld(x))); }, true);
+const typedBeneath = () => !!(leaveGuard && leaveGuard()) || [...app.querySelectorAll(BOXES)].some(x => x.type !== 'search' && touched.has(x) && boxHeld(x) !== heldFirst.get(x));
+// The page a card is over: { nav, at: its address, crossed: the window has been narrower than a pop-up needs since,
+// old: a request that came up over the card (asks.js) put it out of date, so it's read again as the card closes }. Answers
 // it for a card's address, and for the page's own address when the card is closing and the page is there to go back to.
 function beneath() {
   if (!navNow || !session || !me || held || closed) return null;
   const base = navNow.base;
   if (SHOWS.test(location.hash)) return base || (wideShow() && pageUnder() && !SHOWS.test(navNow.at) ? { nav: navNow, at: navNow.at, crossed: false } : null);
-  return base && base.at === addressNow() && !base.crossed && wideShow() && pageUnder() && !base.at.startsWith('#/admin') ? base : null;
+  return base && base.at === addressNow() && !base.crossed && !(base.old && !base.nav.due && !typedBeneath()) && wideShow() && pageUnder() && !base.at.startsWith('#/admin') ? base : null;
 }
 const isLoadingLine = kids => kids.length === 1 && kids[0] instanceof Element && kids[0].matches('p.hint') && kids[0].textContent === t('common.loading');
 const backToLink = to => { const a = to && document.activeElement === document.body && app.querySelector(`main a[href="${CSS.escape(to)}"]`); if (a) a.focus({ preventScroll: true }); };
 function startNav() {
+  stopAsks();
   const nav = { at: addressNow(), over: beneath(), base: null, due: null };
   if (nav.over && SHOWS.test(location.hash)) nav.base = nav.over;
   let keep = null, draws = 0;   // keep: the scroll position to put back, while a redraw is under way; draws: screens drawn
@@ -722,7 +737,8 @@ function profileReadView(at) {
         h('h1', { class: 'profname', id: 'you-name', text: fullName(p) }),
         p.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: p.aka }) }) : null,
         h('p', { class: 'handle', text: '@' + p.handle }),
-        p.roles || p.company ? h('p', { class: 'mypage-role', text: [p.roles, p.company].filter(Boolean).join(' · ') }) : null,
+        roleSpot('p', { class: 'mypage-role' }, () => [mainRole(), me && me.company].filter(Boolean).join(' · ')),
+        otherRolesLine(),
         p.city ? h('p', { class: 'hint mypage-city' }, icon('place', 13), h('span', { text: p.city })) : null,
         h('a', { class: 'btn block withsax', href: '#/card' }, icon('share', 16), h('span', { i18n: 'card.show_share_mine' })),
         citiesSection(nav, edit), birthday.el),
@@ -786,8 +802,10 @@ function cityTags(nav, add) {
 
 // Your profile as it is now: another device may have changed it since the app opened. What answers is the copy from then on.
 async function readMe(uid) {
+  const saves = roleSaves();
   const r = await read(s => sb.from('profiles').select(PROFILE_COLS).eq('id', uid).maybeSingle().abortSignal(s));
   if (r.state === 'answered' && !r.data) return { state: 'failed' };
+  if (roleSaves() !== saves) return readMe(uid);   // a role saved meanwhile may not be in it
   if (r.state === 'answered' && session && session.user.id === uid && me && me.id === uid) Object.assign(me, r.data);
   return r;
 }
@@ -1015,6 +1033,12 @@ function birthdaySection(edit) {
 }
 
 // ---------- your name, photo and what you do, at #/profile/name (new-look 04) ----------
+// The main role, and the way to the page where roles are set (new-look 103). It isn't one of the form's boxes, so its Save
+// never sends a role
+const nameRole = () => h('div', { class: 'f namerole' }, h('span', { id: 'name-role', i18n: 'profile.roles' }),
+  h('div', { class: 'rolerow' }, roleSpot('b', { id: 'name-role-is' }, () => mainRole() || t('myroles.none')),
+    roleSpot('a', { class: 'btn small ghost', id: 'name-role-go', href: '#/profile/roles', 'aria-labelledby': 'name-role-go name-role', 'aria-describedby': 'name-role-hint' }, () => t(me && me.roles ? 'settings.change' : 'common.add'))),
+  h('p', { class: 'hint', id: 'name-role-hint', i18n: 'myroles.name_hint' }));
 async function profileNameView() {
   const nav = here(), { page } = nav, uid = me.id, back = backLink('#/profile', t('nav.profile'));
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
@@ -1028,7 +1052,6 @@ async function profileNameView() {
     last_name: box('last_name', { maxlength: 80, autocomplete: 'family-name' }),
     aka: box('aka', { maxlength: 80, autocomplete: 'nickname', placeholder: t('common.optional') }),
     handle: box('handle', { required: true, maxlength: 31, autocapitalize: 'none', spellcheck: 'false' }),   // no pattern: a handle that won't do gets our words under the box, not the browser's
-    roles: box('roles', { maxlength: 500 }),
     company: box('company', { maxlength: 200, autocomplete: 'organization' })
   };
   const city = cityPicker({ value: p }), cityWas = { city: p.city || null, city_id: p.city_id || null };
@@ -1094,7 +1117,7 @@ async function profileNameView() {
     h('div', { class: 'name2' }, field('profile.first_name', f.first_name), field('profile.last_name', f.last_name)),
     field('profile.aka', f.aka, 'profile.aka_what'),
     field('profile.handle', f.handle, 'profile.handle_keeps'),
-    field('profile.roles', f.roles),
+    nameRole(),
     field('profile.company_optional', f.company, 'profile.company_hint'),
     field('profile.city_optional', city, 'cities.closest'),
     said,
@@ -1327,12 +1350,25 @@ function workLogo(b, list) {
 }
 // Every save here is sent as whoever is signed in, so none is sent, or tried again, once the member it's for has gone.
 // still: db.js's sameMember(), taken when their page was drawn.
-const GONE = 'another member is signed in';
-const sendAs = async (still, ask) => still() ? read(ask, null, still) : { state: 'failed', data: null, error: new Error(GONE) };
-// The member's own update of one confirmed work email. Answers null, or the error.
-async function saveWork(still, id, patch) {
-  const r = await sendAs(still, s => sb.from('work_emails').update(patch).eq('id', id).select('id').abortSignal(s));
+const sendAs = async (still, ask) => still() ? sendTurn(ask, still) : { state: 'failed', data: null, error: new Error(GONE) };
+// The member's own update of one confirmed work email. Answers null, or the error. The role comes back with it, into the copy
+// here and `now`: an address that arrives at a business takes the one role they have there.
+async function saveWork(still, id, patch, now) {
+  const r = await sendAs(still, s => sb.from('work_emails').update(patch).eq('id', id).select('id,title,role_id').abortSignal(s));
+  const row = still() && r.state === 'answered' && r.data && r.data[0];
+  if (row) [now, myWork.find(w => w.id === id)].forEach(w => { if (w) Object.assign(w, { title: row.title || null, role_id: row.role_id || null }); });
   return r.state !== 'answered' ? r.error : r.data && r.data.length ? null : new Error('that work email is gone');
+}
+// A work email linked or moved to a page. They have one role at a business: where they have one it stays. It's set there as it is
+// first, which makes one that came with an invite their own, so the database gives this email that role, the list's pick and all.
+// The roles are read right before, so one changed elsewhere stays too; if they can't be read, or it isn't set, nothing is saved.
+async function linkWork(still, id, patch, now) {
+  const r = still() ? await readRoles() : { error: new Error(GONE) };
+  if (r.state !== 'answered') return r.error || new Error('roles not read');
+  const { at } = roleAt(patch.business_id) || {};
+  if (!at) return saveWork(still, id, patch, now);
+  const error = await saveRoleAt(patch.business_id, { id: at.role, words: at.name }, still), { title, ...alone } = patch;
+  return error || saveWork(still, id, alone, now);
 }
 // A new address waits for the link sent to it (ticket 51): work_email_add, then the business's name as typed goes on the
 // waiting request (new-look 93). A picked page's name is saved as the typed one too, so there are words if the page goes.
@@ -1394,37 +1430,30 @@ function closeNames(list, typed) {
 let pressing = false, bizBoxes = 0;   // pressing: a finger or a mouse button is down
 addEventListener('pointerdown', () => { pressing = true; }, true);
 ['pointerup', 'pointercancel'].forEach(on => addEventListener(on, () => { pressing = false; }, true));
-function businessBox(list, was = {}) {
-  let picked = was.id || null, touched = false, chose = false, at = -1, shown = [];
-  const id = 'bizbox' + (++bizBoxes);
-  const box = h('input', { name: 'business', maxlength: 120, autocomplete: 'off', role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': id,
-    value: was.name || '', placeholder: t('work.business_ph') });
-  const menu = h('div', { class: 'bizmenu', id, role: 'listbox', 'aria-label': t('nav.businesses'), hidden: true });
-  const label = field('work.business', box, 'work.business_hint'), el = h('div', { class: 'bizbox' }, label, menu);
-  const open = on => { menu.hidden = !on; el.classList.toggle('open', on); box.setAttribute('aria-expanded', String(on)); mark(-1); };
+// A box with a list under it while something is typed. `find` answers what the list shows for what's in the box, each { go, kids }:
+// go() when it's picked, and kids to show. typed() runs at each change. open(on) shows the list or puts it away.
+function listUnder(box, el, label, find, typed) {
+  let at = -1, shown = [];
+  const id = 'listbox' + (++bizBoxes);
+  Object.entries({ autocomplete: 'off', role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': id }).forEach(([k, v]) => box.setAttribute(k, v));
+  const menu = h('div', { class: 'bizmenu', id, role: 'listbox', 'aria-label': label, hidden: true });
+  const open = on => { menu.hidden = !on; if (!on) menu.replaceChildren(); el.classList.toggle('open', on); box.setAttribute('aria-expanded', String(on)); mark(-1); };
   const mark = i => {
     at = i; [...menu.children].forEach((o, k) => o.setAttribute('aria-selected', String(k === i)));
     if (i < 0) box.removeAttribute('aria-activedescendant'); else { box.setAttribute('aria-activedescendant', menu.children[i].id); menu.children[i].scrollIntoView({ block: 'nearest' }); }
   };
-  const pick = b => {
-    picked = b ? b.id : null; touched = chose = true;
-    box.value = b ? b.name : box.value.trim(); open(false);
-    box.dispatchEvent(new Event('change', { bubbles: true }));
-  };
-  const option = (b, i) => h('div', { class: 'bizopt', role: 'option', id: id + '-' + i, 'aria-selected': 'false', onclick: () => pick(b) }, workLogo(b, list()),
-    h('span', {}, h('b', { text: b ? b.name : t('work.use_name', { name: box.value.trim() }) }), h('span', { class: 'hint', text: b ? b.city || '@' + b.handle : t('work.just_name') })));
   menu.addEventListener('mousedown', e => e.preventDefault());   // the box keeps the focus
   box.addEventListener('input', () => {
-    picked = null; touched = true; chose = false;
+    typed();
     if (!box.value.trim()) return open(false);
-    shown = [...closeNames(list(), box.value), null];
-    menu.replaceChildren(...shown.map(option)); open(true);
+    shown = find();
+    menu.replaceChildren(...shown.map((o, i) => h('div', { class: 'bizopt', role: 'option', id: id + '-' + i, 'aria-selected': 'false', onclick: o.go }, o.kids))); open(true);
   });
   box.addEventListener('keydown', e => {
     if (menu.hidden || e.isComposing) return;
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
     if (step) { e.preventDefault(); mark(at < 0 && step < 0 ? shown.length - 1 : (at + step + shown.length) % shown.length); }
-    else if (e.key === 'Enter' && at >= 0) { e.preventDefault(); pick(shown[at]); }
+    else if (e.key === 'Enter' && at >= 0) { e.preventDefault(); shown[at].go(); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); open(false); }
   });
   // The list closes once the press that took the focus is over, so the button being pressed doesn't move from under it
@@ -1432,7 +1461,66 @@ function businessBox(list, was = {}) {
     const shut = () => setTimeout(() => { if (document.activeElement !== box) open(false); }, 50);
     if (pressing) addEventListener('pointerup', shut, { once: true }); else shut();
   });
+  el.append(menu);
+  return open;
+}
+function businessBox(list, was = {}) {
+  let picked = was.id || null, touched = false, chose = false;
+  const box = h('input', { name: 'business', maxlength: 120, value: was.name || '', placeholder: t('work.business_ph') });
+  const el = h('div', { class: 'bizbox' }, field('work.business', box, 'work.business_hint'));
+  const pick = b => {
+    picked = b ? b.id : null; touched = chose = true;
+    box.value = b ? b.name : box.value.trim(); open(false);
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const open = listUnder(box, el, t('nav.businesses'), () => [...closeNames(list(), box.value), null].map(b => ({ go: () => pick(b), kids: [workLogo(b, list()),
+    h('span', {}, h('b', { text: b ? b.name : t('work.use_name', { name: box.value.trim() }) }), h('span', { class: 'hint', text: b ? b.city || '@' + b.handle : t('work.just_name') }))] })),
+    () => { picked = null; touched = true; chose = false; });
   el.value = () => { const name = box.value.trim(); return touched && (chose || name !== String(was.name || '').trim()) ? { id: name ? picked : null, name: name || null } : null; };
+  el.page = () => { const v = el.value(); return v ? v.id : was.id || null; };   // the page it's at as it stands, or null
+  el.named = () => !!box.value.trim();
+  return el;
+}
+// The role there (new-look 103), found as on the roles page: the list's roles that fit what's typed and, last, the words
+// themselves. biz: the Business box beside it. A business has one role, so the box shows the one they have at the page that's
+// in that box, until they type here; w: { title, role_id }, the work email's own, for a page where they have none yet.
+// value() answers { id, words } (id: the list's; words: what is kept), { id: null, words: null } for an emptied box, or null when not touched.
+// adding: the address isn't confirmed yet, so a role they have at that page is shown and can't be changed here. What they had
+// typed comes back with another business.
+function roleBox(biz, w = {}, adding) {
+  let pick = null, touched = false, kept = null, typedHere = '';   // kept: the role shown while it can't be changed
+  const now = () => { const b = roleAt(biz.page()); return b && b.at ? { id: b.at.role, words: b.at.name } : { id: w.role_id || null, words: w.title || null }; };
+  const said = r => ownRole(r.id, r.words, !biz.page());
+  const box = h('input', { name: 'role', maxlength: 120, value: said(now()), placeholder: t('work.title_ph') });
+  const el = h('div', { class: 'bizbox' }, field('work.title', box));
+  const take = r => { touched = true; pick = r; box.value = r.id ? ownRole(r.id, r.words) : r.words; open(false); box.dispatchEvent(new Event('change', { bubbles: true })); };
+  const listRole = i => ({ id: i.role, words: i.name });
+  const open = listUnder(box, el, t('work.title'), () => {
+    const typed = box.value.trim(), is = listed(typed);
+    return [...fitting(typed).slice(0, 5).map(i => ({ go: () => take(listRole(i)), kids: h('span', {}, h('b', { text: sayRole(i) })) })),
+      ...(is ? [] : [{ go: () => take({ id: null, words: typed }), kids: h('span', {}, h('b', { text: t('work.use_name', { name: typed }) }), h('span', { class: 'hint', i18n: 'myroles.not_listed' })) }])];
+  }, () => { touched = true; pick = null; });
+  // what changing it here changes: for a linked page, or a business that is only a name. With no business there's no line
+  const line = h('p', { class: 'hint roleline', 'aria-live': 'polite' });
+  const LIST = ['role', 'aria-autocomplete', 'aria-expanded', 'aria-controls'].map(k => [k, box.getAttribute(k)]);
+  const hold = r => {
+    if (r && !kept) { typedHere = box.value; open(false); }
+    if (!r && kept) box.value = typedHere;
+    kept = r; box.readOnly = !!r;
+    LIST.forEach(([k, v]) => (r ? box.removeAttribute(k) : box.setAttribute(k, v)));   // read out as a plain box that can't be typed in
+  };
+  const draw = () => {
+    const page = biz.page(), b = roleAt(page);
+    if (adding) hold(b && b.at ? now() : null);
+    if (kept || !touched) box.value = said(now());
+    line.textContent = !page && !biz.named() ? '' : b && b.on_team ? t('work.role_everywhere', { business: b.name }) : t('work.role_card');
+  };
+  ['input', 'change'].forEach(on => biz.addEventListener(on, draw)); draw();
+  el.line = line;
+  el.value = () => {
+    const typed = box.value.trim(), is = listed(typed);
+    return kept || !touched ? kept : pick || (is ? listRole(is) : { id: null, words: typed || null });
+  };
   return el;
 }
 
@@ -1455,10 +1543,15 @@ async function profileWorkView() {
     list = all.data || [];
     return r;
   };
+  // ...and their roles, and the list to pick from
+  const withRoles = async more => {
+    const [r, ...rest] = await Promise.all([withList(more), readRoles(), loadRoles()]);
+    return rest.find(x => x.state !== 'answered') || r;
+  };
   let edit, undrawn = false;   // undrawn: a form that's still open has saved something the rows don't show yet, so they're drawn again when it closes
   const closing = id => () => { if (undrawn) queueMicrotask(() => { if (undrawn && edit.ours()) redraw(id); }); return []; };
   const top = (w, key, more) => h('div', { class: 'worktop' }, workLogo(w.biz, list),
-    h('div', {}, h('b', { id: key + '-addr', text: w.email }), workName(w) || w.title ? h('span', { class: 'hint', text: [workName(w), w.title].filter(Boolean).join(' · ') }) : null, more));
+    h('div', {}, h('b', { id: key + '-addr', text: w.email }), workName(w) || w.title ? roleSpot('span', { class: 'hint' }, () => [workName(w), workRole(w)].filter(Boolean).join(' · ')) : null, more));
   const said = () => h('p', { class: 'notsaved', role: 'alert', hidden: true });
   const say = (line, error) => { notKept(error); line.textContent = t('common.error'); line.hidden = false; };
 
@@ -1507,7 +1600,7 @@ async function profileWorkView() {
       view: closing(key + '-edit'),
       button: h('button', { type: 'button', class: 'btn small ghost', id: key + '-edit', 'aria-labelledby': `${key}-edit ${key}-addr`, i18n: 'common.edit' }),
       read: async () => {
-        const r = await withList(() => read(s => sb.from('work_emails').select('id,email,title,business_id,business_typed').eq('id', w.id).maybeSingle().abortSignal(s)));
+        const r = await withRoles(() => read(s => sb.from('work_emails').select('id,email,title,role_id,business_id,business_typed').eq('id', w.id).maybeSingle().abortSignal(s)));
         if (r.state !== 'answered' || r.data) return r;
         if (dropOpen) dropOpen();   // removed from another tab: nothing left to edit
         redraw(); return r;
@@ -1515,7 +1608,7 @@ async function profileWorkView() {
       form: now => {
         const b = pageOf(now.business_id) || (now.business_id && w.business_id === now.business_id ? w.biz : null);
         const biz = businessBox(() => list, { id: now.business_id, name: b ? b.name : now.business_typed });
-        const role = h('input', { name: 'role', maxlength: 120, value: now.title || '', placeholder: t('work.title_ph') });
+        const role = roleBox(biz, now);
         // The address is words, as drawn. The link under it opens a box to change it: the new one waits for its link, as an
         // added one does, and this work email keeps its address, card, link and code meanwhile.
         const email = h('input', { type: 'email', name: 'work_email', maxlength: 200, autocomplete: 'off', value: now.email });
@@ -1526,7 +1619,7 @@ async function profileWorkView() {
         } }));
         const moved = () => { const v = email.value.trim().toLowerCase(); return email.isConnected && !sameAddress(v, now.email) ? v : null; };
         const taken = { show: () => { fieldError(email, t('work.already')); email.focus(); } };
-        return { kids: [h('b', { text: now.email }), change, biz, field('work.title', role), h('p', { class: 'hint', i18n: 'work.card_stays' })],
+        return { kids: [h('b', { text: now.email }), change, biz, role, role.line, h('p', { class: 'hint', i18n: 'work.card_stays' })],
           after: h('div', { class: 'workoff' }, h('button', { type: 'button', class: 'btn small ghost', i18n: 'work.remove', onclick: () => removeAsk(now) }), h('p', { class: 'hint', i18n: 'work.remove_what' })),
           check: () => {
             fieldError(email);
@@ -1537,14 +1630,22 @@ async function profileWorkView() {
           },
           save: async () => {
             focus = null;
-            const patch = {}, at = biz.value(), title = role.value.trim() || null;
+            const patch = {}, at = biz.value(), pick = role.value();
             if (at && (at.id !== (now.business_id || null) || (!at.id && at.name !== (now.business_typed || null)))) { patch.business_id = at.id; patch.business_typed = at.name; }
-            if (title !== (now.title || null)) patch.title = title;
+            const page = 'business_id' in patch ? patch.business_id : now.business_id;
+            // With a page the role is the business's, and goes on its own below. Without one, or emptied, it's this row's words
+            if (pick && !(page && pick.words) && pick.words !== (now.title || null)) patch.title = pick.words;
             if (Object.keys(patch).length) {
-              const error = await saveWork(still, w.id, patch);
+              const error = await (patch.business_id ? linkWork(still, w.id, patch, now) : saveWork(still, w.id, patch, now));
               if (error || !still()) return { error };
-              Object.assign(now, patch); know(w.id, patch); undrawn = true;
+              const { title, ...moved } = patch;   // the role as the database has it is in both already
+              Object.assign(now, moved); know(w.id, moved); undrawn = true;
             }
+            if (page && pick && pick.words && (pick.id !== (now.role_id || null) || pick.words !== now.title)) {
+              const error = await saveRoleAt(page, pick, still);
+              if (error || !still()) return { error };
+              Object.assign(now, { title: pick.words, role_id: pick.id }); undrawn = true;
+            } else if (patch.business_id && !pick) await pickAgain(now, still);
             const address = moved();
             if (address === null) return true;
             const own = { business_id: now.business_id || null, title: now.title || null, position: w.position || 0 }, name = b && now.business_id === b.id ? b.name.trim() : now.business_typed || null;
@@ -1586,8 +1687,8 @@ async function profileWorkView() {
       flash(t('common.saved')); if (!rows.querySelector('form')) redraw(key + '-edit');
     };
     yes.onclick = answer(async () => {
-      const patch = { business_id: b.id, business_typed: b.name.trim() }, error = await saveWork(still, w.id, patch);
-      if (!error) { know(w.id, patch); track('work_email_link'); }
+      const patch = { business_id: b.id, business_typed: b.name.trim() }, error = await linkWork(still, w.id, patch);
+      if (!error) { know(w.id, patch); track('work_email_link'); await pickAgain(myWork.find(x => x.id === w.id), still); }
       return error;
     });
     nope.onclick = answer(async () => {   // read again first, so a no said in another tab stays; 50 are kept
@@ -1642,19 +1743,20 @@ async function profileWorkView() {
     let after = null, half = null;   // half: the address went, but the business's name didn't, so only that is sent again
     return edit.section({ id: 'work-add', title: null, saved: () => { if (after.said) flash(t('common.saved')); redraw(after.focus); }, view: closing('work-add-btn'),
       button: h('button', { type: 'button', class: 'btn small ghost workadd', id: 'work-add-btn' }, h('span', { 'aria-hidden': 'true', text: '+ ' }), h('span', { i18n: 'work.add' })),
-      read: () => withList(),
+      read: () => withRoles(),
       form: () => {
-        const email = h('input', { type: 'email', name: 'work_email', maxlength: 200, autocomplete: 'off' }), biz = businessBox(() => list), role = h('input', { name: 'role', maxlength: 120, placeholder: t('work.title_ph') });
+        const email = h('input', { type: 'email', name: 'work_email', maxlength: 200, autocomplete: 'off' }), biz = businessBox(() => list), role = roleBox(biz, {}, true);
         const taken = { show: () => { fieldError(email, t('work.already')); email.focus(); } };
-        return { ok: 'work.add_it', quiet: true, kids: [h('b', { id: 'work-add-h', i18n: 'work.add' }), field('work.email', email), biz, field('work.title', role)],
+        return { ok: 'work.add_it', quiet: true, kids: [h('b', { id: 'work-add-h', i18n: 'work.add' }), field('work.email', email), biz, role],
           check: () => {
             fieldError(email);
             if (!isEmail(email.value.trim())) return { show: () => { fieldError(email, t('work.bad_email')); email.focus(); } };
             return myWork.some(w => sameAddress(w.email, email.value)) ? taken : true;
           },
           save: async () => {
-            const at = biz.value() || { id: null, name: null }, title = role.value.trim() || null, address = email.value.trim().toLowerCase();
+            const at = biz.value() || { id: null, name: null }, title = (role.value() || {}).words || null, address = email.value.trim().toLowerCase();
             const what = JSON.stringify([address, at.id, title]);
+            // No role changes until the address is confirmed: the words go with it, and a role they've set there by then wins over them
             const r = await addWorkEmail({ still, email: address, business: at.id, name: at.name, title, position: 1 + Math.max(-1, ...[...myWork, ...myWaiting].map(w => w.position || 0)), got: half && half.what === what ? half.got : null });
             half = r.got ? { what, got: r.got } : null;
             if (!still()) return { error: r.error };
@@ -1951,9 +2053,9 @@ function faceTabs(face, folded, redraw) {
 }
 // The one line under your handle: which card this is, or what you do and where, then your city
 function cardLine(face) {
-  const role = face && (face.title || me.roles), at = face && (face.biz || (face.business_typed || '').trim()) ? workNameOrAddress(face) : null;
-  const what = !face ? t('card.personal') : role && at ? t('card.role_at', { role, business: at }) : role || at || t('settings.work_card');
-  return h('p', { class: 'hint', text: [what, me.city].filter(Boolean).join(' · ') });
+  const role = () => face && me && (workRole(face) || mainRole()), at = face && (face.biz || (face.business_typed || '').trim()) ? workNameOrAddress(face) : null;
+  const what = r => !face ? t('card.personal') : r && at ? t('card.role_at', { role: r, business: at }) : r || at || t('settings.work_card');
+  return roleSpot('p', { class: 'hint' }, () => [what(role()), me && me.city].filter(Boolean).join(' · '));
 }
 // A QR, drawn once the QR library has loaded (lib.js loadQR). The canvas is shown at once, blank and the QR's size;
 // if the library can't load, it tries again every few seconds for as long as the canvas is on screen.
@@ -2059,6 +2161,7 @@ function drawShow(closeHref, title, ...kids) {
 // folded: the list of cards is folded away, as it is once you've picked one
 async function cardView(folded) {
   const nav = here();
+  stopAsks();
   const face = cardFace(), title = t(myWork.length > 1 ? 'card.heading_many' : 'card.heading');
   const inShow = (...kids) => nav.show('#/profile', title, ...kids);   // a card that can't be read says so where it would be
   const card = await cardOrRetry(inShow, face, () => nav.run(() => cardView(folded))); if (!card || !nav.live()) return;
@@ -2079,6 +2182,22 @@ async function cardView(folded) {
       canvas,
       h('p', { class: 'scanline', i18n: 'card.scan' })),
     shareTools(null, fullName(me), canvas, (me.handle || 'card') + '-card.png', 'card.print', method => ownLink(me.handle, card, method), null, card.kind));
+  askOverCard(nav);
+}
+// While your own card is up, whoever scans its code is asked about over it (asks.js). No other card has your code on it.
+function stopAsks() { const was = asking; asking = null; if (was) was.stop(); }
+function askOverCard(nav) {
+  stopAsks();
+  const said = bad => (error, words) => { if (isGone(error) || isOnHold(error)) return fail(error); console.error(error); bad(t(words)); };
+  asking = watchAsks({ live: () => nav.live() && !held && !closed,
+    asks: s => sb.rpc('asks_for_me', { p_connection: null }).abortSignal(s),
+    row: (id, s) => sb.from('connections').select('id,status').eq('id', id).abortSignal(s),
+    emails: s => sb.rpc('contact_emails').abortSignal(s),
+    accept: (a, bad) => acceptAsk(a.connection_id, a.person.id, said(bad)),
+    notNow: (a, bad) => notNowAsk(a.connection_id, said(bad)),
+    connect: (p, still) => askToConnect(p.id, callName(p), { box: true, still }),
+    note: (p, still) => conversationsBlock({ kind: 'member', id: p.id }, true, still),
+    changed: () => { if (nav.base) nav.base.old = true; } });
 }
 
 // Your cards: personal, plus one per work email. Each has its own code; making a new one only stops that card's old link.
@@ -2215,15 +2334,18 @@ const toggle = p => () => { p.hidden = !p.hidden; if (!p.hidden) { const i = p.q
 // ones waiting for the link in their inbox (ticket 51) are in work_email_requests, shown as waiting and nowhere else.
 // loadMyWork answers true once both reads have answered. When one doesn't, the last answers for the same member stay.
 let myWork = [], myWaiting = [], workOf = null;   // workOf: whose they are
+// The role on a work email, in the member's own language. One with no page, or still waiting for its link, keeps only words
+const workRole = w => ownRole(w.role_id, w.title, !w.business_id || w.role_id === undefined);
 async function loadMyWork() {
-  const uid = session && session.user.id;
+  const uid = session && session.user.id, saves = roleSaves();
   const [a, b] = await Promise.all([
-    read(s => sb.from('work_emails').select('id,email,title,business_id,business_typed,said_no_to,position').order('position').abortSignal(s)),
+    read(s => sb.from('work_emails').select('id,email,title,role_id,business_id,business_typed,said_no_to,position').order('position').abortSignal(s)),
     read(s => sb.from('work_email_requests').select('id,email,title,business_id,business_typed,position,replaces').is('confirmed_at', null).is('withdrawn_at', null).order('created_at').abortSignal(s))]);
   const okA = a.state === 'answered', okB = b.state === 'answered', rows = okA ? a.data || [] : [], waiting = okB ? b.data || [] : [];
   const ids = [...new Set([...rows, ...waiting].map(r => r.business_id).filter(Boolean))];
   const { data: bizs } = ids.length ? await read(s => sb.from('businesses').select('id,name,handle,logo_path,parent_id').in('id', ids).abortSignal(s)) : { data: [] };
   if (!session || session.user.id !== uid) return false;   // someone else is signed in by now
+  if (roleSaves() !== saves) return loadMyWork();   // a role saved meanwhile may not be in it
   if (workOf !== uid) { myWork = []; myWaiting = []; workOf = uid; }
   const by = Object.fromEntries((bizs || []).map(b => [b.id, b])), withBiz = r => Object.assign({}, r, { biz: by[r.business_id] || null });
   if (okA) myWork = rows.map(withBiz);
@@ -2405,7 +2527,9 @@ async function whenPicker(c, self) {
 
 // Your notes about a person, business or event. Private to you.
 // open: with its form already open (Add a note, on the screen after a scan)
-async function conversationsBlock(self, open) {
+// still: false once the box's own place has gone (a sheet that closed), and then its late answers say nothing
+async function conversationsBlock(self, open, still = () => true) {
+  const oops = e => still() ? fail(e) : console.error(e);
   const box = h('div', { class: 'convs' });
   const { data: links } = await sb.from('conversation_links').select('conversation_id,pinned_at').eq('kind', self.kind).eq('target', self.id);
   const ids = [...new Set((links || []).map(l => l.conversation_id))];
@@ -2423,7 +2547,7 @@ async function conversationsBlock(self, open) {
     evIds.length ? sb.from('events').select('id,title').in('id', evIds) : { data: [] },
     logIds.length ? sb.from('my_log_events').select('id,name').in('id', logIds) : { data: [] }]);
   const evBy = Object.fromEntries((evs || []).map(e => [e.id, e])), logBy = Object.fromEntries((logs || []).map(l => [l.id, l]));
-  const refresh = async () => box.replaceWith(await conversationsBlock(self));
+  const refresh = async () => box.replaceWith(await conversationsBlock(self, false, still));
 
   const convForm = async c => {
     const ed = noteEditor(c ? c.body : '');
@@ -2437,14 +2561,14 @@ async function conversationsBlock(self, open) {
       let cid = c && c.id;
       if (c) {
         const { error } = await sb.from('conversations').update(Object.assign(row, { updated_at: new Date().toISOString() })).eq('id', c.id);
-        if (error) return fail(error);
+        if (error) return oops(error);
         // mentions you took out stop pointing here
         const now = new Set(noteLinks(body).map(l => l.kind + l.target));
         for (const l of noteLinks(c.body)) if (!now.has(l.kind + l.target) && !(l.kind === self.kind && l.target === self.id))
           await sb.from('conversation_links').delete().eq('conversation_id', c.id).eq('kind', l.kind).eq('target', l.target);
       } else {
         const { data, error } = await sb.from('conversations').insert(Object.assign(row, { owner: me.id })).select('id').single();
-        if (error) return fail(error); track('conversation_add');
+        if (error) return oops(error); track('conversation_add');
         cid = data.id;
       }
       const want = [...noteLinks(body), { kind: self.kind, target: self.id }];
@@ -2454,14 +2578,14 @@ async function conversationsBlock(self, open) {
       const rows = want.filter(l => { const k = l.kind + l.target; if (seen.has(k)) return false; seen.add(k); return true; })
         .map(l => ({ conversation_id: cid, owner: me.id, kind: l.kind, target: l.target }));
       const { error: lerr } = await sb.from('conversation_links').upsert(rows, { onConflict: 'conversation_id,kind,target', ignoreDuplicates: true });
-      if (lerr) return fail(lerr);
-      flash(t('common.saved')); refresh();
+      if (lerr) return oops(lerr);
+      if (still()) { flash(t('common.saved')); refresh(); }
     } }, ed, when, err,
       h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'common.save' }),
         h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: refresh }),
         c ? h('button', { type: 'button', class: 'link', i18n: 'common.delete', onclick: async () => {
           if (!confirm(t('notes.delete_confirm'))) return;
-          const { error } = await sb.from('conversations').delete().eq('id', c.id); if (error) return fail(error); refresh(); } }) : null));
+          const { error } = await sb.from('conversations').delete().eq('id', c.id); if (error) return oops(error); refresh(); } }) : null));
     setTimeout(() => land(ed), 0);
     return form;
   };
@@ -2474,7 +2598,7 @@ async function conversationsBlock(self, open) {
     const pinnable = ids.includes(c.id);
     const pin = async on => {
       const { error } = await sb.rpc('note_pin', { p_conversation: c.id, p_kind: self.kind, p_target: self.id, p_on: on });
-      if (error) return fail(error); track(on ? 'note_pin' : 'note_unpin'); refresh(); };
+      if (error) return oops(error); track(on ? 'note_pin' : 'note_unpin'); refresh(); };
     const el = h('article', { class: 'conv' + (pinned ? ' pinnednote' : '') },
       h('div', { class: 'convhead' },
         h('p', {}, pinned ? h('span', { class: 'pinlabel' }, icon('pin', 14), h('span', { i18n: 'notes.main' })) : null,
@@ -2484,7 +2608,7 @@ async function conversationsBlock(self, open) {
           pinnable ? { label: t(pinned ? 'notes.unpin' : 'notes.pin'), icon: 'pin', onclick: () => pin(!pinned) } : null,
           { label: t('common.delete'), danger: true, onclick: async () => {
             if (!confirm(t('notes.delete_confirm'))) return;
-            const { error } = await sb.from('conversations').delete().eq('id', c.id); if (error) return fail(error); refresh(); } }], t('notes.more'))),
+            const { error } = await sb.from('conversations').delete().eq('id', c.id); if (error) return oops(error); refresh(); } }], t('notes.more'))),
       h('div', { class: 'note' }, renderNote(c.body)));
     return el;
   };
@@ -2732,8 +2856,12 @@ function saidInstead(btn, cls, got, name) {
 // says where the button stood; null when nothing was sent, and then it has said why. box and look: as unblockDialog's.
 // With box, a wait is answered too, for waitBox: { until, … }.
 const passing = (words, bad) => flash(words, bad ? 'bad long' : 'ok', bad ? 6000 : undefined);
-async function askToConnect(id, name, { box, look } = {}) {
+async function askToConnect(id, name, { box, look, still = () => true } = {}) {
   const { data, error } = await sb.rpc('connect_request', { p_member: id, p_message: null, p_source: 'app' }), st = data && data.state;
+  if (!still()) {   // where it was pressed has gone: it stands, and nothing is said
+    if (!error && !['wait', 'unavailable', 'blocked'].includes(st)) track('connect_request');
+    return null;
+  }
   if (error) { connectFailed(error, name); return null; }
   if (st === 'wait') { if (box) return data; waitDialog(name, data); return null; }
   if (st === 'unavailable') return st;
@@ -2750,21 +2878,36 @@ const pressConnect = (p, redraw) => once(async b => {
 // 'already' when that request has gone because you two are connected by now, from another tab or device; 'gone' when they
 // took it back, or it ran out; 'away' when it can't be answered for now, though it may be there again; or null when it couldn't be sent or read (it has said so). A try with no answer may have
 // landed, so the connection is read before saying it didn't.
-async function acceptAsk(connection, who) {
+async function acceptAsk(connection, who, bad = fail) {   // bad(error, words): what to say when it wasn't done
+  const mine = sameMember();
   const r = connection ? await sendSame(s => sb.rpc('connection_accept', { p_connection: connection }).abortSignal(s)) : null;
+  if (!mine()) return null;   // whoever pressed has gone: nothing more is sent or said
   if (r && r.state === 'refused' && r.error.code === 'P0002' && r.error.details === 'away') return 'away';
   if (!r || (r.state === 'refused' && r.error.code === 'P0002')) {   // how you two stand now
     const at = await standing(who);
-    if (!at) { fail(new Error('how you stand could not be read')); return null; }
+    if (!mine()) return null;
+    if (!at) { bad(new Error('how you stand could not be read'), 'scan.again_unsure'); return null; }
     if (at.conn && at.conn.status === 'accepted') return 'already';
-    return at.theirs && at.conn.id !== connection ? acceptAsk(at.conn.id, who) : 'gone';   // they've asked again since
+    return at.theirs && at.conn.id !== connection ? acceptAsk(at.conn.id, who, bad) : 'gone';   // they've asked again since
   }
   if (r.state !== 'answered') {
     const now = await read(s => sb.from('connections').select('status').eq('id', connection).abortSignal(s));
-    if (((now.data || [])[0] || {}).status !== 'accepted') { fail(r.error); return null; }
+    if (!mine()) return null;
+    if (((now.data || [])[0] || {}).status !== 'accepted') { bad(r.error, r.state === 'refused' ? 'common.error' : now.state === 'answered' ? 'scan.again_failed' : 'scan.again_unsure'); return null; }
   }
   track('connect_accept');
   return 'connected';
+}
+// Not now. Answers 'done' (gone already: nothing left to say no to), or null when it wasn't done, and then it has said so
+async function notNowAsk(connection, bad = fail) {
+  const mine = sameMember(), r = await sendSame(s => sb.rpc('connection_decline', { p_connection: connection }).abortSignal(s));
+  if (!mine()) return null;
+  if (r.state !== 'answered') {   // no answer: it may have landed all the same
+    const now = await read(s => sb.rpc('asks_for_me', { p_connection: connection }).abortSignal(s));
+    if (!mine()) return null;
+    if (now.state !== 'answered' || (now.data || []).length) { bad(r.error, r.state === 'refused' ? 'common.error' : now.state === 'answered' ? 'scan.again_failed' : 'scan.again_unsure'); return null; }
+  }
+  track('connect_not_now'); return 'done';
 }
 const sayConnected = name => flash(t('dir.connected_now', { name }), 'ok');
 // The request you pressed Accept on isn't there any more: says so, and offers to ask them instead. With box, answers a wait
@@ -3047,7 +3190,7 @@ async function memberView(x, say, typing) {
   page(backLink('#/contacts', t('contacts.heading')),
     h('section', { class: 'card pinned' },
     h('div', { class: 'who' }, badged(face, mine || box ? 'asked' : connected ? 'link' : null), h('div', {}, h('h1', { text: fullName(p) }), p.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: p.aka }) }) : null,
-      h('p', { class: 'hint', text: ['@' + p.handle, [p.roles, p.company].filter(Boolean).join(', '), p.city].filter(Boolean).join(' · ') }))),
+      h('p', { class: 'hint', text: ['@' + p.handle, [roleOf(p), p.company].filter(Boolean).join(', '), p.city].filter(Boolean).join(' · ') }))),
     isAdmin ? adminPhotoSpot(p, face) : null,
     connected && say === 'late' ? lateBox(who, conn.id, nav, redraw) : null,
     statusLine,
@@ -3064,7 +3207,7 @@ async function memberView(x, say, typing) {
     details ? [h('h2', { i18n: 'sec.contact' }), details] : null,
     p.roles || p.company || p.city || teamOnly.length || workRows.length || safeUrl(p.linkedin) ? h('h2', { i18n: 'sec.work' }) : null,
     workRows.map(workLine),
-    kv('person.role', p.roles), kv('person.company', p.company), kv('profile.city', p.city),
+    kv('person.role', roleOf(p)), kv('person.company', p.company), kv('profile.city', p.city),
     teamOnly.length ? kv('member.works_at', join(teamOnly.map(w => h('a', { href: '#/b/' + bizBy[w.business_id].handle, text: bizBy[w.business_id].name + (w.title ? ' (' + w.title + ')' : '') })))) : null,
     safeUrl(p.linkedin) ? kv('profile.linkedin', h('a', { href: safeUrl(p.linkedin), target: '_blank', rel: 'noopener', text: 'LinkedIn' })) : null,
     started || metNodes.length || (together || []).length || introNodes.length || sharedFace ? h('h2', { i18n: mine || box ? 'ask.might' : 'sec.how_known' }) : null,
@@ -5030,14 +5173,7 @@ function requestRow(nav, p, table) {
     drop(li);
   };
   const accept = () => acceptAsk(p.connection_id, p.id);
-  const notNow = async () => {   // gone already: nothing left to say no to
-    const r = await sendSame(s => sb.rpc('connection_decline', { p_connection: p.connection_id }).abortSignal(s));
-    if (r.state !== 'answered') {   // no answer: it may have landed all the same
-      const now = await read(s => sb.rpc('asks_for_me', { p_connection: p.connection_id }).abortSignal(s));
-      if (now.state !== 'answered' || (now.data || []).length) { fail(r.error); return null; }
-    }
-    track('connect_not_now'); return 'done';
-  };
+  const notNow = () => notNowAsk(p.connection_id);
   const acts = h('div', { class: 'reqacts' }, h('div', { class: 'btns' },
       h('button', { type: 'button', class: 'btn small', i18n: 'contacts.accept', onclick: press(accept) }),
       h('button', { type: 'button', class: 'btn small ghost', i18n: 'ask.not_now', onclick: press(notNow) })),
@@ -6277,7 +6413,7 @@ async function businessView(handle, mode) {
   // The team, as anyone sees it; changing it is on the Team screen (businessTeamView)
   const teamList = h('ul', { class: 'plain' }, (team || []).slice().sort((x, y) => (x.role === 'admin' ? -1 : 1)).map(m => {
     const p = people[m.profile_id]; if (!p) return null;
-    return h('li', { class: 'person' }, avatar(p), h('a', { href: memberHref(p) }, h('strong', { text: fullName(p) })), m.title ? h('span', { class: 'hint', text: m.title }) : null,
+    return h('li', { class: 'person' }, avatar(p), h('a', { href: memberHref(p) }, h('strong', { text: fullName(p) })), m.title ? h('span', { class: 'hint', text: m.profile_id === me.id ? ownRole(m.role_id, m.title) : m.title }) : null,
       m.role === 'admin' ? h('span', { class: 'pill', i18n: 'biz.admin' }) : null);
   }));
   // A business page is a static profile (Tim, 5 Dec): who they are, then links out to what they're up to.
@@ -6649,7 +6785,7 @@ function businessTeamView(b, team, people, offices, handle) {
   const again = () => nav.run(() => businessView(handle, 'team'));
   const teamList = h('ul', { class: 'plain' }, team.slice().sort((x, y) => (x.role === 'admin' ? -1 : 1)).map(m => {
     const p = people[m.profile_id]; if (!p) return null;
-    return h('li', { class: 'person' }, avatar(p), h('a', { href: memberHref(p) }, h('strong', { text: fullName(p) })), m.title ? h('span', { class: 'hint', text: m.title }) : null,
+    return h('li', { class: 'person' }, avatar(p), h('a', { href: memberHref(p) }, h('strong', { text: fullName(p) })), m.title ? h('span', { class: 'hint', text: m.profile_id === me.id ? ownRole(m.role_id, m.title) : m.title }) : null,
       m.role === 'admin' ? h('span', { class: 'pill', i18n: 'biz.admin' }) : null,
       m.profile_id !== me.id ? [
         h('button', { class: 'link', i18n: m.role === 'admin' ? 'biz.make_team' : 'biz.make_admin', onclick: async () => {
@@ -7070,6 +7206,7 @@ async function workEmailConfirmView(token) {
     h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => workEmailConfirmView(token)) }))));
   if (res.status === 'confirmed') {
     track('work_email_confirmed'); myCards = null; await loadMyWork();
+    pickAgain(still() && myWork.find(w => w.id === res.id), still);   // nothing waits for it
     return page(h('section', { class: 'card pinned workconfirm' }, h('h1', { i18n: 'work_confirm.done_heading' }),
       h('p', { class: 'typed', text: t('work_confirm.done_body', { email: res.email || '' }) }),
       h('p', { class: 'btns' }, h('a', { class: 'btn small', href: '#/profile', i18n: 'work_confirm.to_profile' }))));
@@ -7639,6 +7776,15 @@ initWireEditor({ here, fail, flash, me: () => me });
 initSounds({ member: () => session && me && !held ? session.user.id : null, read: () => read(s => sb.rpc('my_sounds').abortSignal(s)),
   save: (on, kind) => sb.rpc('my_sounds_save', { p_on: on, p_kind: kind }),
   changed: () => document.querySelectorAll('.speaker, .soundctl').forEach(el => el.draw()) });
+// Their own roles (roles.js). An answer goes into the copies here: the profile's, and the work emails' at each business, where
+// one that has a role of its own keeps it unless it's the business whose role was just set
+initRoles({ here, flash, sb: () => sb, member: () => session && me && !held ? session.user.id : null, main: () => ({ id: me && me.role_id, words: me && me.roles }),
+  logo: b => navLogo(b, 'sm'), names: andList, failed: notKept,
+  got: (s, business) => {
+    me.roles = s.main ? s.main.name : null; me.role_id = s.main ? s.main.role : null;
+    if (workOf === me.id) myWork.forEach(w => { const b = w.business_id && s.businesses.find(x => x.id === w.business_id); if (b && b.at && (!w.title || b.id === business)) Object.assign(w, { title: b.at.name, role_id: b.at.role }); });
+    if (business) myCards = null;
+  } });
 const appAdmin = () => isAdmin;   // businessView has its own isAdmin (admin of that business)
 
 // ---------- the route table (ticket 10) ----------
@@ -7720,6 +7866,7 @@ const ROUTES = [
   { path: 'profile/name', view: () => profileNameView() },
   { path: 'profile/work', view: () => profileWorkView() },
   { path: 'profile/cities/:sub?', view: p => profileCitiesView(p.sub === 'add') },
+  { path: 'profile/roles', view: () => profileRolesView() },
   { path: 'profile/:sub?', view: p => profileReadView(p.sub) },   // birthday opens that section
   // Admin: the screens in admin.js and wire_admin.js load only now, after the code check (laterScreen)
   { path: 'admin/feedback', admin: true, office: true, view: () => adminScreen('feedbackInboxView') },
@@ -7771,11 +7918,11 @@ const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions
   rpc: askFirst(adminAwake, rpcTwice) };
 function rpcWithin(fn, args, signal) { return sb.rpc(fn, args).abortSignal(signal); }   // for db.js's read and sendSame, which end a slow try
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261231215245'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261231233310'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261231215245'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261231233310'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
-  areports: { load: () => import('./areports.js?v=20261231215245'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
+  areports: { load: () => import('./areports.js?v=20261231233310'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
     here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {

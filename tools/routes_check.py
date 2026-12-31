@@ -33,6 +33,7 @@ SIGNED_IN = {
     '#/profile/edit': ['#/profile', ['profileReadView', None]],   # the long form's old address (new-look 04)
     '#/profile/name': ['#/profile/name', ['profileNameView']],
     '#/profile/work': ['#/profile/work', ['profileWorkView']],
+    '#/profile/roles': ['#/profile/roles', ['profileRolesView']],
     '#/profile/cities': ['#/profile/cities', ['profileCitiesView', False]],
     '#/profile/cities/add': ['#/profile/cities/add', ['profileCitiesView', True]],
     '#/profile/birthday': ['#/profile/birthday', ['profileReadView', 'birthday']],
