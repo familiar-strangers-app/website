@@ -1443,6 +1443,7 @@ dialog.setdlg .f{margin:14px 0 0}
 dialog.setdlg .f input{margin-top:4px;padding:8px 6px}
 dialog.setdlg p+.ch{margin-top:10px}
 dialog.setdlg .ch{padding:6px 0}
+dialog.codesdlg .ch{min-height:44px}
 dialog.setdlg .confirmbox{margin:12px 0 0}
 dialog.setdlg .confirmbox p+p{margin-top:8px}
 dialog.setdlg .setopts{border:var(--line) solid var(--ink);margin-top:10px}

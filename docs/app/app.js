@@ -6200,8 +6200,6 @@ async function workEmailConfirmView(token) {
 }
 
 // ---------- settings: account, privacy, card links, delete ----------
-const dayText = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(d));
-
 async function settingsView() {
   const nav = here(), { page } = nav;
   const saveCol = async (col, on) => {
@@ -6331,7 +6329,7 @@ function newCodesDialog(cards) {
     body: [h('p', { i18n: 'settings.codes_body' }),
       rows.length > 1 ? h('label', { class: 'ch' }, all, h('span', { i18n: 'settings.all_cards' })) : null,
       rows.map(r => h('label', { class: 'ch' }, r.box, h('span', {}, line(r.c),
-        r.c.code_changed_at ? h('span', { class: 'hint', text: ' · ' + t('settings.code_changed', { date: dayOf(r.c.code_changed_at) }) }) : null)))],
+        r.c.code_changed_at ? h('span', { class: 'hint', text: ' · ' + t('settings.code_changed', { date: dayMonth(r.c.code_changed_at) }) }) : null)))],
     opened: o => { okBtn = o.ok; say = o.say; relabel(); },
     submit: async () => {
       const list = chosen();
@@ -6353,8 +6351,8 @@ async function deleteAccountDialog(chk) {
   let hiddenAt = null;
   const ok = await settingsDialog({ title: t('settings.delete_heading'), cls: 'deletedlg', ok: t('settings.delete_confirm'), danger: true, cancel: false,
     buttons: shut => [h('button', { type: 'button', class: 'btn small ghost', i18n: 'settings.delete_keep', onclick: shut })],
-    body: [h('p', { i18n: 'settings.delete_intro' }),
-      h('ul', {}, h('li', { i18n: 'settings.delete_contacts' }), h('li', { i18n: 'settings.delete_return' })),
+    body: [h('p', { i18n: 'settings.delete_goes' }),
+      h('ul', {}, ['settings.delete_history', 'settings.delete_lists', 'settings.delete_saved', 'settings.delete_fresh'].map(k => h('li', { i18n: k }))),
       admins.length || lost ? h('div', { class: 'confirmbox' },
         // with one office account, a sole admin's business goes to it (ticket 30); otherwise it's left with no admin
         admins.length ? h('p', { text: t(chk.office ? 'settings.delete_only_admin' : 'settings.delete_only_admin_none', { names: admins.map(b => b.name).join(', ') }) }) : null,
@@ -6387,25 +6385,25 @@ async function accountDeleted() {
 function deletingView() {
   const nav = here();
   closeDrawer();
-  const until = new Date(new Date(me.deleting_at).getTime() + 30 * 864e5);
-  const now = h('button', { type: 'button', class: 'btn danger', i18n: 'settings.delete_now_button', onclick: () => { sure.hidden = false; yes.focus(); } });
+  // it only opens the question, so it's plain; the yes inside the question is the red one
+  const now = h('button', { type: 'button', class: 'btn ghost', i18n: 'settings.delete_now_button', onclick: () => { sure.hidden = false; yes.focus(); } });
   const yes = h('button', { type: 'button', class: 'btn danger', i18n: 'settings.delete_sure_yes', onclick: async () => {
     yes.disabled = true;
     const error = await deleteAccountNow();
     if (error) { yes.disabled = false; askHold(); return fail(error); }
     accountDeleted(); } });
+  const keep = h('button', { type: 'button', class: 'btn withsax', onclick: async () => {
+    keep.disabled = true;
+    const { error } = await sb.rpc('set_account_deleting', { p_on: false });
+    if (error) { keep.disabled = false; return fail(error); }
+    me.deleting_at = null; track('account_keep'); flash(t('settings.kept'), 'ok'); location.hash = '#/profile'; render(); } }, icon('sax', 18), h('span', { i18n: 'settings.keep' }));
   const sure = h('div', { class: 'confirmbox', hidden: true }, h('strong', { i18n: 'settings.delete_sure' }), h('p', { i18n: 'settings.delete_sure_body' }),
     h('div', { class: 'btns' }, yes, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => { sure.hidden = true; now.focus(); } })));
   nav.whole(header(), h('main', { class: 'wrap' }, h('section', { class: 'card pinned centred newform deleting' },
     h('h1', { i18n: 'settings.deleting_heading' }),
-    h('p', { class: 'typed' }, withNode('settings.deleting_body', 'date', h('strong', { text: dayText(until) }))),
+    h('p', { class: 'typed' }, withNode('settings.deleting_body', 'date', h('strong', { text: deletedOn(me.deleting_at) }))),
     h('div', { class: 'btns' },
-      h('button', { class: 'btn', i18n: 'settings.keep', onclick: async e => {
-        e.target.disabled = true;
-        const { error } = await sb.rpc('set_account_deleting', { p_on: false });
-        if (error) { e.target.disabled = false; return fail(error); }
-        me.deleting_at = null; track('account_keep'); flash(t('settings.kept'), 'ok'); location.hash = '#/profile'; render(); } }),
-      now),
+      keep, now),
     h('p', { class: 'hint', i18n: 'settings.deleting_hint' }), sure)));
 }
 

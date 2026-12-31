@@ -4,6 +4,7 @@
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, os, re, sys
+from datetime import date
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
 stub = open('tools/stub-supabase.js').read()
 me = {'id':'u1','handle':'timbern','first_name':'Tim','last_name':'Bern','roles':'Connector','city':'Auckland','about':{},'locale':'en','interests':[],
@@ -43,6 +44,11 @@ errs = []
 def check(name, ok, detail=''):
     print(('ok   ' if ok else 'FAIL ') + name + ('' if ok else '  ' + str(detail)))
     if not ok: errs.append(name)
+# the delete pop-up's paragraph and four lines, as drawn (Deleteacct_phone)
+DELETE_SAYS = [['Your profile, card, pictures, notes and the contacts you added all go.'],
+               ['What you did with other people stays in their history, as “a former member”.', 'A contact you put on a guest list or a business’s list stays there.',
+                'People who saved you keep the name they knew you by, and their own notes.', 'If you come back, you start fresh.']]
+said = lambda d: [d.locator('p:not(.confirmbox p, .btns p)').filter(has_text=re.compile(r'\S')).all_inner_texts(), d.locator('ul li').all_inner_texts()]
 PERSONAL = '00000000-0000-4000-8000-00000000000f'
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
@@ -220,13 +226,10 @@ with sync_playwright() as p:
     d = dlg('deletedlg')
     check('hide for 30 days is picked by default', d.locator('input[name=how][value=hide]').is_checked())
     check('the button that deletes is red', d.locator('button[type=submit]').evaluate('el => getComputedStyle(el).color') == 'rgb(185, 28, 28)')
-    # what happens, said plainly (ticket 28): hiding can be undone by signing in before day 30, deleting now can't,
-    # contacts keep the name and their own notes, someone who comes back starts fresh
+    # what happens, in the drawn words (new-look 103 part 2): a paragraph, four lines, then the two choices
     dt = d.inner_text().replace('’', "'")
-    check('the delete pop-up says what happens',
-          "Sign in before then" in dt and "This can't be undone." in dt and 'keep the name they knew you by and their own notes' in dt
-          and 'start fresh and wait for access to be approved' in dt and 'a former member' in dt and 'are removed too' not in dt
-          and "someone else's list stays there, with their name and email." in dt and 'only admin' not in dt and "They'll be cancelled" not in dt, dt[-700:])
+    check('the delete pop-up says what happens, as drawn', said(d) == DELETE_SAYS and d.locator('.confirmbox').count() == 0
+          and 'Sign in before then to keep it.' in d.inner_text() and 'This can’t be undone.' in d.inner_text(), said(d))
     pg.screenshot(path=f'/tmp/k/settings_delete_{size}.png')
     d.get_by_role('button', name='Keep it').click(); pg.wait_for_timeout(200)
     check('Keep it closes it and changes nothing', d.count() == 0 and not rpcs(pg, 'set_account_deleting'))
@@ -236,17 +239,29 @@ with sync_playwright() as p:
     d.locator('button[type=submit]').click(); pg.wait_for_timeout(700)
     check('hiding sets the account aside', rpcs(pg, 'set_account_deleting')[-1:] == [{'p_on': True}], rpcs(pg, 'set_account_deleting'))
     txt = pg.locator('main').inner_text()
-    check('hidden screen shows the delete date', 'Your account is hidden' in txt and 'Keep my account' in txt and re.search(r"deleted on .*20\d\d", txt), txt[:200])
+    check('hidden screen shows the delete date', 'Your account is hidden' in txt and 'Keep my account' in txt and re.search(r"deleted on \d{1,2} [A-Z][a-z]+ 20\d\d\.", txt), txt[:200])
     check('hidden screen has Sign out, once', pg.get_by_role('button', name='Sign out').count() == 1 and pg.locator('select.lang').count() == 1)
+    # as drawn (Deleting_phone): the first button is pink with its mark; Delete now only opens the question, so it's plain
+    keep = pg.get_by_role('button', name='Keep my account'); later = pg.get_by_role('button', name='Delete now')
+    check('Keep my account has its mark, before the words', keep.locator('svg.icon').count() == 1 and keep.evaluate("el => el.querySelector('svg').getBoundingClientRect().right < el.querySelector('span').getBoundingClientRect().left"), keep.inner_html())
+    check('Delete now is plain, not red', plain('Delete now') == ['rgb(17, 17, 17)', 'rgb(17, 17, 17)', 'rgb(255, 255, 255)', False], plain('Delete now'))
     # Delete now is there too, and still asks once more
     pg.get_by_role('button', name='Delete now').click(); pg.wait_for_timeout(300)
     ask = pg.locator('main .confirmbox')
     check('Delete now asks once more, on the page', ask.count() == 1 and ask.is_visible() and 'Delete it for good?' in ask.inner_text() and not rpcs(pg, 'function:account-delete'), ask.all_inner_texts())
+    check('the yes inside the question is red', ask.get_by_role('button', name='Yes, delete it').evaluate('el => getComputedStyle(el).color') == 'rgb(185, 28, 28)')
     pg.screenshot(path=f'/tmp/k/deleting_ask_{size}.png', full_page=True)
     ask.get_by_role('button', name='Cancel').click(); pg.wait_for_timeout(200)
     check('Cancel deletes nothing', not ask.is_visible() and not rpcs(pg, 'function:account-delete'))
     pg.screenshot(path=f'/tmp/k/deleting_{size}.png', full_page=True)
-    pg.get_by_role('button', name='Keep my account').click(); pg.wait_for_timeout(800)
+    # pressed on the words or on the mark, a keep that fails can be pressed again
+    pg.evaluate('window.__rpcFail = 1'); keep.locator('svg.icon').click(); pg.wait_for_timeout(400)
+    check('a keep that fails can be pressed again', keep.is_enabled() and 'Your account is hidden' in pg.locator('main').inner_text())
+    pg.evaluate("window.__rpcSlow = { set_account_deleting: 500 }"); n = len(rpcs(pg, 'set_account_deleting'))
+    keep.locator('span').click(); pg.wait_for_timeout(100)
+    check('the whole button is off while it keeps the account', keep.is_disabled())
+    keep.click(force=True); pg.wait_for_timeout(1200)
+    check('two quick presses ask once', len(rpcs(pg, 'set_account_deleting')) == n + 1, rpcs(pg, 'set_account_deleting'))
     check('keep brings the account back', rpcs(pg, 'set_account_deleting')[-1] == {'p_on': False} and 'Your account is hidden' not in pg.locator('main').inner_text())
     c.close()
 
@@ -256,7 +271,8 @@ with sync_playwright() as p:
     pg.get_by_role('button', name='Delete my account…').click(); pg.wait_for_timeout(500)
     d = pg.locator('dialog.deletedlg[open]'); dt = d.inner_text().replace('’', "'")
     check('the only-admin and events warnings are in the pop-up', "You're the only admin of Koze Music. If you delete your account, Familiar Strangers looks after it" in dt
-          and "Upcoming events you host on your own: 2. They'll be cancelled." in dt and 'with their name and email.' in dt and 'their own notes' in dt and 'start fresh' in dt, dt)
+          and "Upcoming events you host on your own: 2. They'll be cancelled." in dt and said(d) == DELETE_SAYS, dt)
+    check('the warnings sit under the drawn lines, above the choices', d.evaluate("d => { const y = s => d.querySelector(s).getBoundingClientRect(); return y('ul').bottom <= y('.confirmbox').top && y('.confirmbox').bottom <= y('.setopts').top; }"))
     check('the pop-up fits the screen', pg.evaluate("(() => { const r = document.querySelector('dialog.deletedlg').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; })()"))
     pg.screenshot(path=f'/tmp/k/settings_delete_admin_{size}.png')
     d.locator('input[name=how][value=now]').check()
@@ -289,6 +305,38 @@ with sync_playwright() as p:
     pg.evaluate("window.__rpcFailIf = null"); again.click(); pg.wait_for_timeout(700)
     check('Try again brings the button back', pg.get_by_role('button', name='Make new codes…').count() == 1)
     c.close()
+
+    # new-look 103 part 2, in each language: the new-codes rows are 44px apart in the four drawn states, and these three
+    # screens fit across the screen with nothing cut off
+    box2 = {'id': '00000000-0000-4000-8000-0000000000b2', 'name': 'Box Brats', 'handle': 'boxbrats', 'logo_path': None, 'parent_id': None}
+    fits = lambda pg, sel: pg.evaluate("sel => { const d = document.querySelector(sel), r = d.getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && r.left >= 0 && r.right <= innerWidth && [d, ...d.querySelectorAll('*')].every(e => e.closest('svg') || (e.scrollWidth <= e.clientWidth || getComputedStyle(e).display === 'inline') && e.getBoundingClientRect().right <= r.right); }", sel)
+    year = date.today().year   # a date in this year shows no year
+    for lang in ('en', 'ja', 'es-419'):
+        m = mock(me={'locale': lang}, rpc={'my_delete_check': {'only_admin': [{'name': 'Koze Music'}], 'events_lost': 2, 'office': True}})
+        m['tables']['businesses'] = [box2, koze]
+        m['tables']['work_emails'] = [dict(w1, id='00000000-0000-4000-8000-0000000000a2', email='tim@boxbrats.co.nz', business_id=box2['id']), dict(w1, position=1)]
+        m['cards'] = [{'id': 'card-p', 'kind': 'personal', 'code': PERSONAL, 'work_email_id': None, 'code_changed_at': f'{year}-11-03T06:00:00Z'}] + [
+            {'id': f'card-w{i}', 'kind': 'work', 'code': f'00000000-0000-4000-8000-00000000010{i}', 'work_email_id': m['tables']['work_emails'][i]['id'], 'title': 'Partner', 'business': n, 'code_changed_at': at}
+            for i, (n, at) in enumerate((('Box Brats', f'{year}-12-09T06:00:00Z'), ('Koze Music', f'{year}-12-02T06:00:00Z')))]
+        c, pg = ctx_for(m, lang); pg.add_init_script(f"localStorage.setItem('fs_locale', '{lang}')")
+        pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(1000)
+        acts = pg.locator('.setact button'); acts.nth(0).click(); pg.wait_for_selector('dialog.codesdlg[open]')
+        d = pg.locator('dialog.codesdlg[open]'); boxes = d.locator('label.ch input')
+        if lang == 'en': check('new codes: each row as drawn', d.locator('label.ch').all_inner_texts() == ['All my cards', 'Personal card · code made 3 Nov', 'Box Brats card · code made 9 Dec', 'Koze Music card · code made 2 Dec'], d.locator('label.ch').all_inner_texts())
+        for state, picks in (('none', []), ('one', [1]), ('two', [1, 2]), ('all', [0])):
+            for i in range(4): boxes.nth(i).uncheck()
+            for i in picks: boxes.nth(i).check()
+            ys = d.locator('label.ch').evaluate_all('els => els.map(e => e.getBoundingClientRect().top)')
+            check(f'{lang}: new codes, {state}: the rows are 44px apart', [round(b_ - a_, 1) for a_, b_ in zip(ys, ys[1:])] == [44, 44, 44], ys)
+            check(f'{lang}: new codes, {state}: it fits', fits(pg, 'dialog.codesdlg'))
+            pg.screenshot(path=f'/tmp/k/Newcodes-{state}-{lang}-{size}.png')
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+        acts.nth(1).click(); pg.wait_for_selector('dialog.deletedlg[open]'); pg.wait_for_timeout(200); d = pg.locator('dialog.deletedlg[open]')
+        check(f'{lang}: the delete pop-up has a paragraph and four lines, and fits', [len(x) for x in said(d)] == [1, 4] and 'settings.' not in d.inner_text() and fits(pg, 'dialog.deletedlg'), said(d))
+        pg.screenshot(path=f'/tmp/k/Deleteacct-warnings-{lang}-{size}.png')
+        d.locator('button[type=submit]').click(); pg.wait_for_selector('.deleting'); pg.wait_for_timeout(300)
+        check(f'{lang}: the deleting page fits', fits(pg, '.deleting')); pg.screenshot(path=f'/tmp/k/Deleting-hidden-{lang}-{size}.png')
+        c.close()
 
     # 6. signing in to a hidden account lands on the hidden screen, whatever the link
     c, pg = ctx_for(mock(me={'deleting_at': '2026-12-01T00:00:00Z'}))
