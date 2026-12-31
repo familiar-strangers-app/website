@@ -77,9 +77,11 @@
     if (select count(*) from zzrs_mail) = 16 and (select count(*) from zzrs_shown where k like 'card: %') = 19 and (select count(*) from zzrs_shown where k like 'page: %') = 16
        and (select count(*) from zzrs_rows where k like 'team place %' || eve) = 9
     then ok := ok + 1; else problems := problems || '0 the old rows are not all there'::text; end if;
-    select string_agg(coalesce(a.k, b.k) || ' was ' || coalesce(coalesce(b.v ->> 'title', b.v ->> 'roles'), 'empty') || ', is ' || coalesce(coalesce(a.v ->> 'title', a.v ->> 'roles'), 'empty'), '; ' order by coalesce(a.k, b.k)) into got
-    from pg_temp.rs_rows() a full join zzrs_rows b on b.k = a.k where a.v is distinct from b.v;
-    if got is null then ok := ok + 1; else problems := problems || ('0 stored rows changed: ' || left(got, 1200)); end if;
+    -- (how many, and of which table: these are everyone's rows, so no words and no ids)
+    select string_agg(x.what || ' ' || x.n, ', ' order by x.what) into got from (
+    select regexp_replace(coalesce(a.k, b.k), ' [0-9a-f-]{36}.*$', '') as what, count(*) as n
+    from pg_temp.rs_rows() a full join zzrs_rows b on b.k = a.k where a.v is distinct from b.v group by 1) x;
+    if got is null then ok := ok + 1; else problems := problems || ('0 stored rows changed: ' || got); end if;
     -- what shows: the same, but for an empty work email at a business where Eve has a role: the team's words, or the role on
     -- her other work email there, where her main role (card) or nothing (page) showed
     perform set_config('request.jwt.claims', json_build_object('sub', fay, 'role', 'authenticated')::text, true);
