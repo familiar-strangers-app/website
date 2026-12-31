@@ -14,6 +14,7 @@
 
   perform set_config('request.jwt.claims', '{}', true);
   ada := pg_temp.test_member('zz51.ada', 'Ada');
+  update public.profiles set find_by_email = true where id = ada;   -- looked up by email below
   bob := pg_temp.test_member('zz51.bob', 'Bob', p_business => 'Zz51 Bobco', p_searchable => true);
   cy := pg_temp.test_member('zz51.cy', 'Cy');
   dee := pg_temp.test_member('zz51.dee', 'Dee');

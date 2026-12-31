@@ -6,7 +6,7 @@
 --   business Eve is on the team of.             Nell: a sign-in with no profile. And a stranger.
 -- Val, as a member, lists and filters public.profiles: only Ann, Con and herself come back, whatever she asks
 -- (by id, by handle, by "not searchable"). Names still show through member_names; the exact @handle follows the
--- ticks; the directory and search list only Ann (and, in search, Val's own connection); card links still open.
+-- choice, and an exact email the switch (new-look 104 part 2); the directory and search list only Ann (and, in search, Val's own connection); card links still open.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
 -- declare: gon uuid; cl_gon text; ann uuid; eve uuid; nob uuid; con uuid; val uuid; hos uuid; nl uuid; bz uuid; ev uuid; ecode uuid; n int; j jsonb; txt text; hnd_e text; hnd_n text; hnd_a text; cl_val text; cl_eve text; cl_hos text; cl_n text; em_n text;
 -- before:
@@ -80,9 +80,9 @@
     update public.profiles set searchable = true where id = eve;     -- the old app's switch, on
     execute 'select find_level from public.profiles where id = $1' into txt using eve;
     if txt = 'anyone' then ok := ok + 1; else problems := problems || ('the old switch on gave ' || coalesce(txt, 'null')); end if;
-    update public.profiles set searchable = false where id = eve;    -- and off: back to exact, ticks as they were
+    update public.profiles set searchable = false where id = eve;    -- and off: back to exact, found by the handle (new-look 104 part 2)
     execute 'select find_level || find_by_handle::text from public.profiles where id = $1' into txt using eve;
-    if txt = 'exactfalse' then ok := ok + 1; else problems := problems || ('the old switch off gave ' || coalesce(txt, 'null')); end if;
+    if txt = 'exacttrue' then ok := ok + 1; else problems := problems || ('the old switch off gave ' || coalesce(txt, 'null')); end if;
     execute 'update public.profiles set find_level = ''anyone'' where id = $1' using eve;
     if (select searchable from public.profiles where id = eve) then ok := ok + 1; else problems := problems || 'anyone didn''t turn searchable on'::text; end if;
     execute 'update public.profiles set find_level = ''exact'', find_by_handle = true where id = $1' using eve;
@@ -97,6 +97,7 @@
     execute 'update public.profiles set find_level = ''nobody'' where id = $1' using nob;
     reset role;
   exception when others then reset role; problems := problems || ('changing the level failed: ' || sqlerrm); end;
+  update public.profiles set find_by_email = true where id = con;   -- looked up by email below
 
   -- 4. a member lists and filters: only the listed, the connected and herself
   begin
@@ -117,7 +118,7 @@
     if n = 2 then ok := ok + 1; else problems := problems || format('member: member_names gave %s of 2 names', n); end if;
     select count(*) into n from public.member_names(array(select gen_random_uuid() from generate_series(1, 201)) || eve);
     if n = 0 then ok := ok + 1; else problems := problems || 'member_names took more than 200 ids'::text; end if;
-    -- the exact @handle: Eve (handle ticked) yes, name and picture only; Nob (nobody) as for no such handle; Ann in full
+    -- the exact @handle: Eve (the middle choice) yes, name and picture only; Nob (nobody) as for no such handle; Ann in full
     select count(*), max(f.city) into n, txt from public.find_member('@' || hnd_e) f where f.id = eve and f.matched = 'handle';
     if n = 1 and txt is null then ok := ok + 1; else problems := problems || format('exact handle of an unlisted member: %s rows, city %s', n, coalesce(txt, '-')); end if;
     select count(*) into n from public.find_member(hnd_n) f;

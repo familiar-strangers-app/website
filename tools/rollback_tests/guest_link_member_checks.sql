@@ -4,9 +4,9 @@
 -- The cast: Zzgl Main with its admin Mara and Tess (on the team); Dana, whose confirmed work address Mara's email invite
 -- was sent to; Lee, a member she passes the link to; Ivy, invited in the app. Joining: Jo joined through an invite sent
 -- to her own address, Max through Dana's, and Rae, already a member, came by Dana's link again. For part 2, members Mara
--- isn't linked to: Wes (his confirmed work address, on 'anyone'); with the email tick on, Sig (her sign-in address),
+-- isn't linked to: Wes (his confirmed work address, on 'anyone'), Sig (her sign-in address),
 -- Pat (a work address still waiting), Stu (stopped the business), Opa (left its lists), Bix (her address is blocked for
--- email), Kit (already an email guest), Lou (keeps businesses' lists out); not found by email, Tod (tick off), Nul (level
+-- email), Kit (already an email guest), Lou (keeps businesses' lists out), all with the email switch on; not found by email, Tod (switch off), Nul (level
 -- and tick null) and Nob (on 'nobody'). Ann is nobody's address. Hana hosts the day-limit checks.
 -- pg_temp.zzgl(member, sql) runs one statement as that member (null: signed out) and answers its first value or the
 -- refusal; pg_temp.zzgl_n answers how many rows it changed.
@@ -56,7 +56,7 @@
   opa := pg_temp.test_member('zzgl.opa', 'Opa'); bix := pg_temp.test_member('zzgl.bix', 'Bix'); kit := pg_temp.test_member('zzgl.kit', 'Kit');
   tod := pg_temp.test_member('zzgl.tod', 'Tod'); nul := pg_temp.test_member('zzgl.nul', 'Nul'); nob := pg_temp.test_member('zzgl.nob', 'Nob');
   ha := pg_temp.test_member('zzgl.ha', 'Hana'); gus := pg_temp.test_member('zzgl.gus', 'Gus');
-  update public.profiles set find_level = 'anyone' where id = wes;
+  update public.profiles set find_level = 'anyone', find_by_email = true where id = wes;
   update public.profiles set find_level = 'exact', find_by_email = true where id in (sig, pat, stu, opa, bix, kit, lou, te);
   update public.profiles set find_level = 'exact', find_by_email = false where id = tod;
   update public.profiles set find_level = 'nobody', find_by_email = true where id = nob;
