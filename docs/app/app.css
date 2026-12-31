@@ -1788,6 +1788,31 @@ dialog.showdlg:focus{outline:none}
 dialog.showdlg::backdrop{background:var(--scrim)}
 .showdlg .showmode .showname{font:900 var(--text-head)/1.15 var(--head)}
 body:has(>dialog.showdlg){overflow:hidden}
+/* what an open card asks (new-look 120): a sheet along the bottom of a phone, a box on a computer */
+dialog.setdlg.persondlg.asksheet h2{display:block;min-height:0;margin:0;font:900 var(--text-name)/1.15 var(--head);overflow-wrap:anywhere}
+.asksheet h2:focus{outline:none}
+dialog.setdlg.persondlg.asksheet p{margin:18px 0 0;font-size:var(--text-note)}
+dialog.setdlg.persondlg.asksheet .askwhy{margin:0 0 6px;font-size:var(--text-small);font-weight:700;color:var(--pink-deep)}
+.asksheet .asktop{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.asksheet .asktop>h2{min-width:0}
+.asksheet .cardhead{margin-top:18px}
+.asksheet .cardhead .avatar.lg{width:64px;height:64px;font-size:21px}
+dialog.setdlg.persondlg.asksheet .cardhead p{margin:0;font-size:var(--text)}
+dialog.setdlg.persondlg.asksheet .cardhead .name{font:900 24px/1.2 var(--head)}
+dialog.setdlg.persondlg.asksheet .cardhead .handle{font-weight:700}
+dialog.setdlg.persondlg.asksheet .cardhead .hint{font-size:var(--text-small)}
+.asksheet .cardrows{margin-top:12px}
+.askbtns{display:grid;grid-template-columns:1.4fr 1fr;gap:10px;margin-top:20px}
+.askbtns.even{grid-template-columns:1fr 1fr}
+.askbtns.one{grid-template-columns:1fr}
+.askbtns .btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px}
+.askbtns.even .icon{fill:currentColor;color:var(--pink-deep)}
+dialog.setdlg.persondlg.asksheet .askbtns+div+.hint{margin-top:14px;font-size:var(--text-small)}
+dialog.setdlg.persondlg.asksheet .askbad{margin-top:14px;color:var(--red)}
+.asksheet .saybox{margin-top:18px}
+dialog.setdlg.persondlg.asksheet .saybox p{margin-top:4px}
+@media (max-width:699px){dialog.setdlg.persondlg.asksheet{padding:20px 18px 24px}}
+@media print{dialog.asksheet{display:none}}
 @media print{
   body.showing .showtop,body.showing .facetabs,body.showing .cardfaces,body.showing .linkbox,body.showing .acts,body:has(>dialog.showdlg)>#app{display:none!important}
   body.showing .showcard{break-inside:avoid}
