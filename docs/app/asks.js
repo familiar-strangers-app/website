@@ -3,11 +3,11 @@
 // (Scanyes), or that the request has gone (Scanask_phonegone). One at a time, oldest first.
 // Only a scan of the code on this screen, a moment ago, comes up here: the sheet says "Just scanned your code". Every other
 // request, and one closed without an answer, waits where requests wait (Contacts).
-import { h, icon, fullName, land, noSuchFn, appDialog, serverTime } from './lib.js?v=20261231191820';
-import { t } from './i18n.js?v=20261231191820';
-import { avatar } from './media.js?v=20261231191820';
-import { read, sameMember } from './db.js?v=20261231191820';
-import { sayBox, badged, detail, startedBy, waitBox, unavailableBox } from './scan.js?v=20261231191820';
+import { h, icon, fullName, land, noSuchFn, appDialog, serverTime } from './lib.js?v=20261231231339';
+import { t } from './i18n.js?v=20261231231339';
+import { avatar } from './media.js?v=20261231231339';
+import { read, sameMember } from './db.js?v=20261231231339';
+import { sayBox, badged, detail, startedBy, waitBox, unavailableBox } from './scan.js?v=20261231231339';
 
 // How long after an answer the next check goes; after one that failed it's twice as long each time, up to `slowest`. A
 // check is one try, given up after db.js's limit (8 seconds), and never sent while another is unanswered.
