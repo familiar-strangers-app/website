@@ -69,7 +69,7 @@ with sync_playwright() as p:
     txt = pg.locator('main').inner_text()
     check('no pass-on button when Leo hasn\'t allowed it', "Show Leo's card" not in txt and 'in common' not in txt)
     pg.goto(BASE + '/app/#/m/leo/card'); pg.wait_for_timeout(900)
-    check('going to the address anyway explains, no QR', "can't be passed on" in pg.locator('main').inner_text())
+    check('going to the address anyway explains, no QR', "can't be passed on" in pg.locator('dialog.showdlg' if int(size) >= 900 else 'main').inner_text() and pg.locator('.showcard, .qr').count() == 0)   # a pop-up over the page on a computer
     c.close()
 
     # card page: someone passed it on
