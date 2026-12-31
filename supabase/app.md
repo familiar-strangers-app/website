@@ -278,6 +278,19 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     support@. Each row has `first_name`, who the email greets (`private.account_first_name`: the profile's, or the one they
     joined the list with; null greets nobody by name). The words are all in `supabase/functions/emails/account_template.ts`.
   - Rolled-back test `tools/rollback_tests/hold_emails_checks.sql`.
+- **A hold kept after the account is deleted** (`20261231002643_kept_holds.sql`, whose header has every answer; new-look 58 part 4).
+  **Switched off:** private.kept_hold_settings, one row, `is_on` (false) and `months` (12). Only Tim's own yes turns it on.
+  - private.kept_holds (`email`, `started_at`, `why`, `deleted_at`, `ends_at`) and private.kept_hold_reports (`reporter` is an id).
+    No grants. Written by `private.hold_keep` inside the deletion, only for someone on hold then; if it can't be, the deletion fails.
+    `ends_at` is worked out that day, so new `months` move nobody's date. **Every deletion of a held account has to pass there with
+    the hold still open**, as `admin_account_close` does: closing keeps the same.
+  - Joining with that email: two triggers on auth.users, at the first confirmation only (`private.kept_hold_joins`; a fault never
+    stops a sign-in). The new account's row in private.account_holds has `kept` and `until`; `private.on_hold` asks the time, so it
+    ends at its date without the nightly job (`kept-holds-end`), which deletes what was kept. Switched off with nothing kept, the job does nothing and leaves no record. Deleting the new account keeps nothing new.
+  - Emails: none when an account starts on hold this way. Taken off is `account_off_hold`; ended by the night's job is `account_hold_ended`.
+  - `my_hold` gives `until` and `kept_months`, and `admin_report_open` has `kept_months` for an account on hold that's being deleted. Reports has rows of `kind` `kept` (by email) and `joined`; `admin_hold_end` on the new
+    account, or `admin_kept_hold_end(id)`, deletes everything kept on that email, and takes off hold whoever joined with it (`joined`, their names, in a kept one's `admin_report_open`). The address is in those two reads only, never in the log.
+  - Rolled-back test `tools/rollback_tests/kept_holds_checks.sql`.
 - private.connection_endings: one row each time an accepted connection ends (`20261229204007_connection_endings.sql`), written
   by the trigger `private.connection_ended()` on the delete, whoever or whatever deletes it: the pair, `ended_by` (null
   when it wasn't one of the two), when, `how` (`removed`, `account_gone`, `other`) and how the connection had started.
@@ -518,7 +531,7 @@ Migration `admin_own_ability`; the kinds and the list come from `20261207023022_
 | `claims_failed` | super | `admin_wire_claim_decide`, for a yes to a claim that failed its checks |
 | `settings` | super | `admin_wire_set_auto_publish` and its inner function, `admin_wire_set_weekly` |
 | `audit` | super | `admin_audit` |
-| `reports` | super | `admin_reports_page`, `admin_report_open`, `admin_report_done`, `admin_reports_open_count` |
+| `reports` | super | `admin_reports_page`, `admin_report_open`, `admin_report_done`, `admin_reports_open_count`, `admin_hold_put`, `admin_hold_end`, `admin_kept_hold_end` |
 
 - By the super kind, not an ability: `admin_plan_limit_set`, `admin_rename_business`. By the office account too: `admin_hidden_events`, `admin_event_open`.
 - An `_inner` function is run by the public one of the same name without `_inner`; nobody else may run it.
@@ -545,7 +558,7 @@ Migration `admin_log_store`. `private.admin_audit`: one row each time someone wh
 | `wires_in`, `claims`, `cover`, `taste_makers` | `admin_wire_pen_page`, `admin_wire_pen`, `admin_wire_item`, `admin_wire_raw_path`, `admin_wire_business_suggest`; `admin_wire_claims_page`, `admin_wire_claims`; `admin_wire_cover`, `admin_wire_covers_past`; `admin_taste_makers` | in `public.wire_audit`, not here |
 | `business_wires` | `wire_sender_stats`, `wire_promo_stats`, `wire_promo_people`; downloaded: `wire_stats_export`. Only when the admin isn't on the business's team | |
 | `stats` | `admin_stats`; downloaded: `stats_download` (`admin_stats_file`). Both read `private.admin_stats_inner`, so a file is one row | |
-| `reports` | `admin_reports_page`, `admin_report_open` (the id is the report's) | `admin_report_done` |
+| `reports` | `admin_reports_page`, `admin_report_open` (the id is the report's, or the kept hold's) | `admin_report_done`, `admin_kept_hold_end`; `admin_hold_put` and `admin_hold_end` (the id is the member's) |
 | `admin_log` | `admin_audit` | |
 
 - A change that changed nothing writes no row in `admin_set_role`, `admin_email_block_clear` and `admin_feedback_tag` (a role they had already). It does write one in `admin_signup_decide`, `admin_set_approved`, `admin_clear_photo`, `admin_rename_business`, `admin_feedback_set` and `admin_feedback_tag_edit` (a photo that was gone already), and in the plan functions, where every save is a new row. `admin_report_done` writes one each time, with `already` true when it was done before. No row either: Jobs and emails, the count of open reports, the wire's counts and settings, opening or looking after a board.

@@ -171,7 +171,7 @@
     select n.nspname || '.' || p.proname as f, regexp_replace(p.prosrc, '--[^\n]*', '', 'g') as src from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and p.prokind = 'f') q
   where q.src ~ 'avatar_path' and q.src !~ 'photo_of\(|held_ids\(|on_hold\(' and q.f <> all (array[
-    'private.admin_feedback_inner', 'private.admin_member_roles_inner', 'private.admin_taste_makers_inner', 'public.admin_feedback_page', 'public.admin_clear_photo',   -- App admin's
+    'private.admin_feedback_inner', 'private.admin_member_roles_inner', 'private.admin_taste_makers_inner', 'public.admin_feedback_page', 'public.admin_clear_photo', 'public.admin_report_open',   -- App admin's
     'private.make_former_member', 'private.own_avatar',   -- they write it, or check it's the member's own
     'private.card_json',   -- only for a card private.resolve_card gave, and it gives none of someone on hold
     'private.sv_people', 'public.search_all']);   -- only people the caller sees in full, and nobody on hold is

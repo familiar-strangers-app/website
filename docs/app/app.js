@@ -1,29 +1,29 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20261231123531';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261231123531';
-import { read, sendSame, sameMember, temporary } from './db.js?v=20261231123531';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261231123531';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261231123531';
-import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20261231123531';
-import { placePicker } from './places.js?v=20261231123531';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261231123531';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261231123531';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261231123531';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261231123531';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261231123531';
-import { businessWireSection } from './wire_biz.js?v=20261231123531';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261231123531';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261231123531';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261231123531';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261231123531';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261231123531';
-import { addPeopleButton } from './bizimport.js?v=20261231123531';
-import { noteDoor } from './doors.js?v=20261231123531';
-import { pubHeader, withNode, dayMonth, deletedOn } from './pubhead.js?v=20261231123531';
-import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20261231123531';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20261231132702';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261231132702';
+import { read, sendSame, sameMember, temporary } from './db.js?v=20261231132702';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261231132702';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261231132702';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20261231132702';
+import { placePicker } from './places.js?v=20261231132702';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261231132702';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261231132702';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261231132702';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261231132702';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261231132702';
+import { businessWireSection } from './wire_biz.js?v=20261231132702';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261231132702';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261231132702';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261231132702';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261231132702';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261231132702';
+import { addPeopleButton } from './bizimport.js?v=20261231132702';
+import { noteDoor } from './doors.js?v=20261231132702';
+import { pubHeader, withNode, dayMonth, deletedOn, fullDay } from './pubhead.js?v=20261231132702';
+import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20261231132702';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261231123531';
+const STAMP = '20261231132702';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -6415,7 +6415,10 @@ function deletingView() {
 // beside the first reads too, and nothing waits for it there: with no answer, or a database without it, the app goes on.
 // Off hold, the next load is the app again.
 let held = false;      // the database says this account is on hold
-let hold = null;       // my_hold's answer, once it's read: { on_hold, deleting_at }
+// my_hold's answer, once it's read: { on_hold, deleting_at, until, kept_months }. until: when the hold ends by itself, for an
+// account that joined with the email of one deleted on hold. kept_months: how long the hold is kept once this account is
+// deleted. Both null, or missing, when there's nothing to say
+let hold = null;
 let holdAsked = null;  // that read, while it's on its way
 const myHold = () => read(s => sb.rpc('my_hold').abortSignal(s));
 const notHeld = () => { held = holdTurned = false; hold = holdAsked = holdUp = holdSays = null; document.title = appTitle; };   // whoever was signed in has gone
@@ -6490,7 +6493,8 @@ async function holdView() {
       h('p', { i18n: 'hold.changed_mind' }), h('button', { type: 'button', class: 'btn ghost', i18n: 'settings.keep', onclick: press(() => setDeleting(false)) }))
       : h('button', { type: 'button', class: 'holddel', i18n: 'settings.delete_heading', onclick: press(askDelete) });
     main.replaceChildren(h('section', { class: 'card holdcard' }, h('h1', { i18n: 'hold.title' }),
-      h('p', { text: t(going ? 'hold.cant_use' : 'hold.cant_use_kept') }), h('p', { i18n: hold.email_failed ? 'hold.why_unsent' : 'hold.why' }),
+      ...(hold.until ? [h('p', {}, lineWith('hold.until', 'date', fullDay(hold.until))), h('p', { i18n: 'hold.again_write' })]
+        : [h('p', { text: t(going ? 'hold.cant_use' : 'hold.cant_use_kept') }), h('p', { i18n: hold.email_failed ? 'hold.why_unsent' : 'hold.why' })]),
       h('div', { class: 'btns' }, h('a', { class: 'btn', href: WRITE_TO_US, i18n: 'hold.write' }), h('button', { type: 'button', class: 'btn ghost', i18n: 'nav.signout', onclick: signOut })),
       foot, going ? null : said));
     if (going) foot.append(said);
@@ -6510,8 +6514,11 @@ async function askDelete() {
   const names = (chk.data.only_admin || []).map(b => b.name);
   if (names.length) { ownerFirst(names); return; }
   let done = false, shut = false;
+  const months = { count: hold.kept_months };
+  const after = hold.until ? [h('p', { text: t('hold.still_ends', { date: fullDay(hold.until) }) })]   // what's kept, and for how long: only when it will be
+    : hold.kept_months ? [h('p', { text: t('hold.lasts', months) }), h('p', { class: 'hint', text: t('hold.we_keep', months) })] : [];
   appDialog({ title: t('hold.sure'), cls: 'setdlg persondlg holddlg', ok: t('settings.delete_confirm'), danger: true, okLast: true,
-    body: h('p', {}, lineWith('hold.sure_body', 'date', deletedOn(Date.now()))),
+    body: [h('p', {}, lineWith('hold.sure_body', 'date', deletedOn(Date.now()))), ...after],
     submit: async () => {
       const r = await setDeleting(true);
       done = r === true;
@@ -6850,11 +6857,11 @@ const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions
   rpc: askFirst(adminAwake, rpcTwice) };
 function rpcWithin(fn, args, signal) { return sb.rpc(fn, args).abortSignal(signal); }   // for db.js's read and sendSame, which end a slow try
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261231123531'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261231132702'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261231123531'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261231132702'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
-  areports: { load: () => import('./areports.js?v=20261231123531'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
+  areports: { load: () => import('./areports.js?v=20261231132702'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
     here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {

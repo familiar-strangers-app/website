@@ -1614,6 +1614,8 @@ dialog.setdlg.persondlg.holddlg h2{display:block;min-height:0;margin:0;font-size
 dialog.setdlg.persondlg.holddlg p{margin:12px 0 0}dialog.setdlg.persondlg.holddlg p+p:not(.warn){margin-top:10px}
 dialog.setdlg.persondlg.holddlg .btns .btn{min-height:44px;font-size:var(--text);padding:10px 16px}
 .reporthold{margin-top:14px}.reporthold .btns{gap:8px}.reporthold .btn{min-height:44px}.reportdlg .reporthold p{margin:4px 0 0}.reportdlg .reporthold p+p{margin-top:8px}
+/* a hold that ends by itself: the reports behind it, and the question before it's taken off */
+.heldreport+.heldreport{margin-top:14px}.reportdlg .heldwhy{margin-top:2px}dialog.reportdlg.holdask.holdoff{margin-top:150px;max-height:calc(100% - 166px)}
 .reportsaid{border:var(--line) solid var(--ink);padding:12px 14px;margin-top:16px}.reportsaid:focus{outline:none}
 .holdask textarea{display:block;width:100%;border:var(--line) solid var(--ink);padding:10px 12px;font:var(--text)/1.5 var(--mono);color:var(--ink);background:var(--white);border-radius:var(--corner);resize:vertical}
 .holdask textarea+.hint{margin-top:8px}.reportend .btn[aria-disabled=true]{opacity:.45}

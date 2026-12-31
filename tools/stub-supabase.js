@@ -13,12 +13,16 @@ const goneFor = name => S.session && (S.gone || (window.__goneFor && window.__go
 //  S.cardHeld = true: the card a link opens is somebody's on hold. S.heldMembers = [ids]: people on hold, for everyone else.
 //  S.holds = { member id: { started_at, message, report, email } }: the holds the Reports page put on (email: what became of it). S.noHolds: a database without any of it.
 //    S.deadEmail = true: the next hold's email is known not to be going. A report's `reporters` and `only_admin` are the test's own.
+//  Holds kept after the account is deleted, as 20261231002643_kept_holds.sql answers; none of it set is that switched off.
+//  S.onHold.until and .kept_months: my_hold's. S.keptMonths: how long one would be kept. S.holds[id].until: a hold with an end.
+//  S.kept = [{ kind: 'kept' or 'joined', id, email, about, about_first, about_id, sent_at, hold_since, hold_until, deleted_at, why, reports, opened, done }]
+//  A kept one's `joined`: the names of accounts on hold through it.
 const HOLD = { code: 'FS001', message: 'account on hold' };
 const HOLD_CALLS = new Set(['my_hold', 'set_account_deleting', 'my_delete_check', 'am_i_approved',   // and whatever a signed-out visitor may run:
   'email_confirm', 'email_choices', 'email_choice_set', 'email_stop', 'invite_clicked', 'guest_invite_view', 'guest_rsvp', 'help_anon_read', 'help_missed',
   'open_card', 'public_card', 'public_business', 'public_event', 'signup_repeat_doors', 'wire_claim_confirm', 'wire_claim_not_us', 'wire_claim_preview']);
 const holdRefuses = name => !!S.session && !!S.onHold && !S.noHolds && !HOLD_CALLS.has(name);
-const HOLD_FNS = ['my_hold', 'admin_hold_put', 'admin_hold_end', 'admin_account_close', 'member_unavailable', 'member_away'];
+const HOLD_FNS = ['my_hold', 'admin_hold_put', 'admin_hold_end', 'admin_account_close', 'admin_kept_hold_end', 'member_unavailable', 'member_away'];
 const isHeldMember = id => !S.noHolds && (S.heldMembers || []).includes(id);
 // Like supabase-js, every query and rpc answers through one builder prototype that owns then(), so onGoneRefusal()
 // (lib.js) finds it and hooks every answer, as it does in the app
@@ -380,7 +384,9 @@ const KNOWN = new Set([
 const knows = name => Object.prototype.hasOwnProperty.call(S.rpc, name) || Object.prototype.hasOwnProperty.call(derived, name) || KNOWN.has(name);
 const readsReports = () => { const s = derived.admin_status(); return s.unlocked && s.kind === 'super'; };
 const raised = (message, code) => ({ __error: { code: code || 'P0001', message } });
-const reportRow = x => ({ id: x.id, about: x.about, reason: x.reason, from: x.from, sent_at: x.sent_at, status: x.done ? 'done' : 'open', new: !x.opened && !x.done, ...(S.noHolds ? {} : { on_hold: !!holdOn(x.about_id), hold_message: (holdOn(x.about_id) || {}).message || null }) });
+const keptRow = x => ({ kind: x.kind, id: x.id, about: x.about || x.email, reason: null, from: '', sent_at: x.sent_at, status: x.kind === 'kept' ? null : x.done ? 'done' : 'open', new: x.kind === 'joined' && !x.opened && !x.done, on_hold: true, hold_message: null });
+const joinedNow = id => (S.kept || []).find(x => x.kind === 'joined' && x.about_id === id);
+const reportRow = x => ({ ...(S.noHolds ? {} : { kind: 'report' }), id: x.id, about: x.about, reason: x.reason, from: x.from, sent_at: x.sent_at, status: x.done ? 'done' : 'open', new: !x.opened && !x.done, ...(S.noHolds ? {} : { on_hold: !!holdOn(x.about_id), hold_message: (holdOn(x.about_id) || {}).message || null }) });
 const holdOn = id => (S.holds || {})[id] || null;
 // Paged functions, worked out from the fake tables when a test doesn't give them directly.
 const derived = {
@@ -888,7 +894,7 @@ const derived = {
   // blocked_by, can_reply, replies }, reported and blocked_by as the database would count them. A former member's names are ''. Asked by any admin whose kind
   // is super, with the code entered; the menu's number is null for anyone else.
   admin_reports_page(a) {
-    const st = a.p_status ?? 'open', sort = a.p_sort ?? 'sent_at', down = a.p_dir !== 'asc', all = (S.reports || []).map(reportRow);
+    const st = a.p_status ?? 'open', sort = a.p_sort ?? 'sent_at', down = a.p_dir !== 'asc', all = [...(S.reports || []).map(reportRow), ...(S.kept || []).map(keptRow)];
     if (!readsReports()) return raised('admins only');
     if (!['open', 'done', 'all', ...(S.noHolds ? [] : ['hold'])].includes(st)) return raised('bad status');
     const key = { about: x => x.about.toLowerCase(), from: x => x.from.toLowerCase(), reason: x => String(['unwanted', 'unsafe', 'pretending', 'other'].indexOf(x.reason)),
@@ -901,11 +907,15 @@ const derived = {
   },
   admin_report_open(a) {
     if (!readsReports()) return raised('admins only');
+    const k = (S.kept || []).find(r => r.id === a.p_id);
+    if (k) { k.opened = true; return { ...keptRow(k), email: k.email, about_first: k.about_first || null, about_id: k.about_id || null, avatar_path: null, hold_since: k.hold_since, hold_until: k.hold_until, kept_months: null,
+      deleting_at: k.deleting_at || null, deleted_at: k.deleted_at, why: k.why || null, reports: k.reports || [], ...(k.kind === 'kept' ? { joined: k.joined || [] } : {}) }; }
     const x = (S.reports || []).find(r => r.id === a.p_id); if (!x) return raised('no such report', 'P0002');
     x.opened = true;
     return Object.assign(reportRow(x), { note: x.note || null, about_id: x.about_id, about_line: x.about_line || '', avatar_path: x.avatar_path || null,
       from_first: x.from_first ?? '', about_first: x.about_first ?? '', reported: x.reported, blocked_by: x.blocked_by },
-      S.noHolds ? {} : { hold_since: (holdOn(x.about_id) || {}).started_at || null, deleting_at: holdOn(x.about_id) ? x.deleting_at || null : null, hold_email: (holdOn(x.about_id) || {}).email || null },   // deleting_at: only while on hold
+      S.noHolds ? {} : { hold_since: (holdOn(x.about_id) || {}).started_at || null, deleting_at: holdOn(x.about_id) ? x.deleting_at || null : null, hold_email: (holdOn(x.about_id) || {}).email || null, hold_until: (holdOn(x.about_id) || {}).until || null,
+        kept_months: holdOn(x.about_id) && x.deleting_at && !holdOn(x.about_id).until && S.keptMonths || null },   // deleting_at: only while on hold
       'reporters' in x ? { reporters: x.reporters } : {}, 'only_admin' in x ? { only_admin: x.only_admin } : {},
       'can_reply' in x ? { can_reply: x.can_reply, replies: x.replies || [] } : {});   // neither: a database from before replies
   },
@@ -924,7 +934,7 @@ const derived = {
   },
   admin_report_done(a) {
     if (!readsReports()) return raised('admins only');
-    const x = (S.reports || []).find(r => r.id === a.p_id); if (!x) return raised('no such report', 'P0002');
+    const x = [...(S.reports || []), ...(S.kept || []).filter(r => r.kind === 'joined')].find(r => r.id === a.p_id); if (!x) return raised('no such report', 'P0002');
     x.done = true;
     return { state: 'done' };
   },
@@ -943,24 +953,31 @@ const derived = {
   },
   admin_hold_end(a) {
     if (!readsReports()) return raised('admins only');
-    if (!(S.reports || []).some(r => r.about_id === a.p_member)) return raised('no such member', 'P0002');
+    if (!(S.reports || []).some(r => r.about_id === a.p_member) && !joinedNow(a.p_member)) return raised('no such member', 'P0002');
+    if (S.kept) S.kept = S.kept.filter(x => x !== joinedNow(a.p_member));
     if (S.holds) delete S.holds[a.p_member];
+    return { state: 'off_hold' };
+  },
+  admin_kept_hold_end(a) {
+    if (!readsReports()) return raised('admins only');
+    if (S.kept) S.kept = S.kept.filter(x => x.id !== a.p_kept);
     return { state: 'off_hold' };
   },
   // As 20261230233501_account_closing.sql answers. The reports about them go with the account. S.accountsClosed: the ids
   admin_account_close(a) {
     if (!readsReports()) return raised('admins only');
     if ((S.accountsClosed = S.accountsClosed || []).includes(a.p_member)) return { state: 'closed', already: true };
-    const x = (S.reports || []).find(r => r.about_id === a.p_member); if (!x) return raised('no such member', 'P0002');
-    if (!holdOn(a.p_member)) return raised('not on hold', '22023');
+    const again = joinedNow(a.p_member), x = again || (S.reports || []).find(r => r.about_id === a.p_member); if (!x) return raised('no such member', 'P0002');
+    if (!again && !holdOn(a.p_member)) return raised('not on hold', '22023');
     if ((x.only_admin || []).length) return { state: 'only_admin', count: x.only_admin.length, businesses: x.only_admin };
     const plain = s => String(s || '').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim().normalize('NFC');
     if (plain(a.p_name) !== plain(x.about)) return raised('wrong name', '22023');
-    S.accountsClosed.push(a.p_member); delete S.holds[a.p_member];
+    S.accountsClosed.push(a.p_member); if (S.holds) delete S.holds[a.p_member];
+    if (again) Object.assign(again, { kind: 'kept', id: 'kept-' + again.id, about: null, about_first: null, about_id: null, sent_at: again.deleted_at });   // the kept row is back
     S.reports = S.reports.filter(r => r.about_id !== a.p_member);
     return { state: 'closed' };
   },
-  my_hold() { if (S.onHold && S.onHold.email_failed) return { on_hold: true, email_failed: true, deleting_at: S.onHold.deleting_at || null }; const p = (S.tables.profiles || []).find(x => S.session && x.id === S.session.user.id); return { on_hold: !!S.onHold, deleting_at: (S.onHold ? S.onHold.deleting_at : p && p.deleting_at) || null }; },
+  my_hold() { if (S.onHold && S.onHold.email_failed) return { on_hold: true, email_failed: true, deleting_at: S.onHold.deleting_at || null, until: null, kept_months: S.onHold.kept_months || null }; const p = (S.tables.profiles || []).find(x => S.session && x.id === S.session.user.id); return { on_hold: !!S.onHold, deleting_at: (S.onHold ? S.onHold.deleting_at : p && p.deleting_at) || null, until: (S.onHold || {}).until || null, kept_months: (S.onHold || {}).kept_months || null }; },
   // true only for someone on hold you have nothing to do with; by handle, only where the handle would find them
   member_unavailable(a) {
     const uid = S.session && S.session.user.id, T = S.tables;
@@ -979,7 +996,7 @@ const derived = {
       : live ? c.requester === uid ? 'asked' : 'request' : 'card';
     return state === 'card' ? { state } : { state, id: p.id, first_name: p.first_name, last_name: p.last_name };
   },
-  admin_reports_open_count() { return readsReports() ? (S.reports || []).filter(r => !r.done).length : null; },
+  admin_reports_open_count() { return readsReports() ? [...(S.reports || []), ...(S.kept || []).filter(r => r.kind === 'joined')].filter(r => !r.done).length : null; },
   // Cards: personal plus one per work email, each with its own code
   my_cards() {
     if (!S.cards) {
