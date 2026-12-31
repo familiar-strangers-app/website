@@ -1,8 +1,12 @@
 -- Your own contacts come up by anything on their contact card (new look, ticket 111 part 1b, the database).
 --
 -- Two reads find the same contact from the same words: search_v2 (people, through private.sv_people) and my_contacts_table.
--- Their arguments, their grants and the keys of their answers are as they were. No row, near spelling or choice gains an
--- email address or a phone number.
+-- Their arguments and grants are as they were. No row, near spelling or choice gains an email address or a phone number.
+-- One key is new, on each person's row in both: found_by, the name of the field the words were found in, never what is in it.
+--   null        nothing was typed, or the person's name has every word
+--   otherwise   the field that holds the first word the name doesn't have. In two fields, the first in this order:
+--               handle, aka, email, phone, instagram, telegram, signal, linkedin, link, role, business, city, ext_id, list,
+--               tag, met (how they met, or the event), note. role takes in a title at a business.
 --
 -- What finds someone, beside what did, all of it in private.contact_hay:
 --   * what the caller wrote about them: how they met, notes (the dated ones too), the Ext ID, tags, the events recorded as
@@ -40,13 +44,31 @@ language sql immutable set search_path = '' as $$
   select coalesce(p_txt like all (p_words) or (p_digits like p_num and p_txt like all (p_rest)), false)
 $$;
 
--- for whoever is signed in: each person they have something on, the text that finds them, and the digits of their numbers
-create or replace function private.contact_hay() returns table (id uuid, txt text, digits text)
+-- fields as search_field reads them, [[name, text], ...], from name, text, name, text ...
+create or replace function private.search_fields(variadic p text[]) returns jsonb
+language sql immutable set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_array(p[i], private.search_norm(p[i + 1])) order by i), '[]'::jsonb) from generate_series(1, cardinality(p), 2) i where p[i + 1] is not null
+$$;
+
+-- which field found someone the words found: see found_by at the top
+create or replace function private.search_field(p_words text[], p_num text, p_name text, p_digits text, p_fields jsonb) returns text
+language sql immutable set search_path = '' as $$
+  select case when x.w is null then null
+    when x.w ~ '^%[-+().0-9/]+%$' and p_digits like p_num then 'phone'
+    -- what is left over when none has it is the company or team of someone the caller isn't connected to
+    else coalesce((select f.value ->> 0 from jsonb_array_elements(p_fields) f where f.value ->> 1 like x.w
+      order by array_position(array['handle', 'aka', 'email', 'phone', 'instagram', 'telegram', 'signal', 'linkedin', 'link', 'role', 'business', 'city', 'ext_id', 'list', 'tag', 'met', 'note'], f.value ->> 0) limit 1), 'business') end
+  from (select (select t.w from unnest(p_words) with ordinality t(w, o) where private.search_norm(p_name) not like t.w order by t.o limit 1) as w) x
+$$;
+
+-- for whoever is signed in: each person they have something on, the text that finds them, the digits of their numbers, and
+-- the same text by field
+create or replace function private.contact_hay() returns table (id uuid, txt text, digits text, fields jsonb)
 language sql stable security definer set search_path = '' as $$
   with me as materialized (select (select auth.uid()) as uid),
   card as materialized (select * from public.contact_emails()),
   way as materialized (   -- an email address is a text only; the rest of the ways to reach them are read as numbers too
-    select c.id, e.value as v from card c, jsonb_each_text(case when jsonb_typeof(c.channels) = 'object' then c.channels else '{}'::jsonb end) e),
+    select c.id, case when e.key in ('instagram', 'telegram', 'signal') then e.key when e.key = 'whatsapp' then 'phone' else 'link' end as field, e.value as v from card c, jsonb_each_text(case when jsonb_typeof(c.channels) = 'object' then c.channels else '{}'::jsonb end) e),
   mine as (   -- the caller's contacts, as Contacts lists them
     select case when c.requester = me.uid then c.addressee else c.requester end as id from public.connections c, me where me.uid in (c.requester, c.addressee)
     union select s.member from public.saved_contacts s, me where s.owner = me.uid and s.removed_at is null
@@ -55,36 +77,40 @@ language sql stable security definer set search_path = '' as $$
     select e.id, private.search_norm(e.title, (select string_agg(t.value ->> 'title', ' ')
         from jsonb_each(case when jsonb_typeof(e.translations) = 'object' then e.translations else '{}'::jsonb end) t where jsonb_typeof(t.value) = 'object')) as txt
     from public.events e where e.id in (select m.event_id from public.met_at m, me where m.owner = me.uid) and private.can_see_event(e.id)),
-  bit (id, txt) as (
+  bits (id, field, txt) as (
     -- what the caller wrote
-    select n.contact, s.txt from me join public.contact_notes n on n.owner = me.uid
-      join private.search_text s on s.kind = 'note' and s.key = n.contact and s.owner = n.owner
-    union all select o.id, s.txt from me join public.offline_contacts o on o.owner = me.uid
-      join private.search_text s on s.kind = 'offline' and s.key = o.id and s.owner = o.owner
-    union all select o.id, private.search_norm(l.value ->> 'label', l.value ->> 'url') from me join public.offline_contacts o on o.owner = me.uid,
+    select n.contact, v.field, private.search_norm(v.t) from me join public.contact_notes n on n.owner = me.uid,
+      lateral (values ('met', n.how_met), ('note', n.note), ('ext_id', n.ext_id)) v(field, t) where v.t is not null
+    union all select o.id, v.field, private.search_norm(v.t) from me join public.offline_contacts o on o.owner = me.uid,
+      lateral (values ('business', o.company), ('role', o.roles), ('email', o.email), ('note', o.notes), ('ext_id', o.ext_id)) v(field, t) where v.t is not null
+    union all select o.id, 'link', private.search_norm(l.value ->> 'label', l.value ->> 'url') from me join public.offline_contacts o on o.owner = me.uid,
       jsonb_array_elements(case when jsonb_typeof(o.links) = 'array' then o.links else '[]'::jsonb end) l
-    union all select l.target, s.txt from me join public.conversation_links l on l.owner = me.uid and l.kind in ('member', 'offline')
+    union all select l.target, 'note', s.txt from me join public.conversation_links l on l.owner = me.uid and l.kind in ('member', 'offline')
       join private.search_text s on s.kind = 'conversation' and s.key = l.conversation_id and s.owner = l.owner
-    union all select t.contact, private.search_norm(t.tag) from me join public.contact_tags t on t.owner = me.uid
-    union all select coalesce(m.member_id, m.offline_id), coalesce(met.txt, private.search_norm(g.name)) from me join public.met_at m on m.owner = me.uid
+    union all select t.contact, 'tag', private.search_norm(t.tag) from me join public.contact_tags t on t.owner = me.uid
+    union all select coalesce(m.member_id, m.offline_id), 'met', coalesce(met.txt, private.search_norm(g.name)) from me join public.met_at m on m.owner = me.uid
       left join met on met.id = m.event_id left join public.my_log_events g on g.id = m.log_event_id and g.owner = me.uid
-    union all select coalesce(gm.profile_id, gm.offline_id), private.search_norm(g.name) from me
+    union all select coalesce(gm.profile_id, gm.offline_id), 'list', private.search_norm(g.name) from me
       join public.lists g on (g.owner = me.uid and g.business_id is null) or (g.business_id is not null and private.is_business_staff(g.business_id))
       join public.list_members gm on gm.list_id = g.id
       where g.business_id is null or coalesce(gm.profile_id, gm.offline_id) in (select mine.id from mine)
     -- what a connection's page shows
-    union all select c.id, private.search_norm(c.email, '@' || p.handle, p.linkedin) from card c join public.profiles p on p.id = c.id
-    union all select way.id, private.search_norm('@' || ltrim(way.v, '@')) from way
-    union all select c.id, private.search_norm(w.value ->> 'email', w.value ->> 'title', w.value ->> 'business', w.value ->> 'handle', x.business_typed)
-      from card c, jsonb_array_elements(c.work_emails) w left join public.work_emails x on x.id = (w.value ->> 'id')::uuid
-    union all select c.id, private.search_norm(b.name, bm.title) from card c join public.business_members bm on bm.profile_id = c.id join public.businesses b on b.id = bm.business_id
-    union all select c.id, private.search_norm(r.value ->> 'name', (select string_agg(n.value, ' ')
+    union all select c.id, v.field, private.search_norm(v.t) from card c join public.profiles p on p.id = c.id,
+      lateral (values ('email', c.email), ('handle', '@' || p.handle), ('linkedin', p.linkedin)) v(field, t) where v.t is not null
+    union all select way.id, way.field, private.search_norm('@' || ltrim(way.v, '@')) from way where way.v is not null
+    union all select c.id, v.field, private.search_norm(v.t) from card c, jsonb_array_elements(c.work_emails) w left join public.work_emails x on x.id = (w.value ->> 'id')::uuid,
+      lateral (values ('email', w.value ->> 'email'), ('role', w.value ->> 'title'), ('business', concat_ws(' ', w.value ->> 'business', w.value ->> 'handle', x.business_typed))) v(field, t) where v.t is not null
+    union all select c.id, v.field, private.search_norm(v.t) from card c join public.business_members bm on bm.profile_id = c.id join public.businesses b on b.id = bm.business_id,
+      lateral (values ('business', b.name), ('role', bm.title)) v(field, t) where v.t is not null
+    union all select c.id, 'role', private.search_norm(r.value ->> 'name', (select string_agg(n.value, ' ')
         from jsonb_each_text(case when jsonb_typeof(r.value -> 'names') = 'object' then r.value -> 'names' else '{}'::jsonb end) n)) from card c, jsonb_array_elements(public.other_roles_of(c.id)) r
       where exists (select 1 from private.member_other_roles o where o.profile_id = c.id))
-  select b.id, string_agg(b.txt, ' '), (select string_agg(regexp_replace(normalize(way.v, NFKC), '[^0-9]', '', 'g'), ' ') from way where way.id = b.id)
-  from bit b where b.id is not null group by b.id
+  select b.id, string_agg(b.txt, ' '), (select string_agg(regexp_replace(normalize(way.v, NFKC), '[^0-9]', '', 'g'), ' ') from way where way.id = b.id),
+    jsonb_agg(jsonb_build_array(b.field, b.txt))
+  from bits b where b.id is not null group by b.id
 $$;
-revoke all on function private.search_number(text[]), private.search_hit(text, text, text[], text, text[]), private.contact_hay() from public, anon, authenticated;
+revoke all on function private.search_number(text[]), private.search_hit(text, text, text[], text, text[]), private.contact_hay(), private.search_fields(text[]),
+  private.search_field(text[], text, text, text, jsonb) from public, anon, authenticated;
 
 -- Each text is on one line and starts at its first word, so a function's indentation doesn't matter. It must be there
 -- once, or this stops; every other line of each function stays as it is.
@@ -104,6 +130,18 @@ begin
       'from public.offline_contacts o cross join nr left join hay h on h.id = o.id'],
     array['private.sv_people(uuid,text[],jsonb,text)', 'private.offline_hay(uid, o.id) like all (words)',
       'private.search_hit(concat_ws('' '', private.offline_hay(uid, o.id), h.txt), h.digits, words, nr.num, nr.rest)'],
+    array['private.sv_people(uuid,text[],jsonb,text)', 'from kept k', 'from kept k cross join nr left join hay h on h.id = k.id'],
+    array['private.sv_people(uuid,text[],jsonb,text)', '''last_talk'', k.last_talk, ''handle'', p.handle, ''avatar_path'', p.avatar_path,',
+      '''found_by'', case when cardinality(words) > 0 then private.search_field(words, nr.num, k.title, h.digits,
+        private.search_fields(''handle'', ''@'' || p.handle, ''aka'', p.aka, ''role'', p.roles, ''business'', p.company, ''city'', p.city,
+          ''role'', (select string_agg(w.title, '' '') from (select we.title from public.work_emails we where we.profile_id = p.id union all select bm.title from public.business_members bm where bm.profile_id = p.id) w))
+        || coalesce(h.fields, ''[]''::jsonb)) end,
+      ''last_talk'', k.last_talk, ''handle'', p.handle, ''avatar_path'', p.avatar_path,'],
+    array['public.my_contacts_table(text,text,jsonb,text,text,integer,integer)', '''no_longer_on_app'', x.gone,',
+      '''no_longer_on_app'', x.gone,
+        ''found_by'', case when cardinality(words) > 0 then (select private.search_field(words, nr.num, x.name, concat_ws('' '', h.digits, regexp_replace(x.phone, ''[^0-9]'', '''', ''g'')),
+            private.search_fields(''handle'', ''@'' || x.handle, ''aka'', x.aka, ''email'', x.email, ''phone'', x.phone, ''role'', x.roles, ''business'', x.business, ''city'', x.city, ''met'', x.how_met)
+            || coalesce(h.fields, ''[]''::jsonb)) from nr left join hay h on h.id = x.id) end,'],
     array['public.my_contacts_table(text,text,jsonb,text,text,integer,integer)', 'searched as (',
       'nr as (select * from private.search_number(words)),
   hay as materialized (select h.* from private.contact_hay() h where cardinality(words) > 0),   -- anything on their card, or written about them

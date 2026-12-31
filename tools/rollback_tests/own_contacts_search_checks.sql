@@ -12,7 +12,8 @@
 --   6. several words
 --   7. someone who isn't a connection: none of their fields, and an answer that is the same with the field and without it
 --   8. on hold, blocked either way, leaving, gone, no longer connected; a private event: the same
---   9. what comes back holds no address and no number it didn't; who may call what
+--   9. found_by, the field's name
+--  10. what comes back holds no address and no number it didn't; who may call what
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
 -- declare: val uuid; cam uuid; sal uuid; lis uuid; hid uuid; oda uuid; mar uuid; off_ uuid; biz uuid; biz2 uuid; l1 uuid; l2 uuid; l3 uuid; ev uuid; evh uuid; lg uuid; cv uuid; r record; got text; want text; a text; b text; j jsonb; k jsonb; x text; n int;
 
@@ -225,27 +226,53 @@
     if a = b and position('the act' in a) = 0 then ok := ok + 1; else problems := problems || format('8 on hold, "%s": the answer tells whether it is there', x); end if;
   end loop;
 
-  -- 9. what comes back
+  -- 9. found_by, in each read: the field of the first word that isn't in the name, and null when the name has them all
+  for r in select * from (values (val, 'zzoccam.signin@example.test', 'email'), (val, 'zzcam.work@label', 'email'), (val, '021 555 0123', 'phone'), (val, 'occam 5550123', 'phone'), (val, 'zzcaminsta', 'instagram'), (val, 'zzcamtele', 'telegram'), (val, 'zzcamsig', 'signal'),
+      (val, 'zzcamlinked', 'linkedin'), (val, '@' || (select handle from public.profiles where id = cam), 'handle'), (val, 'zzcamaka', 'aka'), (val, 'zzcamrole', 'role'), (val, 'zzcamother', 'role'), (val, 'zzcamtitle', 'role'), (val, 'zzcampost', 'role'),
+      (val, 'zzcamcompany', 'business'), (val, 'zzcamfirm', 'business'), (val, 'zzcamtyped', 'business'), (val, 'zzcamteam', 'business'), (val, 'zzcamville', 'city'), (val, 'zzcam-9', 'ext_id'), (val, 'zzcamtag', 'tag'), (val, 'zzcamhowmet', 'met'), (val, 'zzcamoldnote', 'note'), (val, 'zzcamdated', 'note'),
+      (val, 'occam', null), (val, 'zzmember occam', null), (val, 'occam zzcamtag zzcamville', 'tag'), (val, 'occam zzoclist', 'list'), (val, 'occam zzocnight', 'met'), (val, 'occam zzocbizlist', 'list'), (val, 'ocsal zzsalcompany', 'business'), (val, 'zzsaltag', 'tag'),
+      (val, 'ocoff', null), (val, 'zzoff@label', 'email'), (val, 'zzoffsite', 'link'), (val, 'zzoffrole', 'role'), (val, 'zzoffcompany', 'business'), (val, 'zzoffoldnote', 'note'), (val, 'zzoff-7', 'ext_id'), (val, 'ocoff zzoclist', 'list')) v(who, q, want) loop
+    j := pg_temp.oc_both(r.who, r.q); j := jsonb_build_array(j -> 'people' -> 'results' -> 'people' -> 0, j -> 'contacts' -> 'rows' -> 0, j -> 'all' -> 'results' -> 'people' -> 0);
+    if (select count(*) = 3 and bool_and(v ? 'found_by' and v ->> 'found_by' is not distinct from r.want) from jsonb_array_elements(j) v where jsonb_typeof(v) = 'object') then ok := ok + 1;
+    else problems := problems || format('9 "%s": %s', r.q, (select string_agg(coalesce(v ->> 'found_by', 'null'), ', ') from jsonb_array_elements(j) v)); end if;
+  end loop;
+  -- a listed member nothing to Val, by what search found them by already; and with nothing typed, null for everyone
+  for r in select * from (values ('zzlisrole', 'role'), ('zzliscompany', 'business'), ('zzlisville', 'city'), ('zzlisteam', 'business'), ('zzlistitle', 'role'), ('oclis', null)) v(q, want) loop
+    j := pg_temp.oc_call(val, format('public.search_v2(%L, ''people'') -> ''results'' -> ''people''', r.q));
+    if jsonb_array_length(j) = 1 and j -> 0 ->> 'id' = lis::text and j -> 0 ? 'found_by' and j -> 0 ->> 'found_by' is not distinct from r.want then ok := ok + 1; else problems := problems || format('9 Lis by "%s": %s', r.q, j -> 0 ->> 'found_by'); end if;
+  end loop;
+  if (select count(*) > 3 and bool_and(v ? 'found_by' and v ->> 'found_by' is null) from (select jsonb_array_elements(pg_temp.oc_call(val, 'public.search_v2('''', ''people'')') -> 'results' -> 'people') union all select jsonb_array_elements(pg_temp.oc_call(val, 'public.my_contacts_table()') -> 'rows')) t(v))
+  then ok := ok + 1; else problems := problems || '9 nothing typed: a field is named, or the key is missing'::text; end if;
+  -- on hold, Contacts still has Cam by Val's own words, and says so
+  got := null;
+  begin
+    insert into private.account_holds (member) values (cam);
+    got := pg_temp.oc_call(val, 'public.my_contacts_table(p_q => ''occam zzcam-9'') -> ''rows'' -> 0') ->> 'found_by';
+    raise exception 'oc_undo';
+  exception when others then if sqlerrm <> 'oc_undo' then got := sqlerrm; end if; end;
+  if got = 'ext_id' then ok := ok + 1; else problems := problems || format('9 on hold: %s', got); end if;
+
+  -- 10. what comes back
   foreach x in array array['zzoccam.signin@example.test', 'zzcam.work@', 'zzcaminsta', '021 555 0123', 'zzcamlinked', 'zzoclist', 'zzoff@label.test'] loop
     j := pg_temp.oc_both(val, x);
-    if (j -> 'all')::text !~ '(example|label)\.test|555 0|linkedin|insta' and (j -> 'people')::text !~ '(example|label)\.test|555 0|linkedin|insta' then ok := ok + 1; else problems := problems || format('9 "%s": search gives a detail back', x); end if;
+    if (j -> 'all')::text !~ '(example|label)\.test|555 0|linkedin\.|zzcaminsta' and (j -> 'people')::text !~ '(example|label)\.test|555 0|linkedin\.|zzcaminsta' then ok := ok + 1; else problems := problems || format('10 "%s": search gives a detail back', x); end if;
   end loop;
   j := pg_temp.oc_call(val, 'public.search_v2(''zzcaminsta'', ''people'') -> ''results'' -> ''people'' -> 0'); k := pg_temp.oc_call(val, 'public.search_v2(''occam'', ''people'') -> ''results'' -> ''people'' -> 0');
-  if j = k and j ->> 'id' = cam::text then ok := ok + 1; else problems := problems || format('9 a row in search: %s', j); end if;
+  if j - 'found_by' = k - 'found_by' and j ->> 'id' = cam::text then ok := ok + 1; else problems := problems || format('10 a row in search: %s', j); end if;
   j := pg_temp.oc_call(val, 'public.my_contacts_table(p_q => ''zzcaminsta'') -> ''rows'' -> 0'); k := pg_temp.oc_call(val, 'public.my_contacts_table(p_q => ''occam'') -> ''rows'' -> 0');
-  if j = k and j ->> 'id' = cam::text then ok := ok + 1; else problems := problems || format('9 a row in Contacts: %s', j); end if;
+  if j - 'found_by' = k - 'found_by' and j ->> 'id' = cam::text then ok := ok + 1; else problems := problems || format('10 a row in Contacts: %s', j); end if;
   -- near spellings: none of these words is offered to anyone, Val included
   foreach x in array array['zzcaminsda', 'zzcamlinkad', 'zzcamtypad', 'zzcamothar', 'zzoclisk', 'zzcamhowmat', 'zzcam-8', '021 555 0124'] loop
     j := pg_temp.oc_call(val, format('public.search_v2(%L)', x));
-    if jsonb_typeof(j -> 'near') = 'array' and (j -> 'near')::text !~ 'insta|linked|typed|other|oclist|howmet|cam-|555|@' then ok := ok + 1; else problems := problems || format('9 near "%s": %s', x, coalesce(j -> 'near', j)); end if;
+    if jsonb_typeof(j -> 'near') = 'array' and (j -> 'near')::text !~ 'insta|linked|typed|other|oclist|howmet|cam-|555|@' then ok := ok + 1; else problems := problems || format('10 near "%s": %s', x, coalesce(j -> 'near', j)); end if;
   end loop;
-  for x in select unnest(array['private.contact_hay()', 'private.search_number(text[])', 'private.search_hit(text,text,text[],text,text[])']) loop
-    if to_regprocedure(x) is null then problems := problems || ('9 missing: ' || x); continue; end if;
-    if has_function_privilege('anon', x, 'execute') or has_function_privilege('authenticated', x, 'execute') then problems := problems || ('9 members can call ' || x); else ok := ok + 1; end if;
+  for x in select unnest(array['private.contact_hay()', 'private.search_number(text[])', 'private.search_hit(text,text,text[],text,text[])', 'private.search_fields(text[])', 'private.search_field(text[],text,text,text,jsonb)']) loop
+    if to_regprocedure(x) is null then problems := problems || ('10 missing: ' || x); continue; end if;
+    if has_function_privilege('anon', x, 'execute') or has_function_privilege('authenticated', x, 'execute') then problems := problems || ('10 members can call ' || x); else ok := ok + 1; end if;
   end loop;
   if to_regprocedure('private.contact_hay()') is not null then
-    if pg_get_functiondef('private.contact_hay()'::regprocedure) !~ 'birth' and (select count(*) from private.contact_hay()) = 0 then ok := ok + 1; else problems := problems || '9 a birthday is searched, or nobody signed in gets an answer'::text; end if;
+    if pg_get_functiondef('private.contact_hay()'::regprocedure) !~ 'birth' and (select count(*) from private.contact_hay()) = 0 then ok := ok + 1; else problems := problems || '10 a birthday is searched, or nobody signed in gets an answer'::text; end if;
   end if;
   foreach x in array array['public.search_v2(text,text,jsonb,text,integer,integer)', 'public.my_contacts_table(text,text,jsonb,text,text,integer,integer)'] loop
-    if has_function_privilege('authenticated', x, 'execute') and not has_function_privilege('anon', x, 'execute') and (select provolatile = 's' and prosecdef from pg_proc where oid = x::regprocedure) then ok := ok + 1; else problems := problems || ('9 who may call ' || x); end if;
+    if has_function_privilege('authenticated', x, 'execute') and not has_function_privilege('anon', x, 'execute') and (select provolatile = 's' and prosecdef from pg_proc where oid = x::regprocedure) then ok := ok + 1; else problems := problems || ('10 who may call ' || x); end if;
   end loop;
