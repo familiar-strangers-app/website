@@ -1332,6 +1332,32 @@ then ok := ok + 1; else bad := bad || ' | profile_story: the second save was not
 {BACK}
 if (select good_at_show_at is null and how_got_good_show_at = now() from public.profile_story where id = u) then ok := ok + 1;
 else bad := bad || ' | profile_story: unticking kept its time, or a tick has none'; end if;""")
+# other cities (new-look 104 part 4), by hand until the app calls it (103 part 1): Una picks a main city and one the search
+# found; Vic finds the same one, and there is one row; Cal can't take one off Una's list; a village is refused
+FOUND = "p_name => 'Zzsmoke Harbor', p_region => 'Zzsmoke Land', p_country => 'NZ', p_osm_type => 'R', p_osm_id => 990104900"
+step('other cities', f"""{as_('cl_u')}
+select c.id into tk from public.cities c where c.name = 'Tokyo' and c.main;
+j := public.other_city_add(p_city => tk);
+j := public.other_city_add_searched({FOUND}, p_kind => 'town');
+if j ->> 'state' = 'ok' and j -> 'cities' -> 0 ->> 'id' = tk::text and j -> 'cities' -> 1 ->> 'name' = 'Zzsmoke Harbor' and not (j -> 'cities' -> 1 ->> 'main')::boolean then ok := ok + 1; else bad := bad || ' | other cities: not the two added'; end if;
+oc := (j -> 'cities' -> 1 ->> 'id')::uuid;
+{BACK}
+{as_('cl_v')}
+j := public.other_city_add_searched({FOUND}, p_kind => 'city');
+if j -> 'cities' -> 0 ->> 'id' = oc::text and jsonb_array_length(j -> 'cities') = 1 then ok := ok + 1; else bad := bad || ' | other_city_add_searched: the same city twice'; end if;
+j := public.other_city_remove(p_city => oc);
+if j -> 'cities' = '[]'::jsonb then ok := ok + 1; else bad := bad || ' | other_city_remove'; end if;
+{BACK}
+{as_('cl_c')}
+j := public.other_city_remove(p_city => oc);
+{BACK}
+{as_('cl_u')}
+if jsonb_array_length(public.my_other_cities() -> 'cities') = 2 then ok := ok + 1; else bad := bad || ' | can\'\'t: take a city off someone else\'\'s list'; end if;""")
+step('other cities: a village', f"""{as_('cl_u')}
+begin
+  perform public.other_city_add_searched({FOUND.replace('Harbor', 'Village').replace('4900', '4901')}, p_kind => 'village');
+  bad := bad || ' | other_city_add_searched: a village was taken';
+exception when invalid_parameter_value then ok := ok + 1; end;""")
 step('profile_story: 301 characters', f"""{as_('cl_u')}
 begin
   update public.profile_story set good_at = repeat('z', 301) where id = u;
@@ -1359,6 +1385,18 @@ cant('read the list of roles (a stranger)', 'anon', "select count(*) into n from
 cant('say which listed role you have straight', 'cl_c', "update public.profiles set role_id = md5('industry_role:A&R')::uuid where id = c;\nget diagnostics n = row_count;")
 cant("write a teammate's role at your business", 'cl_b', "update public.business_members set title = 'Zz' where business_id = bb;\nget diagnostics n = row_count;")
 for call in ('my_roles()', "role_main_set(null, 'Zz')", "role_other_add(null, 'Zz')", 'role_other_remove(u)', 'role_other_to_main(u)', 'role_offer_answer(u, true)'):
+    cant(f'call {call.split("(")[0]} (a stranger)', 'anon', f"perform public.{call};\nn := 1;")
+
+# other cities (new-look 104 part 4): each member's list is theirs alone, and the shared list of cities is written by nobody straight
+for who, whom in (('anon', 'a stranger'), ('cl_c', 'a member'), ('cl_b', 'a connection')):
+    for t in ('member_other_cities', 'member_city_adds'):
+        cant(f'read private.{t} ({whom})', who, f"select count(*) into n from private.{t};\nn := 1;")
+    cant(f"write someone else's other city straight ({whom})", who, "insert into private.member_other_cities (profile_id, city_id, place) select u, x.id, 9 from public.cities x limit 1;\nget diagnostics n = row_count;")
+    cant(f"remove someone else's other city straight ({whom})", who, "delete from private.member_other_cities where profile_id = u;\nget diagnostics n = row_count;")
+    cant(f'add to the list of cities straight ({whom})', who, "insert into public.cities (name, country_code) values ('Zzsmoke straight', 'NZ');\nget diagnostics n = row_count;")
+    cant(f'change the list of cities straight ({whom})', who, "update public.cities set main = true where name = 'Zzsmoke Harbor';\nget diagnostics n = row_count;")
+    cant(f'remove from the list of cities straight ({whom})', who, "delete from public.cities where name = 'Zzsmoke Harbor';\nget diagnostics n = row_count;")
+for call in ('my_other_cities()', 'other_city_add(u)', "other_city_add_searched('Zz', null, 'NZ', 'R', 990104902, 'city')", 'other_city_remove(u)'):
     cant(f'call {call.split("(")[0]} (a stranger)', 'anon', f"perform public.{call};\nn := 1;")
 
 # the door record (ticket 44) is the database's own: nobody reads, writes, changes or removes it
