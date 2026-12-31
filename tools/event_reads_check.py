@@ -50,6 +50,7 @@ LISTED = {
     'function private.daily_things(date,date)': "for that job alone: who did something and when; what it hands on names an event's maker and business, never the event",
     'function public.admin_jobs()': "admins': the jobs' last answers and the emails that didn't send, by kind; names no event",
     'function public.job_health()': "the live check's: counts of jobs and emails that failed; names no event",
+    'function private.message_make(text,uuid,uuid,text,uuid,uuid,uuid,uuid,uuid,uuid,uuid,text,uuid,jsonb,text,boolean,timestamp with time zone,text,bigint,uuid,uuid,uuid)': "writes a message; 'events' is a filter type, and no event is read: it keeps the id it is given",
     'function private.email_kind_fn(text)': "the email job's: which function sends a kind of email, no table read",
     'function private.email_ref(text,jsonb)': "the email job's: an email's own key made from the ids it was given",
     'function private.email_mark(text,jsonb,boolean,text,text)': "a job's, never a member's: writes only",
