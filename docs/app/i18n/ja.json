@@ -51,7 +51,7 @@
  "profile.reach_hint": "ユーザー名のみ。電話番号は入力しないでください。",
  "profile.phone_rejected": "電話番号のようです。ユーザー名を入力してください。",
  "profile.card_shows": "カードに表示する項目",
- "profile.card_email": "個人カードに個人メールを表示",
+ "profile.card_email": "個人用カードに個人メールを表示",
  "profile.card_work_email": "仕事用カードに対応する仕事用メールを表示",
  "profile.card_channels": "連絡方法を表示",
  "profile.connections": "つながりのリクエスト",

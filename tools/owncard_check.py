@@ -177,7 +177,7 @@ with sync_playwright() as p:
         pg.evaluate("location.hash = '#/card'"); pg.wait_for_timeout(700); pg.evaluate("location.hash = '#/settings'"); pg.wait_for_timeout(900)
         check('another address takes it away', pg.locator('dialog').count() == 0 and not pg.evaluate("document.body.classList.contains('showing')"))
         pg.evaluate("location.hash = '#/b/nobody/card'"); pg.wait_for_timeout(900)
-        check('an address with no card behind it opens as a page', pg.locator('dialog').count() == 0 and pg.locator('.shell main').count() == 1); c.close()
+        check('an address with no card behind it says so in the pop-up, over the page it came from', pg.locator('dialog').count() == 1 and pg.locator('dialog .card.pinned').count() == 1 and pg.locator('.shell main').count() == 1); c.close()
         c, pg = open_at(mock([A]), '#/card')
         pg.evaluate("() => { window.__MOCK.session = null; window.__authCb('SIGNED_OUT', null); }"); pg.wait_for_timeout(700)
         check('signed out: the card goes with everything else', pg.locator('dialog').count() == 0 and 'Tim Bern' not in pg.locator('body').inner_text()); c.close()
