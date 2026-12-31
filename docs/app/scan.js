@@ -191,15 +191,19 @@ const keepAsked = p => { if (p.tag) try { sessionStorage.setItem(ASKED, scanOf(p
 // ---------- the card ----------
 const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener', text });
 const mail = a => h('a', { href: 'mailto:' + a, text: a });
+// The business's name, when there's no page to open: a work card's as typed, or a personal card's company. They look the
+// same: a line of its own between what they do and their city (new-look 103 part 5). One with a page is in details, below
+const plainBiz = card => card.face && card.face.name ? '' : (card.company || '').trim();
 const head = (card, kind) => h('div', { class: 'cardhead' }, badged(avatar(card, 'lg'), kind), h('div', {},
   h('h1', { class: 'name', text: fullName(card) }),
   card.aka ? h('p', { class: 'hint aka', text: t('profile.aka_line', { name: card.aka }) }) : null,
   h('p', { class: 'handle', text: '@' + card.handle }),
-  h('p', { class: 'hint', text: [card.roles, card.city].filter(Boolean).join(' · ') })));
+  plainBiz(card) ? [card.roles ? h('p', { class: 'hint', text: card.roles }) : null, h('p', { class: 'cardbiz', text: plainBiz(card) }), card.city ? h('p', { class: 'hint', text: card.city }) : null]
+    : h('p', { class: 'hint', text: [card.roles, card.city].filter(Boolean).join(' · ') })));
 // What's on the card, exactly as open_card gives it
 function details(card, inApp) {
   const f = card.face, biz = x => (inApp ? '#/b/' : 'business.html?h=') + encodeURIComponent(x);
-  const works = f && f.name ? [f.handle ? h('a', { href: biz(f.handle), text: f.name }) : f.name, f.description ? h('p', { class: 'hint', text: f.description }) : null] : card.company;
+  const works = f && f.name ? [f.handle ? h('a', { href: biz(f.handle), text: f.name }) : f.name, f.description ? h('p', { class: 'hint', text: f.description }) : null] : null;
   return [works ? detail(t('scan.works_with'), works) : null,
     card.email ? detail(t('signin.email'), mail(card.email)) : null,
     card.work_email ? detail(f && f.name ? t('scan.work_email', { name: f.name }) : t('profile.work_email'), mail(card.work_email)) : null,
