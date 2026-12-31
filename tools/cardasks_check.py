@@ -259,5 +259,9 @@ with sync_playwright() as p:
         c, pg = opened(mock([ask(), ana]), '#/m/ana'); go(pg, 2000); pg.locator('main button:visible').filter(has_text='Add').first.click(); go(pg, 800); pg.locator('main input:visible').first.click(); pg.keyboard.type('x'); pg.keyboard.press('Backspace')
         pg.evaluate("document.querySelector('main').dataset.same = '1'; location.hash = '#/card'"); go(pg, 2500); press(pg, 'Not now'); shut(pg)
         check('a box put back to what it was holds nothing up: the page is read again', pg.evaluate("document.querySelector('main').dataset.same") is None); c.close()
+        for where, box in [('Contacts’ own', 'main input[type=search]'), ('the menu’s', '.side-search input')]:
+            c, pg = opened(mock([ask()]), '#/contacts'); pg.locator(box + ':visible').first.click(); pg.keyboard.type('Le'); go(pg, 800); had = pg.locator('.reqrow').count()
+            pg.evaluate("location.hash = '#/card'"); go(pg, 2500); press(pg, 'Accept'); press(pg, 'Done'); shut(pg)
+            check(f'words in {where} search hold nothing up: Contacts as it now is', had == 1 and pg.locator('.reqrow').count() == 0, (had, pg.locator('.reqrow').count())); c.close()
     b.close()
 print('errors:', errs)

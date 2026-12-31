@@ -417,7 +417,7 @@ let navNow = null, navIn = null;
 let asking = null;   // what an open card of yours asks (askOverCard); it ends with the navigation
 const addressNow = () => location.hash || '#/profile';
 // Does a box on the page hold something the person put there and hasn't saved? Then the page stays as it is. Each box is
-// compared with what it held before it was first touched; `saved`, on a form, makes what's in it now the start.
+// compared with what it held before it was first touched; `saved`, on a form, makes what's in it now the start. Words in a search box aren't anything to save.
 const boxHeld = x => ['checkbox', 'radio'].includes(x.type) ? x.checked : x.value ?? (x.textContent.trim() && x.innerHTML);
 const heldFirst = new WeakMap(), touched = new WeakSet(), BOXES = 'input,textarea,select,[contenteditable]';
 const boxIn = e => e.target.closest && e.target.closest(BOXES);
@@ -425,7 +425,7 @@ const boxIn = e => e.target.closest && e.target.closest(BOXES);
 ['input', 'change'].forEach(on => document.addEventListener(on, e => { const x = boxIn(e); if (!x) return; touched.add(x);
   if (!heldFirst.has(x)) heldFirst.set(x, ['checkbox', 'radio'].includes(x.type) ? !x.checked : x.defaultValue ?? ''); }, true));   // never focused: a switch in Safari
 document.addEventListener('saved', e => { if (e.target.querySelectorAll) e.target.querySelectorAll(BOXES).forEach(x => heldFirst.set(x, boxHeld(x))); }, true);
-const typedBeneath = () => !!(leaveGuard && leaveGuard()) || [...app.querySelectorAll(BOXES)].some(x => touched.has(x) && boxHeld(x) !== heldFirst.get(x));
+const typedBeneath = () => !!(leaveGuard && leaveGuard()) || [...app.querySelectorAll(BOXES)].some(x => x.type !== 'search' && touched.has(x) && boxHeld(x) !== heldFirst.get(x));
 // The page a card is over: { nav, at: its address, crossed: the window has been narrower than a pop-up needs since,
 // old: a request that came up over the card (asks.js) put it out of date, so it's read again as the card closes }. Answers
 // it for a card's address, and for the page's own address when the card is closing and the page is there to go back to.
