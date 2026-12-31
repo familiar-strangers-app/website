@@ -99,6 +99,10 @@
   j := pg_temp.ac_close('own', kit, null);
   if j = '{"state": "only_admin", "count": 1, "businesses": ["Zz58c Box"]}' then ok := ok + 1; else problems := problems || ('1 the only admin of one, before any name: ' || j::text); end if;
   update public.business_members set role = 'admin' where business_id = biz1 and profile_id = bea;
+  begin   -- any capitals (hold_last_answers)
+    j := pg_temp.ac_close('own', kit, 'ZZ58CKIT zzmember');
+    raise exception 'ac_undo %', j ->> 'state';
+  exception when others then if sqlerrm = 'ac_undo closed' then ok := ok + 1; else problems := problems || ('1 other capitals: ' || sqlerrm); end if; end;
   begin   -- a phone's curly apostrophe
     update public.profiles set last_name = 'O''Zz' where id = kit;
     j := pg_temp.ac_close('own', kit, 'Zz58ckit O’Zz');
@@ -109,7 +113,7 @@
     j := pg_temp.ac_close('own', kit, 'Zz58ckit Zzmember');
     raise exception 'ac_undo % % %', j ->> 'state', j -> 'count', j -> 'businesses' = private.only_admin_names(kit);   -- what the report shows beforehand
   exception when others then if sqlerrm = 'ac_undo only_admin 2 t' then ok := ok + 1; else problems := problems || ('1 the other admin is on hold too: ' || sqlerrm); end if; end;
-  foreach k in array array['', ' ', 'Zz58ckit', 'zz58ckit zzmember', 'Zz58cana Zzmember', 'Zz58ckitZzmember', 'zz58c.kit@example.test'] loop
+  foreach k in array array['', ' ', 'Zz58ckit', 'Zz58cana Zzmember', 'Zz58ckitZzmember', 'zz58c.kit@example.test'] loop
     j := pg_temp.ac_close('own', kit, k);
     if j = '{"error": "wrong name", "code": "22023"}' then ok := ok + 1; else problems := problems || format('1 typed %s: %s', quote_literal(k), j); end if;
   end loop;
