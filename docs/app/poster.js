@@ -4,9 +4,9 @@
 // With no poster: our template. Pink or black for our own events (businesses with is_house);
 // other hosts pick a background, a highlight and whether their logo shows. Text turns black or white to stay readable.
 // Designs: canvas "Profile and card redesign", boards ImgSide, ImgBand, ImgTall, PosterPink, PosterBlack, PosterHostBW, PosterHostColour.
-import { h, loadQR } from './lib.js?v=20261231132702';
-import { t, locale } from './i18n.js?v=20261231132702';
-import { mediaUrl } from './media.js?v=20261231132702';
+import { h, loadQR } from './lib.js?v=20261231152829';
+import { t, locale } from './i18n.js?v=20261231152829';
+import { mediaUrl } from './media.js?v=20261231152829';
 
 export const PINK = '#f9a8d4';
 const INK = '#111111', WHITE = '#ffffff';
@@ -112,7 +112,7 @@ function dymo(x, text, X, Y, { size, fill, ink, line, padX, padY, track, angle =
   return { w, h: hgt };
 }
 
-// The template poster, 540 × 675 design units (4:5), drawn `width` CSS px wide at `scale`.
+// The template poster, 540 × 675 design units (4:5), drawn `width` CSS px wide at `scale`. info.noScan: no scan code on it.
 async function drawTemplate(info, { width = 540, scale = 2, images = true } = {}) {
   const { ev, host, url } = info, L = lookOf(ev, info.house);
   await fontsReady();
@@ -144,7 +144,7 @@ async function drawTemplate(info, { width = 540, scale = 2, images = true } = {}
   }
   // the bottom row first, so the title knows how much room it has
   const qrSide = 104, boxW = qrSide + 22, boxH = qrSide + 22 + 17, boxX = W - P - boxW, boxY = H - T - boxH;
-  const qr = await qrImage(url, qrSide * k * scale);
+  const qr = info.noScan ? null : await qrImage(url, qrSide * k * scale);
   if (qr) {
     box(x, boxX, boxY, boxW, boxH, WHITE, 3);
     x.drawImage(qr, boxX + 11, boxY + 11, qrSide, qrSide);

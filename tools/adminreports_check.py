@@ -443,6 +443,9 @@ with sync_playwright() as p:
             if box:
                 check(BOX + ', ' + what + ': asks', own.count() == 1 and 'throw away this draft? you can’t get it back.' in words(pg, '.appdialog').lower() and own.locator('.btn').all_inner_texts() == ['Keep writing', 'Throw away this draft'] and focus(pg) == 'Keep writing' and stays(pg), words(pg, 'body')[-200:])
                 if what == 'Escape': shot(pg, BOX + '-throw-away')
+                over_, under = pg.locator('.appdialog').bounding_box(), pg.locator(ASK).bounding_box()   # over the box it's about; on a computer, inside its edges
+                mid = lambda r: r['x'] + r['width'] / 2
+                check(BOX + ', ' + what + ': it’s over the pop-up it’s about', abs(mid(over_) - mid(under)) <= 1 and under['y'] < over_['y'] < under['y'] + under['height'] and (PHONE or (over_['x'] > under['x'] and over_['y'] + over_['height'] <= under['y'] + under['height'])), [over_, under])
                 pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
             check(BOX + ', ' + what + ': No keeps every word', asked == ([] if box else [LEAVE]) and own.count() == 0 and stays(pg) and pg.evaluate('location.hash') == '#/admin/reports' and (not box or pg.evaluate("document.activeElement.id") == FIELD), [asked, words(pg, 'main')[:80]])
             say = True; act(); pg.wait_for_timeout(300)
@@ -683,6 +686,7 @@ with sync_playwright() as p:
         if typed is not None: pg.fill('#close-name', typed)
     red = lambda pg: pg.locator(PUT + ' .reportend .btn').last
     dead = lambda l: l.get_attribute('aria-disabled')
+    NO_MAIL = 'Kit’s account is closed, but we couldn’t email Kit. It’s in the admin log. OK'
     CLOSED = 'Kit’s account is closed We’re emailing Kit. It’s in the admin log. OK'
     UNSURE = 'We don’t know if that worked. Check your connection and try again.'
     ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); check('not on hold: no way to close it', way(pg).count() == 0); closes(pg, 'close, not held', pe, ctx)
@@ -690,15 +694,17 @@ with sync_playwright() as p:
     check('on hold: Close the account beside Take it off hold, plain', words(pg, '.reporthold .btns') == 'Take it off hold Close the account' and colour(pg, '.reporthold .closeacct') != RED, words(pg, '.reporthold')); shot(pg, 'close-way')
     ask_close(pg)
     check('closing asks, as drawn', words(pg, PUT).lower() == ('Close Kit’s account for good? This can’t be undone. Kit gets told “Your account has been closed”. It’s the same as an account being deleted: Kit’s posts stay, as a former member’s. '
-          'Type Kit Marlow to confirm If Kit owns a business, its other admins are asked to take it over. Cancel Close the account').lower(), words(pg, PUT))
+          'Type Kit Marlow to confirm If Kit helps run a business, its other admins carry on. Cancel Close the account').lower(), words(pg, PUT))
     check('the one that does it is red, and nothing is pink', colour(pg, PUT + ' .btn.danger') == RED and 'danger' in red(pg).get_attribute('class') and pg.locator(PUT + ' .btn:not(.ghost):not(.danger)').count() == 0)
     check('it starts in the box, named by its label', pg.evaluate("document.activeElement.id") == 'close-name' and pg.get_by_label('Type Kit Marlow to confirm').count() == 1 and nowide(pg)); shot(pg, 'close')
-    for w in ('', '  ', 'Kit', 'kit marlow', 'Kit Marlo', 'KitMarlow'):
+    for w in ('', '  ', 'Kit', 'KIT', 'Kit Marlo', 'KITMARLOW', 'Kít Marlow'):
         pg.fill('#close-name', w); red(pg).click(force=True)
         check(f'typed {w!r}: faded, and nothing is sent', dead(red(pg)) == 'true' and closes_(pg) == [])
     pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
     check('leaving asks nothing, and is back on the button', pg.locator('.appdialog').count() == 0 and pg.locator(PUT).count() == 0 and pg.locator(DLG).count() == 1 and focus(pg) == 'Close the account', focus(pg))
-    ask_close(pg); check('opened again, the box is empty', pg.input_value('#close-name') == ''); pg.fill('#close-name', ' Kit  Marlow\n'); check('spaces don’t matter', dead(red(pg)) == 'false'); shot(pg, 'close-typed')
+    ask_close(pg); check('opened again, the box is empty', pg.input_value('#close-name') == ''); pg.fill('#close-name', ' Kit  Marlow\n'); check('spaces don’t matter', dead(red(pg)) == 'false')
+    for w in ('KIT MARLOW', 'kit marlow', '  kIT   mARLOW '): pg.fill('#close-name', w); check(f'typed {w!r}: any capitals', dead(red(pg)) == 'false')
+    shot(pg, 'close-typed')
     pg.evaluate("window.__rpcSlow = { admin_account_close: 700 }"); red(pg).dblclick(); pg.wait_for_timeout(100)
     check('while it’s sent: Sending…, both pale', red(pg).inner_text() == 'Sending…' and dead(red(pg)) == 'true' and dead(press(pg, 'Cancel')) == 'true', words(pg, PUT)); shot(pg, 'close-sending')
     pg.keyboard.press('Escape'); press(pg, 'Cancel').click(force=True); red(pg).click(force=True); check('nothing closes it meanwhile', pg.locator(PUT).count() == 1)
@@ -708,16 +714,28 @@ with sync_playwright() as p:
     pg.wait_for_timeout(400); press(pg, 'OK').click(); pg.wait_for_timeout(200)
     check('OK closes the report, which went with the account', pg.locator('dialog').count() == 0 and ids(pg) == ['r2', 'r3'] and chips(pg) == ['Open 0', 'Done 2', 'All 2'] and number(pg) == '', [ids(pg), chips(pg), number(pg)])
     closes(pg, 'closing', pe, ctx)
+    # the address is known not to work: closed all the same, and it says so
+    for lang in ('en', 'ja', 'es-419'):
+        ctx, pg, pe = held(lang); pg.evaluate("window.__MOCK.deadEmail = true"); ask_close(pg, 'KIT MARLOW'); red(pg).click(); pg.wait_for_selector('#closed-title'); text = words(pg, PUT)
+        check(lang + ': closed, and it can’t be emailed', (text == NO_MAIL if lang == 'en' else 'reports.' not in text and '{' not in text and 'Kit' in text) and nowide(pg), text); shot(pg, 'closed-no-email' + ('' if lang == 'en' else '-' + lang)); pg.wait_for_timeout(550)
+        pg.locator(PUT + ' .btn').click(); pg.wait_for_timeout(200); check(lang + ': OK closes the report', pg.locator('dialog').count() == 0 and ids(pg) == ['r2', 'r3'], ids(pg)); closes(pg, 'closed, no email, ' + lang, pe, ctx)
+    ctx, pg, pe = held(init="window.__rpcSlow = { admin_account_close: 1500 };"); pg.evaluate("window.__MOCK.deadEmail = true"); ask_close(pg, 'Kit Marlow'); red(pg).click(); go(pg, '#/admin/jobs'); go(pg, '#/admin/reports'); pg.wait_for_selector('.flash')
+    check('the page left and come back to: it says so there', words(pg, '.flash') == 'Kit’s account is closed, but we couldn’t email Kit.', words(pg, 'body')[-300:]); closes(pg, 'closed, no email, left', pe, ctx)
     # a phone's curly apostrophe
     ctx, pg, pe = held(about='Kit O\'Marlow'); ask_close(pg, 'Kit O’Marlow'); red(pg).click(); pg.wait_for_selector('#closed-title'); check('a curly apostrophe matches', True); closes(pg, 'apostrophe', pe, ctx)
     # nobody else to run their businesses: known when the report was read, or said by the answer
-    for alone, title in ((['Box Brats'], 'Box Brats needs another admin first'), (['Box Brats', 'Koze Music'], 'Box Brats and Koze Music need another admin first'), (['A', 'B', 'C'], '3 businesses need another admin first')):
-        want = title + ' Kit’s the only one. The account can stay on hold until there’s another. OK'
+    for alone, title in ((['Box Brats'], 'Box Brats needs another admin first Kit’s the only one. The account can stay on hold until there’s another.'), (['Box Brats', 'Koze Music'], 'Box Brats and Koze Music need another admin first Kit’s the only admin of both. The account can stay on hold until there’s another.'),
+            (['A', 'B', 'C'], '3 businesses need another admin first Kit’s the only admin of all of them. The account can stay on hold until each has another.')):
+        want = title + ' OK'
         ctx, pg, pe = held(only_admin=alone); way(pg).click(); pg.wait_for_selector(PUT)
         check(f'the only admin of {len(alone)}: refused, before any typing', words(pg, PUT) == want and closes_(pg) == [] and nowide(pg), words(pg, PUT)); shot(pg, f'close-alone-{len(alone)}')
         pg.wait_for_timeout(550); press(pg, 'OK').click(); check('OK goes back to the report, still on hold', pg.locator(PUT).count() == 0 and pg.locator('.reporthold').count() == 1 and focus(pg) == 'Close the account', focus(pg)); closes(pg, 'alone', pe, ctx)
         ctx, pg, pe = held(only_admin=[]); ask_close(pg, 'Kit Marlow'); pg.evaluate('a => { window.__MOCK.reports[0].only_admin = a; }', alone); red(pg).click(); pg.wait_for_selector('#waits-title')
         check(f'the only admin of {len(alone)} since: refused by the answer', words(pg, PUT) == want and pg.locator('.reporthold').count() == 1, words(pg, PUT)); closes(pg, 'alone since', pe, ctx)
+    for lang in ('ja', 'es-419'):
+        for alone in (['Box Brats', 'Koze Music'], ['A', 'B', 'C']):
+            ctx, pg, pe = held(lang, only_admin=alone); way(pg).click(); pg.wait_for_selector(PUT); text = words(pg, PUT)
+            check(f'{lang}: the only admin of {len(alone)}', 'reports.' not in text and '{' not in text and 'Kit' in text and nowide(pg), text); shot(pg, f'close-alone-{len(alone)}-{lang}'); closes(pg, 'alone ' + lang, pe, ctx)
     # no answer. Not saved: it says it doesn't know, and pressing again works. Saved: the report has gone, so it's closed
     ctx, pg, pe = held(init=FAST); pg.evaluate("window.__rpcHang = { admin_account_close: true }"); ask_close(pg, 'Kit Marlow'); red(pg).click(); pg.locator(PUT + ' [role=alert]:not([hidden])').wait_for()
     check('no answer: it doesn’t know, in red, and the report was read again', words(pg, PUT + ' [role=alert]') == UNSURE and colour(pg, PUT + ' [role=alert]') == RED and len(rpcs(pg, 'admin_report_open')) == 2 and pg.input_value('#close-name') == 'Kit Marlow', words(pg, PUT)); shot(pg, 'close-noanswer')

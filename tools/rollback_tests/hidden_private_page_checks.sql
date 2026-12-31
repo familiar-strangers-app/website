@@ -54,9 +54,10 @@
      and not has_function_privilege('authenticated', 'private.event_page_json(uuid)', 'execute')
      and (select array_to_string(proconfig, ',') like 'search_path=%' from pg_proc where oid = 'private.event_page_json(uuid)'::regprocedure)
   then ok := ok + 1; else problems := problems || 'private.event_page_json: missing, callable by strangers or members, or no search_path'::text; end if;
-  -- public_event decides "private" by the helper and nothing else
+  -- public_event decides "private" by the helper and nothing else (it reads the caller's own answer too, for someone on hold)
   if pg_get_functiondef('public.public_event(uuid)'::regprocedure) like '%private.can_see_event(e.id)%'
-     and pg_get_functiondef('public.public_event(uuid)'::regprocedure) not similar to '%(business_members|event_invites|public.rsvps)%'
+     and replace(pg_get_functiondef('public.public_event(uuid)'::regprocedure), 'public.rsvps r where r.event_id = e.id and r.profile_id = (select auth.uid())', '')
+       not similar to '%(business_members|event_invites|public.rsvps)%'
   then ok := ok + 1; else problems := problems || 'public_event decides "private" by more than can_see_event'::text; end if;
 
   -- 1. a public and a members event answer exactly as before (stranger, member, member going), and so does a guest's

@@ -1213,6 +1213,8 @@ dialog.reportdlg{position:fixed;inset:0;z-index:41;border:var(--line) solid var(
 .reportreply:focus{outline:none}
 .reportscrim.over{z-index:42}dialog.reportdlg.holdask{z-index:43;margin-top:90px;max-height:calc(100% - 106px)}
 .holdask h2{font:900 var(--text-head)/1.15 var(--head)}.holdask h2+p{margin-top:12px}.holdask .lbl{display:block;margin:16px 0 4px}
+/* what asks before a draft goes is over the box it's about, on a computer: under its top edge, and clear of the menu as it is */
+@media (min-width:700px){dialog.appdialog.overreport{margin-top:150px}}@media (min-width:900px){dialog.appdialog.overreport{left:260px}}
 dialog.reportdlg.holdask.closed{margin-top:150px;max-height:calc(100% - 166px)}   /* as drawn: lower than the questions */
 .holdask textarea{display:block;width:100%;border:var(--line) solid var(--ink);padding:10px 12px;font:var(--text)/1.5 var(--mono);color:var(--ink);background:var(--white);border-radius:var(--corner);resize:vertical}
 .holdask textarea+.hint{margin-top:8px}.reportdlg.holdask .reportend .warn{flex-basis:100%}.reportdlg.holdask h2+.hint{margin-top:8px}.reportend .btn[aria-disabled=true]{opacity:.45}
@@ -1229,7 +1231,7 @@ dialog.reportdlg.holdask.closed{margin-top:150px;max-height:calc(100% - 166px)} 
 .dt-grip{color:var(--muted);font-size:var(--text-small);letter-spacing:-2px;user-select:none}
 .dt-up{border:0;background:none;cursor:pointer;color:var(--muted);font:inherit;padding:0 4px}.dt-up:hover{color:var(--ink)}
 .dt-reset{display:block;margin:6px 8px 2px;font-size:var(--text-small)}
-dialog.chooser{border:var(--line) solid var(--ink);padding:18px 20px;max-width:min(420px,92vw);box-shadow:6px 6px 0 var(--shadow)}
+dialog.chooser{border:var(--line) solid var(--ink);color:var(--ink);padding:18px 20px;max-width:min(420px,92vw);box-shadow:6px 6px 0 var(--shadow)}
 dialog.chooser::backdrop{background:var(--scrim)}
 dialog.chooser h2{margin:0 0 10px}dialog.chooser select{width:100%}dialog.chooser .btns{margin-top:14px;display:flex;gap:8px}
 /* the new-list dialog (ticket 06): name, then whose it is */
@@ -1349,6 +1351,7 @@ a.pill.listpill{text-decoration:none;color:inherit}a.pill.listpill:hover{border-
 .pubwrap .evpub p.label{margin:0;font-size:var(--text-label)}
 .pubwrap .card .iconline{display:flex;gap:8px;align-items:flex-start;margin-top:6px}
 .iconline .icon{flex:none;margin-top:3px}.iconline span{min-width:0}
+.pubwrap .card .iconline.twolines{align-items:center}.iconline.twolines .icon{margin-top:0}.iconline .evstreet{display:block;font-size:var(--text-small)}
 .pubwrap .evpub .evwhen{margin-top:12px}
 .pubwrap .evpub .evafter{margin:4px 0 0 24px}
 .evpub .evhost,.evpub .invited:not(.label){display:flex;gap:10px;align-items:center}
@@ -1442,6 +1445,7 @@ dialog.setdlg .f{margin:14px 0 0}
 dialog.setdlg .f input{margin-top:4px;padding:8px 6px}
 dialog.setdlg p+.ch{margin-top:10px}
 dialog.setdlg .ch{padding:6px 0}
+dialog.codesdlg .ch{min-height:44px}
 dialog.setdlg .confirmbox{margin:12px 0 0}
 dialog.setdlg .confirmbox p+p{margin-top:8px}
 dialog.setdlg .setopts{border:var(--line) solid var(--ink);margin-top:10px}
@@ -1449,6 +1453,7 @@ dialog.setdlg .setopt{display:flex;gap:12px;align-items:flex-start;padding:11px 
 dialog.setdlg .setopt+.setopt{border-top:var(--line-thin) solid var(--grey)}
 dialog.setdlg .setopt:has(input:checked){background:var(--picked)}
 dialog.setdlg .setopt input{flex:none;margin:1px 0 0}
+dialog.setdlg .setopt input:focus-visible{outline:var(--line) solid var(--pink-deep);outline-offset:2px}
 dialog.setdlg .setopt .hint{display:block}
 dialog.setdlg .btns{flex-wrap:wrap;gap:10px;margin:16px 0 0}
 dialog.setdlg .btns .btn{font-size:var(--text);padding:10px 16px;border-width:var(--line);text-align:left}
@@ -1567,7 +1572,6 @@ dialog.setdlg .warn{margin-top:10px}
 /* blocking a person (new-look 58 part 2) */
 .blockbox .btns{gap:8px;margin-top:12px}
 .hint.blocklater{font-size:var(--text-small)}
-dialog.setdlg.persondlg:not(.cancelask){color:var(--ink)}
 .saybox p.notdone{margin:0}
 .blockslist li .notdone{margin:0;padding-top:6px;font-size:var(--text-small)}
 /* reporting a person (new-look 58 part 3) */
@@ -1577,8 +1581,8 @@ dialog.setdlg.persondlg p.more{margin-top:10px}
 .reportform .reasons{border:var(--line) solid var(--ink);margin-top:14px}
 .reportform .radiorow{gap:12px;min-height:44px;padding:0 14px;font-weight:700;border-bottom:var(--line-thin) solid var(--grey-line)}
 .reportform .radiorow:last-child{border-bottom:0}
-.reportform input,.findctl .ch input{appearance:none;flex:none;width:18px;height:18px;border:var(--line) solid var(--ink);border-radius:var(--round);background:var(--white)}
-.reportform input:checked{border:5px solid var(--pink-deep)}
+.reportform input,.findctl .ch input,dialog.setdlg .setopt input{appearance:none;flex:none;width:18px;height:18px;border:var(--line) solid var(--ink);border-radius:var(--round);background:var(--white)}
+.reportform input:checked,dialog.setdlg .setopt input:checked{border:5px solid var(--pink-deep)}
 .reportform .what{display:block;margin-top:14px}
 .reportform .label{display:block;font-size:var(--text-label);font-weight:400;line-height:1.5}
 .reportform textarea{display:block;margin-top:6px;border:var(--line) solid var(--ink);padding:10px 12px;font:var(--text)/1.5 var(--mono);resize:vertical}

@@ -132,7 +132,7 @@
     ['Kit''s own card, Mia: never why', 'mia', 'public.open_card(''x'', $kcode)', 'j = ''{"error": "card not available", "code": "FS002"}'''],
     ['an event Kit is going to', 'kit', 'public.public_event($ev)', 'j -> ''on_hold'' = ''true'' and j ->> ''my_rsvp'' = ''going'' and j ->> ''address'' = ''Zz58a street'' and j -> ''member'' = ''false'' and j ->> ''description'' = ''Zz58a about'''],
     ['a members'' event', 'kit', 'public.public_event($mem)', 'j -> ''on_hold'' = ''true'' and j ->> ''my_rsvp'' is null and j ->> ''description'' is null and j ->> ''title'' = ''Zz58a members'''],
-    ['a private event', 'kit', 'public.public_event($hid)', 'j -> ''private'' = ''true'' and j -> ''on_hold'' = ''true'' and j ->> ''my_rsvp'' = ''going'' and position(''Zz58a private'' in j::text) = 0'],
+    ['a private event Kit is going to (hold_last_answers)', 'kit', 'public.public_event($hid)', 'j -> ''private_going'' = ''true'' and j -> ''on_hold'' = ''true'' and j ->> ''my_rsvp'' = ''going'' and j ->> ''title'' = ''Zz58a private'' and j ->> ''address'' = ''Zz58a street'''],
     ['the event, Mia', 'mia', 'public.public_event($ev)', 'not (j ? ''on_hold'') and j -> ''member'' = ''true'''],
     ['the private event, Mia', 'mia', 'public.public_event($hid)', 'j -> ''private'' = ''true'' and not (j ? ''on_hold'') and not (j ? ''my_rsvp'')'],
     ['the event, a stranger', 'anon', 'public.public_event($ev)', 'not (j ? ''on_hold'')'],
