@@ -165,6 +165,8 @@ with sync_playwright() as p:
         check('signed out: the last searches go, and the words leave the address', kept(pg) is None and 'wine' not in pg.url and 'wine' not in (pg.evaluate("localStorage.getItem('fs_return')") or ''), (kept(pg), pg.url)); c.close()
         c, pg = start({'search_v2': WINE}, '#/search/wine', last={'by': 'u1', 'list': ['wine cellar']})
         pg.evaluate("window.__MOCK.session = {user: {id: 'u9', email: 'ann@post.example'}}; window.__authCb('SIGNED_IN', window.__MOCK.session)"); pg.wait_for_timeout(400)
+        left = [x for x in pg.locator('input[type=search]').evaluate_all('l => l.map(x => x.value)') if x]
+        check('nor does any search box, the menu’s too, still hold the words', left == [], left)
         check('another member in the same tab sees none of it', 'wine' not in text(pg).replace('wires', '').lower() and 'wine' not in pg.url and kept(pg) is None, (text(pg), pg.url, kept(pg)))
         type_(pg, 'night'); check('and can search', asks(pg)[-1]['q'] == 'night' and len(rows(pg)) == 9, text(pg)); c.close()
 
