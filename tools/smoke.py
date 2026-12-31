@@ -726,6 +726,9 @@ j := public.member_block(d);
 if j ->> 'state' = 'blocked' and jsonb_typeof(j -> 'shared') = 'array' then ok := ok + 1; else bad := bad || ' | member_block: not blocked'; end if;
 if public.my_blocks() -> 0 ->> 'id' = d::text and jsonb_array_length(public.my_blocks()) = 1 then ok := ok + 1; else bad := bad || ' | my_blocks: not the one blocked'; end if;
 if public.my_contacts_table(p_limit => 500)::text not like '%' || d::text || '%' then ok := ok + 1; else bad := bad || ' | my_contacts_table: has someone you block'; end if;
+j := public.my_contacts_table(p_limit => 500, p_filters => '{{"choices": true, "kind": ["connected", "on_app"], "city": []}}');
+if (j -> 'choices' ->> 'all')::int = (public.my_contacts_table() ->> 'total')::int and (j ->> 'total')::int = jsonb_array_length(j -> 'rows') and j::text not like '%' || d::text || '%'
+then ok := ok + 1; else bad := bad || ' | my_contacts_table, choices: counts someone you block, or none given'; end if;
 if public.directory_table(p_limit => 500)::text not like '%' || d::text || '%' then ok := ok + 1; else bad := bad || ' | directory_table: has someone you block'; end if;
 if public.connect_request(d, null, 'app') ->> 'state' = 'blocked' then ok := ok + 1; else bad := bad || ' | connect_request: the one who blocked is not told so'; end if;""")
 step('an ask and a scan by someone blocked', f"""{as_('cl_d')}
@@ -1019,6 +1022,10 @@ cant('save an unlisted member, then read their handle, role or city', 'cl_c',
      "perform public.contact_save(u, 'member_page', null);\n"
      "select count(*) into n from jsonb_array_elements(public.my_contacts_table('all') -> 'rows') x\n"
      "  where x ->> 'id' = u::text and coalesce(x ->> 'handle', x ->> 'roles', x ->> 'city') is not null;")
+cant('find an unlisted member you saved by picking their city, or their role', 'cl_c',
+     "perform public.contact_save(u, 'member_page', null);\n"
+     "select count(*) into n from unnest(array['{\"city\": [\"Lima\"]}', '{\"role\": [\"Producer\"]}']) f, jsonb_array_elements(public.my_contacts_table(p_filters => f::jsonb) -> 'rows') x\n"
+     "  where x ->> 'id' = u::text;")
 cant('follow a person', 'cl_c', "insert into public.person_follows (follower, followed) values (c, u) on conflict do nothing;\nget diagnostics n = row_count;")
 cant('find an unlisted member you saved, by name', 'cl_c',
      "select count(*) into n from jsonb_array_elements(public.search_all('Una') -> 'people') x where x ->> 'id' = u::text;")
@@ -1616,6 +1623,11 @@ L.append("""  declare hh text; tk uuid; fc uuid; bh text; ev uuid; begin
     rl := j -> 'facets' -> 'roles' ->> 0; ev := (j -> 'facets' -> 'attended' -> 0 ->> 'id')::uuid;
     j := public.my_contacts_table('all', null, jsonb_strip_nulls(jsonb_build_object('role', rl, 'attended', ev, 'city', 'Nowhere')), 'name', 'asc', 5, 0);
     if (j ->> 'total') is not null then ok := ok + 1; else bad := bad || ' | contacts filters'; end if;
+    -- the Contacts filter (new-look 105): several picks under a heading, and a count beside every choice
+    j := public.my_contacts_table(p_filters => '{"choices": true, "kind": ["connected", "not_on_app"]}', p_limit => 500);
+    if j -> 'choices' ?& array['all', 'kind', 'city', 'role', 'list', 'attended'] and jsonb_array_length(j -> 'choices' -> 'kind') = 3
+       and (j ->> 'total')::int = (j -> 'choices' -> 'kind' -> 0 ->> 'count')::int + (j -> 'choices' -> 'kind' -> 2 ->> 'count')::int
+       and not public.my_contacts_table() ? 'choices' then ok := ok + 1; else bad := bad || ' | contacts filter: wrong shape, or its counts do not add up'; end if;
     j := public.my_lists(null);
     if jsonb_typeof(j) = 'array' and (jsonb_array_length(j) = 0 or (j -> 0) ? 'last_invited') then ok := ok + 1; else bad := bad || ' | lists: no last invited'; end if;
   exception when others then bad := bad || ' | people filters: ' || sqlerrm; end;
