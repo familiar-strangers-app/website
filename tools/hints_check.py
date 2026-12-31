@@ -1,7 +1,7 @@
 # Hints sit below their field everywhere, and screen readers read each hint with its field.
 # On the main forms (profile, business, event, settings): every hint in a field comes after
 # the control, is tied to it by aria-describedby, and isn't read again as part of its name.
-# At desktop width the business name and role fields in the profile editor line up;
+# At desktop width the business name and role fields on the first-time form line up;
 # at phone width nothing on these forms runs off the side.
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
@@ -50,10 +50,11 @@ with sync_playwright() as p:
     c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = c.new_page(); pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e))); pg.on('dialog', lambda d: d.dismiss())
 
-    pages = [('profile editor', '#/profile/edit'), ('business editor', '#/b/koze/edit'), ('event form', '#/b/koze/new-event'), ('settings', '#/settings')]
+    pages = [('your name and photo', '#/profile/name'), ('a work email being edited', '#/profile/work'), ('business editor', '#/b/koze/edit'), ('event form', '#/b/koze/new-event'), ('settings', '#/settings')]
     total = 0
     for name, route in pages:
         pg.goto(BASE + '/app/' + route); pg.wait_for_timeout(1200)
+        if route == '#/profile/work': pg.locator('.worktop + button').first.click(); pg.wait_for_timeout(300)
         rows = pg.evaluate(AUDIT); total += len(rows)
         # Settings has no field on the page since new-look 05 (its one box is in a pop-up, with no hint)
         check(f'{name}: has field hints to check', len(rows) > 0 or name == 'settings')
@@ -64,8 +65,19 @@ with sync_playwright() as p:
         check(f'{name}: nothing runs off the side', over <= 0, over)
         pg.screenshot(path=f'/tmp/k/hints_{route.strip("#/").replace("/", "_")}_{size}.png', full_page=True)
 
-    # the case Tim found: business name and role in a work email row
-    pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(1200)
+    # the first-time form's work email: the business and the role there
+    c.close(); c = b.new_context(viewport={'width':size,'height':900})
+    new = json.loads(json.dumps(mock)); new['tables'].update(profiles=[], profile_private=[], work_emails=[], business_members=[]); new['rpc']['am_i_approved'] = True
+    c.add_init_script('window.__MOCK=' + json.dumps(new))
+    c.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+    c.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+    c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+    pg = c.new_page(); pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e))); pg.on('dialog', lambda d: d.dismiss())
+    pg.goto(BASE + '/app/#/'); pg.wait_for_timeout(1200)
+    if not pg.locator('.workrow').count(): pg.locator('.workedit > button').click(); pg.wait_for_timeout(300)
+    rows = pg.evaluate(AUDIT); total += len(rows)
+    check('first-time form: has field hints to check', len(rows) > 0)
+    for r in rows: check(f'first-time form: "{r["key"]}" sits below its field, is read with it, and once', not r['before'] and r['tied'] and not r['twice'], r)
     row = pg.locator('.workrow .row').first
     bi, ti = row.locator('input').nth(0).bounding_box(), row.locator('input').nth(1).bounding_box()
     if size >= 900:

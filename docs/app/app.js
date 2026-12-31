@@ -1,30 +1,30 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20261231171209';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261231171209';
-import { read, sendSame, sameMember, temporary } from './db.js?v=20261231171209';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261231171209';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261231171209';
-import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20261231171209';
-import { placePicker } from './places.js?v=20261231171209';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261231171209';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261231171209';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261231171209';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261231171209';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261231171209';
-import { businessWireSection } from './wire_biz.js?v=20261231171209';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261231171209';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261231171209';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261231171209';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261231171209';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261231171209';
-import { addPeopleButton } from './bizimport.js?v=20261231171209';
-import { noteDoor } from './doors.js?v=20261231171209';
-import { pubHeader, withNode, dayMonth, deletedOn, fullDay } from './pubhead.js?v=20261231171209';
-import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20261231171209';
-import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20261231171209';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20261231191820';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261231191820';
+import { read, sendSame, sameMember, temporary } from './db.js?v=20261231191820';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261231191820';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261231191820';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20261231191820';
+import { placePicker } from './places.js?v=20261231191820';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261231191820';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261231191820';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261231191820';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261231191820';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261231191820';
+import { businessWireSection } from './wire_biz.js?v=20261231191820';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261231191820';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261231191820';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261231191820';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261231191820';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261231191820';
+import { addPeopleButton } from './bizimport.js?v=20261231191820';
+import { noteDoor } from './doors.js?v=20261231191820';
+import { pubHeader, withNode, dayMonth, deletedOn, fullDay } from './pubhead.js?v=20261231191820';
+import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20261231191820';
+import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20261231191820';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261231171209';
+const STAMP = '20261231191820';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -42,11 +42,14 @@ const PROFILE_COLS = 'id,handle,first_name,last_name,city,roles,company,linkedin
 
 // With no screen in the address the app opens your profile; the card is one tap from there, so a share is
 // recorded only when someone chooses to show it (Tim, 18 Dec).
-const route = () => (location.hash.replace(/^#\/?/, '') || 'profile').split('/');
+const partsOf = hash => (hash.replace(/^#\/?/, '') || 'profile').split('/');
+// While a card is over a page (new-look 04), that page and its menu still go by the page's own address
+const route = () => partsOf(navNow && navNow.base ? navNow.base.at : location.hash);
 
+const sentenceGap = () => locale() === 'ja' ? '' : ' ';   // two sentences side by side: Japanese has no space there
 function flash(msg, kind, ms = 3500) {
   const el = h('p', { class: 'flash ' + (kind || ''), role: 'status', text: msg });
-  document.body.append(el);
+  (showing || document.body).append(el);   // an open card is over everything else, so it's said in there
   setTimeout(() => el.remove(), ms);
   said(msg, kind);   // "Saved", after a Done or Save: the flourish, for whoever has sound on (sound.js)
 }
@@ -405,12 +408,28 @@ function untilAfter(until, first, firstDay, err) {
 // A redraw after a small action is nav.run(() => view(…), 'again') (review-fixes 23): the screen stays as it is while
 // the view reads again (its "Loading…" line isn't drawn, so the page never shrinks and jumps to the top), and once the
 // new screen is drawn the window goes back to where it was.
+// On a computer a card opens over the page you're on (nav.show, new-look 04). The card's navigation keeps that page's as its
+// base: the page's own is still live, so what it was reading still arrives and draws beneath the card, and closing the card
+// makes it the current one again, with nothing drawn or read (nav.resume). While it's beneath, the page can't move the
+// address: nav.go and nav.swap wait until the card closes, and nav.address keeps what its address has become.
 let navNow = null, navIn = null;
+const addressNow = () => location.hash || '#/profile';
+// The page a card is over: { nav, at: its address, crossed: the window has been narrower than a pop-up needs since }. Answers
+// it for a card's address, and for the page's own address when the card is closing and the page is there to go back to.
+function beneath() {
+  if (!navNow || !session || !me || held || closed) return null;
+  const base = navNow.base;
+  if (SHOWS.test(location.hash)) return base || (wideShow() && pageUnder() && !SHOWS.test(navNow.at) ? { nav: navNow, at: navNow.at, crossed: false } : null);
+  return base && base.at === addressNow() && !base.crossed && wideShow() && pageUnder() && !base.at.startsWith('#/admin') ? base : null;
+}
 const isLoadingLine = kids => kids.length === 1 && kids[0] instanceof Element && kids[0].matches('p.hint') && kids[0].textContent === t('common.loading');
+const backToLink = to => { const a = to && document.activeElement === document.body && app.querySelector(`main a[href="${CSS.escape(to)}"]`); if (a) a.focus({ preventScroll: true }); };
 function startNav() {
-  const nav = {};
+  const nav = { at: addressNow(), over: beneath(), base: null, due: null };
+  if (nav.over && SHOWS.test(location.hash)) nav.base = nav.over;
   let keep = null, draws = 0;   // keep: the scroll position to put back, while a redraw is under way; draws: screens drawn
-  nav.live = () => navNow === nav;
+  const under = () => navNow !== nav && !!navNow.base && navNow.base.nav === nav;   // a card is over it
+  nav.live = () => navNow === nav || under();
   nav.run = (fn, again) => { if (!nav.live()) return; if (again === 'again') return redraw(fn); const was = navIn; navIn = nav; try { return fn(); } finally { navIn = was; } };
   // A redraw that ends (or throws) without drawing a screen, say its read failed: the old screen, whose controls the
   // action may have left disabled, gives way to "Couldn't connect" with Try again, and nothing is kept for later draws
@@ -425,16 +444,40 @@ function startNav() {
     return out;
   };
   nav.page = (...kids) => nav.run(() => {   // true when drawn
-    if (keep && isLoadingLine(kids)) return true;
+    if ((keep || nav.base) && isLoadingLine(kids)) return true;
     const k = keep; keep = null; draws++;
-    drawPage(...kids);
+    if (!under()) { nav.base = null; closeShow(); }
+    drawPage(...kids); pageAt = under() ? navNow.base.at : addressNow();
     if (k) window.scrollTo(0, k.y);
+    if (k && k.from) backToLink(k.from);
     return true;
   });
-  nav.show = (...a) => nav.run(() => { keep = null; draws++; drawShow(...a); return true; });
-  nav.whole = (...nodes) => nav.run(() => { keep = null; draws++; app.replaceChildren(...nodes); return true; });
-  nav.go = to => nav.run(() => { location.hash = to; });
-  nav.swap = to => nav.run(() => { location.replace(to); });
+  nav.stay = (y, from) => { keep = { y, from }; };   // from: the card's address that closed; its link gets the focus back
+  nav.show = (...a) => nav.run(() => { keep = null; draws++; if (drawShow(...a)) behind(); return true; });
+  // what a card's address says instead of its card (it couldn't be read, it's gone): over a page, that's in the pop-up too
+  nav.instead = (title, ...kids) => nav.base ? nav.show('#/profile', title, ...kids) : nav.page(...kids);
+  // a card opened from its own address has no page to be over: your profile is drawn behind it
+  const behind = () => {
+    const back = Object.assign({}, nav);
+    back.live = () => nav.live() && !!showing;
+    back.run = fn => { if (!back.live()) return; const was = navIn; navIn = back; try { return fn(); } finally { navIn = was; } };
+    back.page = (...kids) => back.run(() => { drawPage(...kids); pageAt = '#/profile'; return true; });
+    back.run(() => profileReadView());
+  };
+  nav.whole = (...nodes) => nav.run(() => { keep = null; draws++; navNow.base = null; closeShow(); pageAt = null; app.replaceChildren(...nodes); return true; });
+  const move = fn => nav.run(() => { if (under()) nav.due = fn; else fn(); });
+  nav.go = to => move(() => { location.hash = to; });
+  nav.swap = to => move(() => { location.replace(to); });
+  nav.address = to => nav.run(() => {   // the same page, under another address
+    if (!under()) { if (location.hash !== to) history.replaceState(null, '', to); return; }
+    navNow.base.at = pageAt = to; const x = showing && showing.querySelector('.showtop a'); if (x) x.setAttribute('href', to);
+  });
+  // the card over this page has closed: the page as it was, and the focus where it was (on the card's link if that's gone)
+  nav.resume = () => {
+    const from = showAt; navNow = nav; nav.at = addressNow();
+    closeShow(true); backToLink(from);
+    const due = nav.due; nav.due = null; if (due) due();
+  };
   navNow = nav;
   return nav;
 }
@@ -621,8 +664,9 @@ function switchRow(label, on, save, sub) {
 //   save         Settings and the profile: each change saves at once. save({ find_level }) or save({ find_by_email }), only
 //                what changed, answers true when it worked. Without it nothing is saved, and el.value() is what to save.
 //   nobodyHint   the switch's line while the third choice is picked, as a key. Without it the line never changes.
+//   hint         the switch's line otherwise, as a key: the profile's is shorter.
 // With the third choice picked the switch shows off and can't be pressed; what it was stays, and any other choice shows it.
-function findControl(p, { save, nobodyHint } = {}) {
+function findControl(p, { save, nobodyHint, hint: hintKey = 'profile.find_email_hint' } = {}) {
   const LEVELS = [['anyone', 'profile.find_anyone', 'profile.find_anyone_hint'], ['exact', 'profile.find_handle'], ['nobody', 'profile.find_nobody', 'profile.find_nobody_hint']];
   let level = LEVELS.some(([v]) => v === p.find_level) ? p.find_level : 'exact', byEmail = !!p.find_by_email;
   const radios = LEVELS.map(([v]) => h('input', { type: 'radio', name: 'find_level', value: v }));
@@ -633,7 +677,7 @@ function findControl(p, { save, nobodyHint } = {}) {
     const off = level === 'nobody';
     radios.forEach(r => { r.checked = r.value === level; });
     box.checked = byEmail && !off; box.disabled = off;
-    hint.textContent = t(off && nobodyHint || 'profile.find_email_hint');
+    hint.textContent = t(off && nobodyHint || hintKey);
   };
   const choices = h('div', { role: 'radiogroup', 'aria-label': t('profile.find_heading') }, LEVELS.map(([, key, sub], i) =>
     h('label', { class: 'ch' }, radios[i], h('span', {}, h('span', { i18n: key }), sub ? h('span', { class: 'hint', i18n: sub }) : null))));
@@ -652,126 +696,864 @@ function findControl(p, { save, nobodyHint } = {}) {
   el.value = () => ({ find_level: level, find_by_email: byEmail });
   return el;
 }
-async function profileReadView() {
-  const nav = here(), { page } = nav;
-  const p = me, pv = priv || {};
-  const shows = Object.assign({ email: false, work_email: false, channels: true }, pv.card_shows || {});
-  const saveShows = async (k, on) => {
-    if (!(await privReady())) return notKept(new Error('private details not loaded'));   // never over details we couldn't read
-    const next = Object.assign({ email: false, work_email: false, channels: true }, priv && priv.card_shows, { [k]: on });
-    const { error } = await sb.from('profile_private').upsert({ id: me.id, card_shows: next });
-    if (error) return notKept(error);
-    shows[k] = on; priv = Object.assign(priv || {}, { card_shows: next }); track('card_shows_' + k + (on ? '_on' : '_off')); return true;
+// Saves who can find you, only what changed: findControl's save on the profile and in Settings
+async function saveFind(v) {
+  const { error } = await sb.from('profiles').update(v).eq('id', me.id);
+  if (error) return notKept(error);
+  Object.assign(me, v);
+  if (v.find_level) { me.searchable = v.find_level === 'anyone'; track('find_level_' + v.find_level); } else track('setting_find_by_email' + (v.find_by_email ? '_on' : '_off'));
+  return true;
+}
+// A line of words with a link where it says {link}
+const withLink = (key, link) => { const [before, after] = t(key).split('{link}'); return [before, link, after]; };
+
+// ---------- your profile, at #/profile (new-look 04) ----------
+// `at`: the section to open, for a link that leads to it (#/profile/birthday)
+function profileReadView(at) {
+  const nav = here(), { page } = nav, p = me, edit = editInPlace(nav);
+  const birthday = birthdaySection(edit), ways = waysSection(edit);
+  page(h('section', { class: 'card pinned mypage' },
+    oldPhotoSpot(),
+    h('div', { class: 'mypage-cols' },
+      h('div', {},
+        h('div', { class: 'mypage-top' }, avatar(p, 'lg'),
+          edit.opener(h('button', { type: 'button', class: 'btn small ghost withicon', id: 'you-edit', 'aria-labelledby': 'you-edit you-name', onclick: () => nav.go('#/profile/name') }, icon('pen', 14), h('span', { i18n: 'common.edit' })))),
+        h('h1', { class: 'profname', id: 'you-name', text: fullName(p) }),
+        p.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: p.aka }) }) : null,
+        h('p', { class: 'handle', text: '@' + p.handle }),
+        p.roles || p.company ? h('p', { class: 'mypage-role', text: [p.roles, p.company].filter(Boolean).join(' · ') }) : null,
+        p.city ? h('p', { class: 'hint mypage-city' }, icon('place', 13), h('span', { text: p.city })) : null,
+        h('a', { class: 'btn block withsax', href: '#/card' }, icon('share', 16), h('span', { i18n: 'card.show_share_mine' })),
+        birthday.el),
+      h('div', { class: 'mypage-main' },
+        h('section', { class: 'editsec titled', id: 'found', 'aria-labelledby': 'found-h' },
+          h('div', { class: 'sechead' }, h('h2', { id: 'found-h', i18n: 'profile.found_heading' })),
+          h('p', { class: 'label', 'aria-hidden': 'true', i18n: 'profile.find_heading' }),
+          findControl(me, { save: saveFind, nobodyHint: 'profile.find_off', hint: 'profile.find_email_own' }),
+          h('p', { class: 'hint' }, withLink('profile.found_same', h('a', { href: '#/settings/privacy', i18n: 'nav.settings' })))),
+        ways.el,
+        storySection(edit),
+        h('p', { class: 'hint mypage-foot' }, icon('lock', 12), ' ', t('profile.who_sees') + sentenceGap(), h('a', { href: '#/settings/privacy', i18n: 'profile.who_sees_link' }))))));
+  if (at === 'birthday') { birthday.open(); birthday.el.scrollIntoView({ block: 'center' }); }
+}
+
+// Your profile as it is now: another device may have changed it since the app opened. What answers is the copy from then on.
+async function readMe(uid) {
+  const r = await read(s => sb.from('profiles').select(PROFILE_COLS).eq('id', uid).maybeSingle().abortSignal(s));
+  if (r.state === 'answered' && !r.data) return { state: 'failed' };
+  if (r.state === 'answered' && session && session.user.id === uid && me && me.id === uid) Object.assign(me, r.data);
+  return r;
+}
+// Your private details as they are now. What answers is the copy from then on.
+async function readPriv(uid) {
+  const r = await read(s => sb.from('profile_private').select('*').eq('id', uid).maybeSingle().abortSignal(s));
+  if (r.state === 'answered' && session && session.user.id === uid) { priv = r.data; privLoaded = true; }
+  return r;
+}
+
+// ---------- ways to reach you, and which of them are on your card ----------
+// Whether a way is on the card, as the card's own read has it (20261229101249_card_way_switches.sql): its own switch, or
+// until that was ever saved the older one that covered it
+const CARD_WAYS = [...CHANNELS, 'linkedin'];
+function onMyCard(shows, way, workId) {
+  const s = shows || {}, each = s.work_emails;
+  if (way === 'work_email') return each && typeof each === 'object' && !Array.isArray(each) ? each[workId] === true : s.work_email === true;
+  if (way === 'email') return s.email === true;
+  if (typeof s[way] === 'boolean') return s[way];
+  return way === 'linkedin' || (typeof s.channels === 'boolean' ? s.channels : true);
+}
+const wayName = way => t(way === 'linkedin' ? 'profile.linkedin' : 'channel.' + way);
+const workName = w => w.biz ? w.biz.name : w.business_typed || '';
+// A whole web address: http or https, and a host (a space is asked about before this). Stricter than safeUrl, which only asks how it starts
+const wholeUrl = v => { try { return !!safeUrl(v) && !!new URL(v).host; } catch (e) { return false; } };
+// What's wrong with a way as typed, as a key, or null
+const wayWrong = (way, v) => way !== 'linkedin' ? (looksLikePhone(v) ? 'profile.phone_rejected' : null)
+  : /\s/.test(v) ? 'profile.linkedin_space' : v && !wholeUrl(v) ? 'profile.linkedin_web' : null;
+// What's in the box, as it would be saved: a LinkedIn address typed without https:// (as the drawing has it) gets it
+const wayTyped = (way, box) => way === 'linkedin' ? box.value.trim().replace(/^(?=([a-z0-9-]+\.)*linkedin\.com([/?#]|$))/i, 'https://') : cleanHandle(box.value);
+
+function waysSection(edit) {
+  const uid = me.id, myEmail = (session.user && session.user.email) || '';
+  const mark = on => on ? h('span', { class: 'cardmark on' }, icon('check', 14), h('span', { i18n: 'profile.on_card' })) : h('span', { class: 'cardmark', i18n: 'profile.not_on_card' });
+  const line = (label, value, end) => h('div', { class: 'wayline' }, h('div', {}, label, h('div', { class: 'wayval' }, value)), end);
+  const label = text => h('div', { class: 'label', text });
+  // a work email's business is beside the label on a computer and under the address on a phone: a link, or plain words with no page
+  const bizNode = w => w.biz ? h('a', { href: '#/b/' + w.biz.handle, text: w.biz.name }) : h('span', { text: workName(w) });
+  const workLineOf = (w, end) => line(
+    h('div', { class: 'label' }, t('profile.way_work_email'), workName(w) ? h('span', { class: 'waybiz-wide' }, ' · ', bizNode(w)) : null),
+    [w.email, workName(w) ? h('div', { class: 'hint waybiz' }, bizNode(w)) : null], end);
+  const waitTag = () => h('a', { class: 'pill waittag', href: '#/profile/work', i18n: 'profile.work_waiting' });
+  const view = () => {
+    const shows = priv && priv.card_shows, chans = (priv && priv.channels) || {}, url = me.linkedin;
+    return [
+      line(label(t('profile.way_email')), myEmail, mark(onMyCard(shows, 'email'))),
+      myWork.map(w => workLineOf(w, mark(onMyCard(shows, 'work_email', w.id)))),
+      myWaiting.map(w => workLineOf(w, waitTag())),
+      CHANNELS.filter(k => chans[k]).map(k => line(label(wayName(k)), chans[k], mark(onMyCard(shows, k)))),
+      url ? line(label(wayName('linkedin')), safeUrl(url) ? h('a', { href: safeUrl(url), target: '_blank', rel: 'noopener', text: url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '') }) : url, mark(onMyCard(shows, 'linkedin'))) : null,
+      h('p', { class: 'hint', i18n: 'profile.card_note' })];
   };
-  const chans = Object.entries(pv.channels || {}).filter(([, v]) => v);
-  const email = (session.user && session.user.email) || '';
-  page(
-    h('section', { class: 'card pinned mycard' },
-      oldPhotoSpot(),
-      h('div', { class: 'mycard-head' }, avatar(p, 'lg'),
-        h('div', { class: 'mycard-id' }, h('h1', { class: 'profname', text: fullName(p) }),
-          p.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: p.aka }) }) : null,
-          h('p', { class: 'handle', text: '@' + p.handle }),
-          h('p', { class: 'hint', text: [p.roles, p.city].filter(Boolean).join(' · ') })),
-        h('a', { class: 'btn small ghost withicon', href: '#/profile/edit' }, icon('pen', 16), h('span', { i18n: 'common.edit' }))),
-      h('a', { class: 'btn block', href: '#/card' }, icon('share'), h('span', { i18n: 'card.show_share_mine' })),
-      h('p', { class: 'hint center', i18n: 'card.show_share_hint' })),
-    h('section', { class: 'card' },
-      p.avatar_path ? null : h('p', { class: 'nudge' }, t('profile.photo_nudge') + ' ', h('a', { href: '#/profile/edit', i18n: 'profile.add_photo' })),
-      h('h2', { class: 'first', i18n: 'profile.about' }),
-      kv('person.role', p.roles), kv('person.company', p.company), kv('profile.city', p.city),
-      pv.birth_month ? kv('profile.birthday', new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long' }).format(new Date(2024, pv.birth_month - 1, pv.birth_day))) : null,
-      myWork.length || myWaiting.length ? [h('h2', { i18n: 'work.heading' }), myWork.map(workLine), myWaiting.map(w => waitingLine(w)),
-        myWaiting.length ? h('p', { class: 'hint', i18n: 'work.waiting_hint' }) : null] : null,
+  return edit.section({ id: 'ways', title: 'profile.ways', side: 'profile.card_shows', view,
+    read: async () => {
+      const [r, ok, mine] = await Promise.all([readPriv(uid), loadMyWork(), readMe(uid)]);
+      if (mine.state !== 'answered') return mine;
+      return r.state === 'answered' && !ok ? { state: 'failed' } : r;   // work emails that couldn't be read are not "none"
+    },
+    form: data => {
+      const pv = data || {}, was = pv.card_shows, chans = pv.channels || {}, linkedWas = me.linkedin || '', saved = k => k === 'linkedin' ? linkedWas : chans[k] || '';
+      const changed = new Set();   // the switches pressed here; the others are saved as they are by then
+      const toggle = (key, name, on) => {
+        const box = h('input', { type: 'checkbox', role: 'switch', name: 'on_' + key, checked: on, 'aria-label': t('profile.way_on_card', { way: name }), onchange: () => changed.add(key) });
+        return { box, el: h('label', { class: 'switchrow wayswitch' }, box, h('span', { class: 'sw', 'aria-hidden': 'true' })) };
+      };
+      const row = (left, end) => h('div', { class: 'wayrow' }, left, end);
+      const fixed = (text, value, more) => h('div', { class: 'wayfix' }, label(text), h('div', { class: 'wayval' }, value), more);
+      const email = toggle('email', t('profile.way_email'), onMyCard(was, 'email'));
+      const works = myWork.map(w => ({ w, name: [t('profile.way_work_email'), workName(w)].filter(Boolean).join(' · ') })).map(x => ({ ...x, sw: toggle('work_' + x.w.id, x.name + ', ' + x.w.email, onMyCard(was, 'work_email', x.w.id)) }));
+      const change = () => h('div', { class: 'hint' }, h('a', { href: '#/profile/work', i18n: 'profile.change_work' }));
+      const workRows = [...works.map(x => [x.name, x.w, x.sw.el]), ...myWaiting.map(w => [[t('profile.way_work_email'), workName(w)].filter(Boolean).join(' · '), w, waitTag()])];
+      const boxes = Object.fromEntries(CARD_WAYS.map(k => {
+        const box = h('input', { name: k, value: saved(k), maxlength: k === 'linkedin' ? 300 : 60, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', inputmode: k === 'linkedin' ? 'url' : null, placeholder: k === 'linkedin' ? 'https://' : null });
+        const sw = toggle(k, wayName(k), !!saved(k) && onMyCard(was, k));
+        return [k, { box, sw, el: row(h('label', { class: 'f' }, h('span', { text: wayName(k) }), box), sw.el) }];
+      }));
+      // The add button shows an empty box for each way not filled in, and one that leads to the work emails page, where a new
+      // address is confirmed. Pressed again, the ones still empty go; none of them is ever saved.
+      const another = row(h('a', { class: 'f waywork', href: '#/profile/work' }, h('span', { i18n: works.length || myWaiting.length ? 'profile.another_work' : 'profile.way_work_email' }), h('span', { class: 'waybox' })),
+        h('span', { class: 'switchrow wayswitch', 'aria-hidden': 'true' }, h('span', { class: 'sw' })));
+      const empty = CARD_WAYS.filter(k => !saved(k)), extra = h('div', { id: 'ways-extra' }, empty.map(k => boxes[k].el), another);
+      const add = h('button', { type: 'button', class: 'btn small ghost withicon', 'aria-controls': 'ways-extra', onclick: () => {
+        const on = add.getAttribute('aria-expanded') !== 'true'; add.setAttribute('aria-expanded', String(on)); showExtra(on);
+        if (on) (empty.length ? boxes[empty[0]].box : another.querySelector('a')).focus();
+      } }, icon('plus', 14), h('span', { i18n: 'profile.add_way' }));
+      const showExtra = on => { empty.forEach(k => { boxes[k].el.hidden = !on && !boxes[k].box.value.trim(); }); another.hidden = !on; };
+      add.setAttribute('aria-expanded', 'false'); showExtra(false);
+      const typed = k => wayTyped(k, boxes[k].box), edited = k => typed(k) !== saved(k);
+      return { kids: [
+        h('p', { class: 'hint', i18n: 'profile.switch_note' }), h('p', { class: 'hint', i18n: 'profile.reach_hint' }),
+        row(fixed(t('profile.way_email'), myEmail), email.el),
+        workRows.map(([name, w, end], i) => row(fixed(name, w.email, i === workRows.length - 1 ? change() : null), end)),
+        CARD_WAYS.filter(k => saved(k)).map(k => boxes[k].el), extra, add],
+      check: () => {
+        CARD_WAYS.forEach(k => fieldError(boxes[k].box));
+        for (const k of CARD_WAYS) {
+          const wrong = edited(k) && wayWrong(k, typed(k));
+          if (wrong) return { show: () => { fieldError(boxes[k].box, t(wrong)); boxes[k].box.focus(); } };
+        }
+        return true;
+      },
+      // Two tables: LinkedIn is on the profile; the rest, and every switch, with the private details. Both are read again
+      // first, and only what was changed here changes in them, so another device's save stays. The switches go before
+      // LinkedIn, its own always among them, so a save that stops halfway never shows more on the card than was asked. A
+      // failure at any step leaves the section open, and Save does what's left.
+      save: async () => {
+        const same = sameMember();
+        const [r, ok, mine] = await Promise.all([readPriv(uid), loadMyWork(), readMe(uid)]);
+        if (r.state !== 'answered' || !ok || mine.state !== 'answered' || !same()) return { error: r.error || mine.error || new Error('your details not loaded') };
+        const now = r.data || {}, there = mine.data.linkedin || null, linkedin = edited('linkedin') ? typed('linkedin') || null : there;
+        const channels = { ...now.channels }, card_shows = { ...now.card_shows, work_email: false, work_emails: {} };
+        for (const k of CHANNELS) if (edited(k)) { if (typed(k)) channels[k] = typed(k); else delete channels[k]; }
+        const at = (key, box, before) => changed.has(key) ? box.checked : before;
+        card_shows.email = at('email', email.box, onMyCard(now.card_shows, 'email'));
+        for (const k of CARD_WAYS) card_shows[k] = !!(k === 'linkedin' ? linkedin : channels[k])
+          && (saved(k) || !edited(k) ? at(k, boxes[k].sw.box, onMyCard(now.card_shows, k)) : boxes[k].sw.box.checked);   // one typed here for the first time is as its switch stands
+        for (const w of myWork) {
+          const x = works.find(y => y.w.id === w.id);
+          card_shows.work_emails[w.id] = at('work_' + w.id, x && x.sw.box, onMyCard(now.card_shows, 'work_email', w.id));
+        }
+        const keep = async on => {
+          card_shows.linkedin = on;
+          const { error } = await sb.from('profile_private').upsert({ id: uid, channels, card_shows });
+          if (!error && same()) priv = Object.assign(priv || {}, { id: uid, channels, card_shows: { ...card_shows } });
+          return error;
+        };
+        // an address kept off the card, with a new one here that goes on it: the switch waits until the new one is stored
+        const on = card_shows.linkedin, moving = linkedin !== there, waits = on && moving && !!there && !onMyCard(now.card_shows, 'linkedin');
+        let error = await keep(on && !waits);
+        if (error) return { error };
+        if (moving) {
+          ({ error } = await sb.from('profiles').update({ linkedin }).eq('id', uid));
+          if (error) return { error };
+          if (same()) me.linkedin = linkedin;
+        }
+        if (waits && (error = await keep(true))) return { error };
+        track('ways_save'); return true;
+      } };
+    } });
+}
 
-      h('h2', { i18n: 'profile.ways' }),
-      h('p', { class: 'hint', i18n: 'profile.ways_hint' }),
-      switchRow(t('profile.way_email'), shows.email, on => saveShows('email', on), email),
-      myWork.length ? switchRow(t('profile.way_work_email'), shows.work_email, on => saveShows('work_email', on), myWork.map(w => w.email).join(', ')) : null,
-      chans.length ? switchRow(t('profile.way_channels'), shows.channels !== false, on => saveShows('channels', on), chans.map(([k, v]) => `${t('channel.' + k)} · ${v}`).join(', ')) : null,
-      p.linkedin ? kv('profile.linkedin', h('a', { href: safeUrl(p.linkedin) || '#', target: '_blank', rel: 'noopener', text: hostOf(p.linkedin) })) : null,
-      h('p', {}, h('a', { class: 'iconlink', href: '#/profile/edit' }, icon('plus', 16), h('span', { i18n: 'profile.add_way' }))),
+// ---------- your birthday ----------
+// All three boxes, or none. A day and month from before the year was asked for show filled in. Once the year is saved, the date can't be (birthday_save, 20261229181725_birth_year.sql):
+// the section shows it as words. `ageOn`: how old that makes someone today, by the database's day (UTC).
+const monthName = m => new Intl.DateTimeFormat(locale(), { month: 'long' }).format(new Date(2024, m - 1, 1));
+// "3 May" or "3 May 1988", the day first in English, as drawn
+const birthWords = (d, m, y) => new Intl.DateTimeFormat(locale() === 'en' ? 'en-GB' : locale(), { day: 'numeric', month: 'long', year: y ? 'numeric' : undefined }).format(new Date(y || 2024, m - 1, d));
+function ageOn(d, m, y) {
+  const now = new Date(), before = now.getUTCMonth() + 1 < m || (now.getUTCMonth() + 1 === m && now.getUTCDate() < d);
+  return now.getUTCFullYear() - y - (before ? 1 : 0);
+}
+const realDate = (d, m, y) => { const on = new Date(Date.UTC(y, m - 1, d)); return on.getUTCFullYear() === y && on.getUTCMonth() === m - 1 && on.getUTCDate() === d; };
+// Asked before a date of birth is saved, when it makes someone under 18; wherever someone types their own. Answers true once
+// save() has: save answers true, or the key of what to say, and the question stays up. Go back leaves what was typed as it is.
+const under18Dialog = (d, m, y, save) => appDialog({ title: t('birth.right'), cls: 'setdlg persondlg cancelask birthask', ok: t('birth.yes'), cancel: t('birth.back'), okLast: true, submit: save,
+  body: [h('div', { class: 'saybox white' }, h('strong', { text: birthWords(d, m, y) }), h('p', { class: 'hint', text: t('birth.makes', { age: ageOn(d, m, y) }) })), h('p', { i18n: 'birth.final' })] });
 
-      h('p', { class: 'hint' }, t('profile.who_sees_hint') + ' ', h('a', { href: '#/help/privacy-who-sees-what', i18n: 'profile.what_each_means' })),
+function birthdaySection(edit) {
+  const uid = me.id, has = v => !!(v && v.birth_day && v.birth_month);
+  const note = () => withLink('profile.birthday_note', h('a', { href: '#/settings/privacy', i18n: 'nav.settings' }));
+  const view = btn => {
+    const locked = !!(priv && priv.birth_year), words = btn.querySelector('span');
+    words.textContent = t(locked ? 'common.open' : has(priv) || !privLoaded ? 'common.edit' : 'profile.birthday_add');
+    btn.querySelector('.icon').style.display = locked ? 'none' : '';
+    return has(priv) ? [h('p', { class: 'birthline' }, birthWords(priv.birth_day, priv.birth_month), ' ',
+      h('span', { class: 'hint', text: '· ' + t(priv.birthday_shown ? 'profile.birthday_connections' : 'profile.birthday_only_you') }))] : [];
+  };
+  return edit.section({ id: 'birthday', title: 'profile.birthday', view, read: () => readPriv(uid),
+    form: data => {
+      const pv = data || {};
+      if (pv.birth_year) return { tag: 'common.open', kids: [
+        h('p', { class: 'birthline', text: birthWords(pv.birth_day, pv.birth_month, pv.birth_year) }),
+        h('p', { class: 'hint' }, withLink('profile.birthday_locked', h('a', { href: '#/feedback', i18n: 'nav.feedback' }))),
+        h('p', { class: 'hint' }, note())] };
+      const num = (name, v, len) => h('input', { name, value: v || '', inputmode: 'numeric', maxlength: len, autocomplete: 'off' });
+      const day = num('birth_day', pv.birth_day, 2), year = num('birth_year', '', 4);
+      const month = h('select', { name: 'birth_month' }, h('option', { value: '', text: '' }), [...Array(12)].map((_, i) => h('option', { value: String(i + 1), selected: pv.birth_month === i + 1, text: monthName(i + 1) })));
+      const wrong = h('p', { class: 'fielderr', id: 'birthday-err', role: 'alert' }), all = [day, month, year];
+      const mark = on => { wrong.textContent = on.length ? t('profile.birthday_wrong') : '';
+        all.forEach(b => { const bad = on.includes(b); if (bad) b.setAttribute('aria-invalid', 'true'); else b.removeAttribute('aria-invalid'); b.setAttribute('aria-describedby', (bad ? wrong.id + ' ' : '') + 'birthday-hint'); }); };
+      mark([]);
+      const bad = (...on) => ({ show: () => { mark(on); on[0].focus(); } });   // the boxes to look at, which go red
+      const n = b => { const v = b.value.normalize('NFKC').trim(); return !v ? null : /^\d+$/.test(v) ? Number(v) : NaN; };
+      const typed = () => all.map(n);
+      const save = async () => {
+        const [d, m, y] = typed();
+        if (y == null) {   // all three empty (check() lets no half date through): no birthday
+          const { error } = await sb.from('profile_private').upsert({ id: uid, birth_day: null, birth_month: null });
+          if (error) return { error };
+          // a year saved from another tab meanwhile keeps the date (birth_date_lock), and the save says nothing about it
+          const r = await readPriv(uid);
+          if (r.state !== 'answered') return { error: r.error || new Error('private details not loaded') };
+          return r.data && r.data.birth_year ? 'again' : true;
+        }
+        const { data: got, error } = await sb.rpc('birthday_save', { p_day: d, p_month: m, p_year: y });
+        const state = got && got.state;
+        if (state === 'saved') { priv = Object.assign(priv || {}, { id: uid, birth_day: d, birth_month: m, birth_year: y }); return true; }
+        if (state === 'locked') return 'again';   // saved from another tab: show the one that's there
+        return state === 'out_of_range' ? bad(year) : ['missing', 'not_a_date'].includes(state) ? bad(day, month) : { error: error || new Error('birthday_save: ' + state) };
+      };
+      const field3 = (key, box) => h('label', { class: 'f' }, h('span', { i18n: key }), box);
+      return { save, kids: [
+        h('div', { class: 'birth3' }, field3('profile.birth_day', day), field3('profile.birth_month', month), field3('profile.birth_year', year)), wrong,
+        h('p', { class: 'hint', id: 'birthday-hint' }, t('profile.birthday_check') + sentenceGap(), note())],
+      check: async () => {
+        mark([]);
+        const [d, m, y] = typed(), none = d == null && m == null && y == null;
+        if (none) return true;
+        const off = [!(d >= 1 && d <= 31) && day, !m && month, !(y >= 1900 && y <= 9999) && year].filter(Boolean);   // empty, or no such number
+        if (off.length) return bad(...off);
+        if (!realDate(d, m, y)) return bad(day, month);
+        if (Date.UTC(y, m - 1, d) > Date.now()) return bad(year);
+        if (ageOn(d, m, y) >= 18) return true;
+        let end = 'saved';
+        const yes = await under18Dialog(d, m, y, async () => {
+          const r = await save();
+          if (r === true) return true;
+          if (r === 'again') { end = r; return true; }
+          if (r.error) notKept(r.error);
+          return r.show ? 'profile.birthday_wrong' : 'common.error';
+        });
+        return yes && end;
+      } };
+    } });
+}
 
-      storySection(nav)));
+// ---------- your name, photo and what you do, at #/profile/name (new-look 04) ----------
+async function profileNameView() {
+  const nav = here(), { page } = nav, uid = me.id, back = backLink('#/profile', t('nav.profile'));
+  page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const got = await readMe(uid);
+  if (!nav.live() || !me || me.id !== uid) return;
+  if (got.state !== 'answered') return page(back, loadFailedCard(() => nav.run(profileNameView)));   // never a form over a copy that may be old
+  const p = me;
+  const box = (name, attrs) => h('input', { name, value: p[name] || '', ...attrs });
+  const f = {
+    first_name: box('first_name', { required: true, maxlength: 80, autocomplete: 'given-name' }),
+    last_name: box('last_name', { maxlength: 80, autocomplete: 'family-name' }),
+    aka: box('aka', { maxlength: 80, autocomplete: 'nickname', placeholder: t('common.optional') }),
+    handle: box('handle', { required: true, maxlength: 31, autocapitalize: 'none', spellcheck: 'false' }),   // no pattern: a handle that won't do gets our words under the box, not the browser's
+    roles: box('roles', { maxlength: 500 }),
+    company: box('company', { maxlength: 200, autocomplete: 'organization' }),
+    city: box('city', { maxlength: 120 })
+  };
+  const photo = imageField({ path: p.avatar_path, mode: 'crop', aspect: 1, round: true, hint: 'profile.photo_frame', choose: 'profile.photo_change', tooBig: 'media.too_big', cantRead: 'media.wrong_kind' });
+  photo.querySelector('.error').before(hintFor(photo.querySelector('button'), 'profile.photo_size', null, 'p'));
+  const said = h('p', { class: 'notsaved', role: 'alert', hidden: true });
+  let dirty = false, saving = false;
+  const mark = () => { dirty = true; };
+  const wrong = key => { fieldError(f.handle, t(key)); f.handle.focus(); };
+  // Only what was changed here is sent, so what another device changes while this page is open stays.
+  const typed = k => k === 'handle' ? cleanHandle(f.handle.value) : k === 'first_name' || k === 'last_name' ? f[k].value.trim() : f[k].value.trim() || null;
+  const was = Object.fromEntries(Object.keys(f).map(k => [k, typed(k)]));
+  const save = async () => {
+    const row = Object.fromEntries(Object.keys(f).filter(k => typed(k) !== was[k]).map(k => [k, typed(k)]));
+    let old = [];
+    if (photo.changed()) {
+      const there = picturePath(uid, QUICK), known = p.avatar_path;
+      row.avatar_path = await photo.commit('u', uid);
+      old = [known, await there];   // the one this page knows, and the one there now
+    }
+    const { error } = Object.keys(row).length ? await sb.from('profiles').update(row).eq('id', uid) : {};
+    if (error) return { error };
+    return { row, old };
+  };
+  const form = h('form', { class: 'editp', oninput: mark, onchange: mark, onsubmit: async e => {
+    e.preventDefault();
+    if (saving) return;
+    fieldError(f.handle); said.hidden = true;
+    if (!/^[A-Za-z0-9_]{2,30}$/.test(typed('handle'))) return wrong('profile.handle_invalid');
+    if (!me || me.id !== uid) return fail(new Error('another member is signed in'));
+    saving = true;
+    const { error, row, old } = await whileLocked(form, save).catch(x => ({ error: x }));
+    if (error) {
+      saving = false;
+      if (!form.isConnected) return fail(error);
+      if (error.code === '23505') return wrong('profile.handle_taken');
+      notKept(error); said.textContent = t('common.error'); said.hidden = false;
+      return;
+    }
+    dirty = false;
+    if (!me || me.id !== uid) return;
+    Object.assign(me, row); myCards = null;   // what was just saved is the copy now
+    const removing = clearPictures(uid, old);   // the save has gone through, so the old file goes, whatever comes of the rest
+    // Usually it's gone in a moment. A storage that stalls holds nothing up: the profile says so when it's known
+    const inTime = await Promise.race([removing.then(() => true), new Promise(ok => setTimeout(() => ok(false), 2000))]);
+    if (!inTime) removing.then(({ state }) => {   // said over the page too when the note came in above what they're looking at
+      const spot = (state === 'left' || state === 'unsure') && me && photoSpotOf(me.id);
+      if (spot && spot.getBoundingClientRect().bottom < 0) flash(t(state === 'left' ? 'profile.old_photo_left' : 'profile.old_photo_unsure'), 'bad');
+    });
+    flash(t('common.saved'));
+    if (!nav.live()) return;   // not if they went elsewhere while the old picture was being removed
+    nav.go('#/profile'); scrollTo(0, 0);
+  } },
+    h('div', { class: 'namephoto' }, photo),
+    h('div', { class: 'name2' }, field('profile.first_name', f.first_name), field('profile.last_name', f.last_name)),
+    field('profile.aka', f.aka, 'profile.aka_what'),
+    field('profile.handle', f.handle, 'profile.handle_keeps'),
+    field('profile.roles', f.roles),
+    field('profile.company_optional', f.company, 'profile.company_hint'),
+    field('profile.city_optional', f.city),
+    said,
+    h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => { dirty = false; nav.go('#/profile'); } }),
+      h('button', { type: 'submit', class: 'btn withsax' }, icon('sax'), h('span', { i18n: 'common.save' }))));
+  photo.addEventListener('imgchange', mark);
+  page(back, h('section', { class: 'card pinned readpage' }, h('h1', { i18n: 'profile.name_heading' }), form));
+  leaveGuard = () => dirty && !saving;
+  tidyOldPhotos(uid);   // in the background
+}
+
+// ---------- editing in place (new-look 04) ----------
+// A page whose sections are edited one at a time, where they stand. Every page that edits this way uses this:
+//   const edit = editInPlace(nav);
+//   edit.section({ id, title, view, read, form })   answers { el, open }: el goes on the page, open() opens it
+//   edit.opener(button)                             any other button on the page that can't be pressed while one is open
+// A section:
+//   id, title   the heading's key; an Edit button sits beside it. `button`: the section's own button instead, under the
+//               heading, with the panel (class `panel`) opening in the button's place. With a `button`, title can also be an
+//               element to stand where the heading would, or null when the form has its own (its id is the section's, then -h).
+//   view()      what the closed section shows; asked again each time it closes. It may relabel edit's own button (`btn`).
+//   read()      what the form needs, read again each time it opens: db.js's answer. No form and no Save until it has answered.
+//   saved()     after a save has closed the section, for a page that draws itself again.
+//   side        words over the right-hand column of the open section, as a key; they stay in view with the heading
+//   form(data)  answers { kids, save, check, tag }. Without save there is only Close. tag: the word beside the heading, for "Editing".
+//     ok, after, quiet   other words for Save, as a key; what goes under the buttons; true to leave out "Saved".
+//     check()   before saving: true to go on, 'saved' when it was saved on the way, 'again' to read it all again, or what's
+//               wrong as { show }, called once the boxes can be used again. False: stay, and say nothing.
+//     save()    true once it's saved, or { error }. The same answers as check() work too.
+// One is open at a time. A save locks the section, says "Saved" and closes it; one that fails leaves it open with what was
+// typed. Cancel drops what was typed; leaving the page asks first. Nothing is read or saved once another member is signed in.
+let dropOpen = null;   // closes whichever is open, whatever is typed in it: another member signed in (boot's listener)
+function editInPlace(nav) {
+  const uid = me.id, openers = new Set();
+  let isOpen = false;
+  const ours = () => nav.live() && !!me && me.id === uid && !!session && session.user.id === uid;
+  const nowOpen = on => { isOpen = on; openers.forEach(b => { b.disabled = on; }); };
+  const opener = b => { openers.add(b); b.disabled = isOpen; return b; };
+  const section = ({ id, title, side, button, panel: panelCls, view = () => [], read, form, saved }) => {
+    const hid = id + '-h', under = !!button, heading = title instanceof Element ? title : title && h('h2', { i18n: title });
+    if (heading) heading.id = hid;
+    const btn = opener(button || h('button', { type: 'button', class: 'btn small ghost withicon', id: id + '-edit', 'aria-labelledby': `${id}-edit ${hid}` }, icon('pen', 14), h('span', { i18n: 'common.edit' })));
+    const head = end => h('div', { class: 'sechead' }, heading, end);
+    const el = h(under ? 'div' : 'section', { class: 'editsec' + (under ? '' : ' titled'), id });
+    const closed = () => { const kids = view(btn); el.replaceChildren(...(under ? [heading, btn] : [head(btn)]), ...h('div', {}, kids).childNodes); };
+    const open = () => {
+      if (isOpen) return;
+      const tag = h('span', { class: 'edittag' }, icon('pen', 14), h('span', { i18n: 'edit.editing' }));
+      const body = h('div', { class: 'editbody' });
+      const panel = h('form', { class: panelCls || 'editp', 'aria-labelledby': hid, tabindex: '-1', novalidate: true, onsubmit: e => e.preventDefault() });
+      const close = () => {
+        if (!panel.isConnected) return;
+        const had = panel.contains(document.activeElement);
+        leaveGuard = null; dropOpen = null; nowOpen(false); closed();
+        if (had) btn.focus();
+      };
+      const load = async () => {
+        body.replaceChildren(h('p', { class: 'hint', role: 'status', i18n: 'common.loading' }));
+        const r = !ours() ? null : read ? await read().catch(error => ({ error })) : { state: 'answered' };
+        if (!nav.live() || !panel.isConnected) return;
+        if (r && r.state === 'answered' && ours()) return draw(r.data);
+        if (r && r.error) console.error(r.error);
+        body.replaceChildren(h('div', { role: 'alert' }, h('p', { i18n: 'app.load_failed' }),
+          h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => {
+            if (!ours()) return location.reload();   // someone else is signed in now: start again as them
+            panel.focus({ preventScroll: true }); load(); } })));
+      };
+      const again = () => { leaveGuard = null; panel.focus({ preventScroll: true }); return load(); };
+      const draw = data => {
+        let dirty = false, busy = false, saving = false;
+        const { kids, save, check, tag: word, ok = 'common.save', after, quiet } = form(data);
+        const said = h('p', { class: 'notsaved', role: 'alert', hidden: true });
+        if (word) tag.replaceChildren(h('span', { i18n: word }));
+        body.replaceChildren(...h('div', {}, kids, said, h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn ghost', i18n: save ? 'common.cancel' : 'common.close', onclick: close }),
+          save ? h('button', { type: 'submit', class: 'btn withsax' }, icon('sax'), h('span', { i18n: ok })) : null), after).childNodes);
+        if (!save) return;
+        const mark = () => { dirty = true; };
+        panel.oninput = mark; panel.onchange = mark;
+        leaveGuard = () => dirty && !saving;
+        const answer = async step => { try { return await step(); } catch (error) { return { error }; } };
+        panel.onsubmit = async e => {
+          e.preventDefault();
+          if (busy) return;
+          if (!ours()) return fail(new Error('another member is signed in'));
+          const still = sameMember();
+          busy = true; said.hidden = true;
+          let r = check ? await answer(check) : true;
+          if (r === true) { saving = true; r = await answer(() => whileLocked(panel, save)); saving = false; }
+          busy = false;
+          if (!still()) return;   // the member who pressed has gone: nothing is said to whoever is here now
+          if (r === true || r === 'saved') { dirty = false; if (!quiet) flash(t('common.saved')); if (nav.live()) { close(); if (saved) saved(); } return; }
+          if (r && r.error) {
+            if (!panel.isConnected) return fail(r.error);   // they left before the answer: the section's own line is gone with it
+            notKept(r.error); said.textContent = t('common.error'); said.hidden = false;
+          } else if (!panel.isConnected) return;
+          else if (r === 'again') again();
+          else if (r && r.show) { r.show(); document.activeElement.scrollIntoView({ block: 'center' }); }   // a box above Save can be behind the top bar on a phone
+        };
+      };
+      if (under) btn.replaceWith(panel); else el.replaceChildren(panel);
+      panel.append(...(under ? [] : [side ? h('div', { class: 'stay' }, head(tag), h('p', { class: 'label', i18n: side })) : head(tag)]), body);
+      dropOpen = () => { if (nav.live()) close(); };
+      nowOpen(true); panel.focus({ preventScroll: true });
+      load();
+    };
+    btn.addEventListener('click', open);
+    closed();
+    return { el, open };
+  };
+  return { section, opener, ours };
 }
 
 // ---------- "What’s your story?" (new-look 82) ----------
 // Two answers for someone writing an introduction, last on #/profile: a closed line that opens in place. It looks the
 // same whether or not anything is written. The answers are read each time it opens and kept nowhere, in memory or in
-// the browser: closing it drops them. `ours` says the member it was drawn for is still the one signed in; every read
-// and save asks it. Save is there only once a read has answered, so answers that weren't read are never written over.
+// the browser: closing it drops them.
 const STORY_MAX = 300, STORY_LEFT = 50;
-let dropStory = null;   // closes the section, whatever is typed in it: another member signed in (boot's listener)
-function storySection(nav) {
+function storySection(edit) {
   const uid = me.id;
-  const ours = () => nav.live() && !!me && me.id === uid && !!session && session.user.id === uid;
-  const head = h('h2', { id: 'story-h', i18n: 'story.heading' });
-  const open = h('button', { type: 'button', class: 'btn ghost storyopen', 'aria-expanded': 'false', onclick: () => {
-    const panel = h('form', { class: 'storybox', 'aria-labelledby': 'story-h', tabindex: '-1' });
-    open.replaceWith(panel); panel.focus({ preventScroll: true });
-    load(panel);
-  } }, h('span', { i18n: 'story.open' }), icon('down', 16));
-  const close = () => {
-    const panel = box.querySelector('.storybox');
-    if (!panel) return;
-    const had = panel.contains(document.activeElement);
-    leaveGuard = null; panel.replaceWith(open);
-    if (had) open.focus();
+  // a question, its box, what's left of the 300 (only from 50 down: the drawing's own, not withCounter), and its tick
+  const ask = (row, k, holder) => {
+    const id = 'story-' + k;
+    const text = h('textarea', { id, name: k, rows: 3, maxlength: STORY_MAX, placeholder: t(holder), value: row[k] || '' });
+    const left = h('p', { class: 'hint storyleft', 'aria-live': 'polite' });
+    const count = () => { const n = STORY_MAX - text.value.length; left.textContent = n <= STORY_LEFT ? t('story.left', { count: n }) : ''; };
+    text.addEventListener('input', count); count();
+    const show = h('input', { type: 'checkbox', name: k + '_show', checked: !!row[k + '_show'], 'aria-describedby': id + '-q' });
+    return { text, show, el: [h('label', { for: id, id: id + '-q', class: 'storyq', i18n: 'story.' + k }), text, left,
+      h('label', { class: 'ch storytick' }, show, h('span', { i18n: 'story.show' }))] };
   };
-  const load = async panel => {
-    panel.replaceChildren(h('p', { class: 'hint', role: 'status', i18n: 'common.loading' }));
-    const r = ours() ? await read(s => sb.from('profile_story').select('good_at,how_got_good,good_at_show,how_got_good_show').eq('id', uid).maybeSingle().abortSignal(s)) : null;
-    if (!nav.live() || !panel.isConnected) return;
-    if (r && r.state === 'answered' && ours()) return draw(panel, r.data || {});   // no row: nothing written yet
-    if (r && r.error) console.error(r.error);
-    panel.replaceChildren(h('div', { role: 'alert' }, h('p', { i18n: 'app.load_failed' }),
-      h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => {
-        if (!ours()) return location.reload();   // someone else is signed in now: start again as them
-        panel.focus({ preventScroll: true }); load(panel); } })));
+  const { el } = edit.section({ id: 'story', title: 'story.heading', panel: 'storybox',
+    button: h('button', { type: 'button', class: 'btn ghost storyopen', 'aria-expanded': 'false' }, h('span', { i18n: 'story.open' }), icon('down', 16)),
+    read: () => read(s => sb.from('profile_story').select('good_at,how_got_good,good_at_show,how_got_good_show').eq('id', uid).maybeSingle().abortSignal(s)),
+    form: data => {
+      const row = data || {};   // no row: nothing written yet
+      const good = ask(row, 'good_at', 'story.good_at_ph'), how = ask(row, 'how_got_good', 'story.how_got_good_ph');
+      return { kids: [
+        h('p', { class: 'storylead' }, h('strong', { i18n: 'story.lead_bold' }), sentenceGap(), t('story.lead')),
+        good.el, how.el,
+        h('div', { class: 'storylater' }, h('strong', { i18n: 'story.later' }), h('p', { class: 'hint', i18n: 'story.later_text' })),
+        h('p', { class: 'hint storymax', i18n: 'story.optional' })],
+      save: async () => {
+        // only what was changed here is sent, so what another device changes while this is open stays
+        const typed = { good_at: good.text.value || null, how_got_good: how.text.value || null, good_at_show: good.show.checked, how_got_good_show: how.show.checked };
+        const patch = Object.fromEntries(Object.entries(typed).filter(([k, v]) => v !== (k.endsWith('_show') ? !!row[k] : row[k] || null)));
+        const { error } = Object.keys(patch).length ? await sb.from('profile_story').upsert({ id: uid, ...patch }) : {};
+        return error ? { error } : true;
+      } };
+    } });
+  el.classList.add('story');
+  return el;
+}
+
+// ---------- your work emails, at #/profile/work (new-look 04) ----------
+// One row for each address: a confirmed one has Edit, one still waiting for its link has a box with Send it again and Undo.
+// A save sends only the address being changed, and of that only what changed: a role that's sent again would be put back
+// over one changed since on another page. Every read and save tries again before it gives up.
+const sameAddress = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+const allBusinesses = () => read(s => sb.from('businesses').select('id,name,handle,city,logo_path,parent_id').order('name').abortSignal(s));
+// a business's logo, its main business's when it has none, its initials when neither does, or an envelope where no page is linked
+function workLogo(b, list) {
+  if (!b) return h('span', { class: 'logo sm', 'aria-hidden': 'true' }, icon('mail', 18));
+  const main = !b.logo_path && b.parent_id && (list || []).find(x => x.id === b.parent_id);
+  return navLogo({ name: b.name, logo_path: b.logo_path || (main && main.logo_path) }, 'sm');
+}
+// Every save here is sent as whoever is signed in, so none is sent, or tried again, once the member it's for has gone.
+// still: db.js's sameMember(), taken when their page was drawn.
+const GONE = 'another member is signed in';
+const sendAs = async (still, ask) => still() ? read(ask, null, still) : { state: 'failed', data: null, error: new Error(GONE) };
+// The member's own update of one confirmed work email. Answers null, or the error.
+async function saveWork(still, id, patch) {
+  const r = await sendAs(still, s => sb.from('work_emails').update(patch).eq('id', id).select('id').abortSignal(s));
+  return r.state !== 'answered' ? r.error : r.data && r.data.length ? null : new Error('that work email is gone');
+}
+// A new address waits for the link sent to it (ticket 51): work_email_add, then the business's name as typed goes on the
+// waiting request (new-look 93). A picked page's name is saved as the typed one too, so there are words if the page goes.
+// replaces: the confirmed work email whose address this changes. Its card, link and code stay, and it keeps its address until
+// the new one is confirmed; nothing else on it is written here.
+// Answers { status: 'sent' | 'limit' | 'waiting' (nobody knows if an email went) | 'confirmed' (its link was just opened), id },
+// { status: 'already' } when it's one of their confirmed work emails, where nothing is changed, or { error, got }: hand `got`
+// back when the same is sent again, and no second email goes out. `waits` beside them: it's there, waiting.
+const linkSent = new Set();   // waiting addresses an email went to since the app was opened: the database doesn't say it later
+async function addWorkEmail({ still, email, business, name, title, position, replaces = null, got }) {
+  const mine = w => sameAddress(w.email, email), had = myWaiting.find(mine);
+  let error = null;
+  const gone = () => ({ error: new Error(GONE) });
+  for (let i = 0; i < 3 && !got; i++) {
+    if (!still()) return gone();
+    const r = await read(s => sb.rpc('work_email_add', { p_email: email, p_business: business, p_title: title, p_position: position, p_replaces: replaces }).abortSignal(s), { tries: 1 });
+    if (r.state === 'answered') got = r.data || {};
+    else if (r.state === 'refused') return { error: r.error };
+    else {   // no answer: it may have gone through, so look before another email is sent
+      error = r.error;
+      if (!still()) return gone();
+      const there = !had && await loadMyWork() && still() && myWaiting.find(mine);
+      if (there) got = { id: there.id, status: 'waiting' };
+    }
+  }
+  if (!still()) return gone();
+  if (!got) return { error };
+  if (got.status === 'sent') { linkSent.add(got.id); track('work_email_add'); }
+  if (!got.id) return { status: 'already' };
+  if (name || (had && had.business_typed)) {
+    const r = await sendAs(still, s => sb.rpc('work_email_name_set', { p_request: got.id, p_name: name }).abortSignal(s));
+    if (r.state !== 'answered') return { error: r.error, got, waits: { status: got.status, id: got.id } };
+    if ((r.data || {}).status === 'gone') {   // its link was opened first, so a new one's name goes on the work email itself
+      if (replaces) return { status: 'confirmed' };
+      if (!(await loadMyWork())) return { error: new Error('work emails not loaded'), got };
+      const w = still() && myWork.find(mine), failed = w && await saveWork(still, w.id, { business_typed: name });
+      return failed ? { error: failed, got } : { status: 'confirmed', id: w && w.id };
+    }
+  }
+  return { status: got.status, id: got.id };
+}
+
+// The Business box (new-look 93, 04): what's typed is kept as it is, and no page is made. Under it, while typing, the
+// listed businesses with a close name and, last, the name as typed; only picking a listed one links its page, and changing
+// the words after that drops it. list() answers the businesses, or none. was: { id, name }, what's saved.
+// value() answers { id, name }, or null when it stands as it was: not touched, or the same words typed again and no row picked.
+const plainName = v => String(v || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+function closeNames(list, typed) {
+  const q = plainName(typed), words = q.split(/\s+/);
+  const rank = b => {
+    const n = plainName(b.name), of = n.split(/\s+/);
+    if (n === q) return 0;
+    if (n.startsWith(q)) return 1;
+    if (n.includes(q)) return 2;
+    return words.every(w => of.some(x => x.startsWith(w) || (x.length > 2 && w.startsWith(x)))) ? 3 : 9;
   };
-  const draw = (panel, row) => {
-    let dirty = false, saving = false;
-    // a question, its box, what's left of the 300 (only from 50 down: the drawing's own, not withCounter), and its tick
-    const ask = (k, holder) => {
-      const id = 'story-' + k;
-      const text = h('textarea', { id, name: k, rows: 3, maxlength: STORY_MAX, placeholder: t(holder), value: row[k] || '' });
-      const left = h('p', { class: 'hint storyleft', 'aria-live': 'polite' });
-      const count = () => { const n = STORY_MAX - text.value.length; left.textContent = n <= STORY_LEFT ? t('story.left', { count: n }) : ''; };
-      text.addEventListener('input', count); count();
-      const show = h('input', { type: 'checkbox', name: k + '_show', checked: !!row[k + '_show'], 'aria-describedby': id + '-q' });
-      return { text, show, el: [h('label', { for: id, id: id + '-q', class: 'storyq', i18n: 'story.' + k }), text, left,
-        h('label', { class: 'ch storytick' }, show, h('span', { i18n: 'story.show' }))] };
+  return list.map(b => [rank(b), b]).filter(([r]) => r < 9).sort((a, b) => a[0] - b[0]).slice(0, 5).map(([, b]) => b);
+}
+let pressing = false, bizBoxes = 0;   // pressing: a finger or a mouse button is down
+addEventListener('pointerdown', () => { pressing = true; }, true);
+['pointerup', 'pointercancel'].forEach(on => addEventListener(on, () => { pressing = false; }, true));
+function businessBox(list, was = {}) {
+  let picked = was.id || null, touched = false, chose = false, at = -1, shown = [];
+  const id = 'bizbox' + (++bizBoxes);
+  const box = h('input', { name: 'business', maxlength: 120, autocomplete: 'off', role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': id,
+    value: was.name || '', placeholder: t('work.business_ph') });
+  const menu = h('div', { class: 'bizmenu', id, role: 'listbox', 'aria-label': t('nav.businesses'), hidden: true });
+  const label = field('work.business', box, 'work.business_hint'), el = h('div', { class: 'bizbox' }, label, menu);
+  const open = on => { menu.hidden = !on; el.classList.toggle('open', on); box.setAttribute('aria-expanded', String(on)); mark(-1); };
+  const mark = i => {
+    at = i; [...menu.children].forEach((o, k) => o.setAttribute('aria-selected', String(k === i)));
+    if (i < 0) box.removeAttribute('aria-activedescendant'); else { box.setAttribute('aria-activedescendant', menu.children[i].id); menu.children[i].scrollIntoView({ block: 'nearest' }); }
+  };
+  const pick = b => {
+    picked = b ? b.id : null; touched = chose = true;
+    box.value = b ? b.name : box.value.trim(); open(false);
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const option = (b, i) => h('div', { class: 'bizopt', role: 'option', id: id + '-' + i, 'aria-selected': 'false', onclick: () => pick(b) }, workLogo(b, list()),
+    h('span', {}, h('b', { text: b ? b.name : t('work.use_name', { name: box.value.trim() }) }), h('span', { class: 'hint', text: b ? b.city || '@' + b.handle : t('work.just_name') })));
+  menu.addEventListener('mousedown', e => e.preventDefault());   // the box keeps the focus
+  box.addEventListener('input', () => {
+    picked = null; touched = true; chose = false;
+    if (!box.value.trim()) return open(false);
+    shown = [...closeNames(list(), box.value), null];
+    menu.replaceChildren(...shown.map(option)); open(true);
+  });
+  box.addEventListener('keydown', e => {
+    if (menu.hidden || e.isComposing) return;
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (step) { e.preventDefault(); mark(at < 0 && step < 0 ? shown.length - 1 : (at + step + shown.length) % shown.length); }
+    else if (e.key === 'Enter' && at >= 0) { e.preventDefault(); pick(shown[at]); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); open(false); }
+  });
+  // The list closes once the press that took the focus is over, so the button being pressed doesn't move from under it
+  box.addEventListener('blur', () => {
+    const shut = () => setTimeout(() => { if (document.activeElement !== box) open(false); }, 50);
+    if (pressing) addEventListener('pointerup', shut, { once: true }); else shut();
+  });
+  el.value = () => { const name = box.value.trim(); return touched && (chose || name !== String(was.name || '').trim()) ? { id: name ? picked : null, name: name || null } : null; };
+  return el;
+}
+
+async function profileWorkView() {
+  const nav = here(), { page } = nav, uid = me.id, still = sameMember();
+  const card = (...kids) => page(backLink('#/profile', t('nav.profile')), h('section', { class: 'card pinned readpage' }, h('h1', { i18n: 'work.heading' }), kids));
+  card(h('p', { class: 'hint', role: 'status', i18n: 'common.loading' }));
+  const [ok, got] = await Promise.all([loadMyWork(), allBusinesses()]);
+  if (!nav.live() || !me || me.id !== uid) return;
+  if (!ok) return card(h('div', { role: 'alert' }, h('p', { i18n: 'app.load_failed' }), h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(profileWorkView) })));
+  let list = got.state === 'answered' ? got.data || [] : null;
+  const pageOf = id => (id && (list || []).find(b => b.id === id)) || null;
+  const rows = h('div', { class: 'worklist' }), noEmail = new Set();   // noEmail: over the day's limit, so the last press sent nothing
+  card(h('p', { class: 'hint', i18n: 'work.hint' }), rows);
+
+  // what a form needs besides its own row: the businesses, read again if they couldn't be
+  const withList = async more => {
+    const [all, r] = await Promise.all([list ? { state: 'answered', data: list } : allBusinesses(), more ? more() : { state: 'answered', data: null }]);
+    if (all.state !== 'answered') return all;
+    list = all.data || [];
+    return r;
+  };
+  let edit, undrawn = false;   // undrawn: a form that's still open has saved something the rows don't show yet, so they're drawn again when it closes
+  const closing = id => () => { if (undrawn) queueMicrotask(() => { if (undrawn && edit.ours()) redraw(id); }); return []; };
+  const top = (w, key, more) => h('div', { class: 'worktop' }, workLogo(w.biz, list),
+    h('div', {}, h('b', { id: key + '-addr', text: w.email }), workName(w) || w.title ? h('span', { class: 'hint', text: [workName(w), w.title].filter(Boolean).join(' · ') }) : null, more));
+  const said = () => h('p', { class: 'notsaved', role: 'alert', hidden: true });
+  const say = (line, error) => { notKept(error); line.textContent = t('common.error'); line.hidden = false; };
+
+  // drawn from what this page knows at once, then again from the database, unless something is open by then
+  const redraw = focus => {
+    undrawn = false; draw(); myCards = null;
+    const el = focus && document.getElementById(focus); if (el) el.focus();
+    loadMyWork().then(fresh => {
+      if (!fresh || !edit.ours() || !rows.isConnected || rows.querySelector('form') || document.querySelector('dialog[open]')) return;
+      const at = rows.contains(document.activeElement) && document.activeElement.id;
+      draw(); const back = at && document.getElementById(at); if (back) back.focus({ preventScroll: true });
+    });
+  };
+  const know = (id, patch) => { const w = myWork.find(x => x.id === id); if (w) Object.assign(w, patch, 'business_id' in patch ? { biz: pageOf(patch.business_id) } : null); };
+
+  const removeAsk = w => appDialog({ title: t('work.remove_ask'), cls: 'setdlg persondlg holddlg workgone', ok: t('work.remove'), danger: true, okLast: true, cancel: t('work.keep'),
+    body: [h('p', {}, h('b', { text: w.email })), h('p', { i18n: 'work.remove_what' }), h('p', { i18n: 'work.remove_again' })],
+    opened: ({ ok: yes }) => yes.previousElementSibling.focus(),   // Keep it, the safe one
+    submit: async () => {
+      if (!edit.ours()) return 'common.error';
+      const r = await sendAs(still, s => sb.from('work_emails').delete().eq('id', w.id).abortSignal(s));
+      return r.state === 'answered' ? true : dialogError(r.error);
+    } }).then(yes => {
+    if (!yes || !still()) return;
+    track('work_email_remove');
+    myWork = myWork.filter(x => x.id !== w.id); myCards = null;
+    myWaiting.forEach(x => { if (x.replaces === w.id) x.replaces = null; });   // as in the database: it gets its own card now
+    if (!nav.live()) return;
+    if (dropOpen) dropOpen();
+    flash(t('common.saved')); redraw('work-add-btn');
+  });
+
+  const isEmail = v => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
+  // what this page knows of an address that now waits; answers where the focus goes
+  const waits = (r, row) => {
+    if (r.status === 'limit') noEmail.add(r.id); else noEmail.delete(r.id);
+    const old = myWaiting.find(w => w.id === r.id);
+    if (old) Object.assign(old, row); else myWaiting = [...myWaiting, { id: r.id, ...row }];
+    undrawn = true;
+    return `work-${r.id}-wait`;
+  };
+  const rowOf = w => {
+    const key = 'work-' + w.id;
+    let focus = null, half = null;   // half: as in addSection
+    const row = edit.section({ id: key, title: top(w, key), saved: () => redraw(focus || key + '-edit'),
+      view: closing(key + '-edit'),
+      button: h('button', { type: 'button', class: 'btn small ghost', id: key + '-edit', 'aria-labelledby': `${key}-edit ${key}-addr`, i18n: 'common.edit' }),
+      read: async () => {
+        const r = await withList(() => read(s => sb.from('work_emails').select('id,email,title,business_id,business_typed').eq('id', w.id).maybeSingle().abortSignal(s)));
+        if (r.state !== 'answered' || r.data) return r;
+        if (dropOpen) dropOpen();   // removed from another tab: nothing left to edit
+        redraw(); return r;
+      },
+      form: now => {
+        const b = pageOf(now.business_id) || (now.business_id && w.business_id === now.business_id ? w.biz : null);
+        const biz = businessBox(() => list, { id: now.business_id, name: b ? b.name : now.business_typed });
+        const role = h('input', { name: 'role', maxlength: 120, value: now.title || '', placeholder: t('work.title_ph') });
+        // The address is words, as drawn. The link under it opens a box to change it: the new one waits for its link, as an
+        // added one does, and this work email keeps its address, card, link and code meanwhile.
+        const email = h('input', { type: 'email', name: 'work_email', maxlength: 200, autocomplete: 'off', value: now.email });
+        const change = h('div', { class: 'workmove' }, h('button', { type: 'button', class: 'link', i18n: 'work.change', onclick: () => {
+          const f = field('work.email', email, 'work.change_hint'), hint = f.querySelector('.hint');
+          hint.removeAttribute('data-i18n'); hint.textContent = t('work.change_hint', { email: now.email });
+          change.replaceChildren(f); email.focus();
+        } }));
+        const moved = () => { const v = email.value.trim().toLowerCase(); return email.isConnected && !sameAddress(v, now.email) ? v : null; };
+        const taken = { show: () => { fieldError(email, t('work.already')); email.focus(); } };
+        return { kids: [h('b', { text: now.email }), change, biz, field('work.title', role), h('p', { class: 'hint', i18n: 'work.card_stays' })],
+          after: h('div', { class: 'workoff' }, h('button', { type: 'button', class: 'btn small ghost', i18n: 'work.remove', onclick: () => removeAsk(now) }), h('p', { class: 'hint', i18n: 'work.remove_what' })),
+          check: () => {
+            fieldError(email);
+            const v = moved();
+            if (v === null) return true;
+            if (!isEmail(v)) return { show: () => { fieldError(email, t('work.bad_email')); email.focus(); } };
+            return myWork.some(x => sameAddress(x.email, v)) ? taken : true;
+          },
+          save: async () => {
+            focus = null;
+            const patch = {}, at = biz.value(), title = role.value.trim() || null;
+            if (at && (at.id !== (now.business_id || null) || (!at.id && at.name !== (now.business_typed || null)))) { patch.business_id = at.id; patch.business_typed = at.name; }
+            if (title !== (now.title || null)) patch.title = title;
+            if (Object.keys(patch).length) {
+              const error = await saveWork(still, w.id, patch);
+              if (error || !still()) return { error };
+              Object.assign(now, patch); know(w.id, patch); undrawn = true;
+            }
+            const address = moved();
+            if (address === null) return true;
+            const own = { business_id: now.business_id || null, title: now.title || null, position: w.position || 0 }, name = b && now.business_id === b.id ? b.name.trim() : now.business_typed || null;
+            const r = await addWorkEmail({ still, email: address, business: own.business_id, title: own.title, position: own.position, name, replaces: w.id, got: half && half.address === address ? half.got : null });
+            half = r.got ? { address, got: r.got } : null;
+            if (!still()) return { error: r.error };
+            const waiting = named => ({ email: address, ...own, business_typed: named, replaces: w.id, biz: pageOf(own.business_id) });
+            if (r.waits) waits(r.waits, waiting(null));   // there, without its name
+            if (r.error) { undrawn = true; return { error: r.error }; }   // it may have gone through all the same
+            if (r.id) { focus = waits(r, waiting(name)); return true; }
+            // Confirmed already: this work email's own new address if its link was just pressed, else another of theirs
+            if (!(await loadMyWork())) return { error: new Error('work emails not loaded') };
+            undrawn = true;
+            return myWork.some(x => x.id === w.id && sameAddress(x.email, address)) || taken;
+          } };
+      } });
+    row.el.classList.add('workitem');
+    return row.el;
+  };
+
+  // "There’s a page called …" (Profilework_phonelink): a confirmed work email with a typed name and no page, when a listed
+  // business has that very name. One page at a time, one in the member's own city first. Yes links it; No is kept, and
+  // that page isn't asked about again.
+  const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+  const askOf = w => {
+    if (w.business_id || !w.business_typed || !list) return null;
+    const no = w.said_no_to || [], near = b => (me.city && same(b.city, me.city) ? 0 : 1);
+    const b = list.filter(x => same(x.name, w.business_typed) && !no.includes(x.id)).sort((x, y) => near(x) - near(y))[0];
+    if (!b) return null;
+    const key = 'work-' + w.id, line = said(), yes = edit.opener(h('button', { type: 'button', class: 'btn small ghost', i18n: 'work.same_yes' })), nope = edit.opener(h('button', { type: 'button', class: 'btn small ghost', i18n: 'work.same_no' }));
+    const answer = save => async () => {
+      if (!edit.ours()) return fail(new Error('another member is signed in'));
+      yes.disabled = nope.disabled = true; line.hidden = true;
+      const error = await save();
+      if (!still()) return;
+      if (!nav.live()) return error && fail(error);
+      yes.disabled = nope.disabled = false;
+      if (error) return say(line, error);
+      flash(t('common.saved')); if (!rows.querySelector('form')) redraw(key + '-edit');
     };
-    const good = ask('good_at', 'story.good_at_ph'), how = ask('how_got_good', 'story.how_got_good_ph');
-    panel.replaceChildren(
-      h('p', { class: 'storylead' }, h('strong', { i18n: 'story.lead_bold' }), ' ', t('story.lead')),
-      good.el, how.el,
-      h('div', { class: 'storylater' }, h('strong', { i18n: 'story.later' }), h('p', { class: 'hint', i18n: 'story.later_text' })),
-      h('p', { class: 'hint storymax', i18n: 'story.optional' }),
-      h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: close }),
-        h('button', { type: 'submit', class: 'btn withsax' }, icon('sax'), h('span', { i18n: 'common.save' }))));
-    const mark = () => { dirty = true; };
-    panel.oninput = mark; panel.onchange = mark;
-    leaveGuard = () => dirty && !saving;   // leaving asks first, as the edit forms do (editBar), without their bar at the top
-    panel.onsubmit = async e => {
-      e.preventDefault();
-      if (saving) return;
-      if (!ours()) return fail(new Error('another member is signed in'));
-      saving = true;
-      const { error } = await whileLocked(panel, () => sb.from('profile_story').upsert({ id: me.id, good_at: good.text.value || null, how_got_good: how.text.value || null, good_at_show: good.show.checked, how_got_good_show: how.show.checked }))
-        .catch(x => ({ error: x }));
-      saving = false;
-      if (error) return fail(error);
-      dirty = false;
-      flash(t('common.saved'));
-      if (nav.live()) close();
-    };
+    yes.onclick = answer(async () => {
+      const patch = { business_id: b.id, business_typed: b.name.trim() }, error = await saveWork(still, w.id, patch);
+      if (!error) { know(w.id, patch); track('work_email_link'); }
+      return error;
+    });
+    nope.onclick = answer(async () => {   // read again first, so a no said in another tab stays; 50 are kept
+      const r = await read(s => sb.from('work_emails').select('said_no_to').eq('id', w.id).maybeSingle().abortSignal(s));
+      if (r.state !== 'answered') return r.error;
+      const patch = { said_no_to: [...((r.data || {}).said_no_to || []).filter(x => x !== b.id), b.id].slice(-50) }, error = await saveWork(still, w.id, patch);
+      if (!error) know(w.id, patch);
+      return error;
+    });
+    return h('div', { class: 'workbox workask', role: 'group', 'aria-labelledby': key + '-ask' }, h('b', { id: key + '-ask', text: t('work.same_name', { name: b.name }) }),
+      h('p', { class: 'hint', text: b.city ? t('work.same_at', { place: b.city }) : t('work.same_where') }), line, h('div', { class: 'btns' }, yes, nope));
   };
-  const box = h('div', { class: 'story' }, head, open);
-  dropStory = () => { if (nav.live()) close(); };
-  return box;
+
+  // An address waiting for its link: what it will do, and nothing to edit until it's confirmed. It says a link was sent only
+  // when the database answered so since the app was opened. One that takes another's place shows that one's business and
+  // role, which it keeps.
+  const waitOf = w => {
+    const key = 'work-' + w.id, line = said(), note = h('p', { class: 'hint', role: 'status', text: noEmail.has(w.id) ? t('work.limit') : '' });
+    const old = w.replaces && myWork.find(x => x.id === w.replaces), about = h('div', { class: 'waitsays' });
+    const tell = () => {
+      const sent = linkSent.has(w.id), told = { email: w.email, old: old && old.email };
+      about.replaceChildren(...[sent ? h('b', { i18n: 'work.inbox' }) : null, h('p', { text: t(sent ? (old ? 'work.inbox_change' : 'work.inbox_sent') : old ? 'work.waits_change' : 'work.waits', told) })].filter(Boolean));
+    };
+    tell();
+    const press = (label, run) => { const b = edit.opener(h('button', { type: 'button', class: 'btn small ghost', i18n: label, onclick: async () => {
+      if (!edit.ours()) return fail(new Error('another member is signed in'));
+      b.disabled = true; line.hidden = true; note.textContent = '';
+      const error = await run();
+      if (!still()) return;
+      b.disabled = !!rows.querySelector('form');
+      if (error) { if (nav.live()) say(line, error); else fail(error); }
+    } })); return b; };
+    const again = press('work.send_again', async () => {   // sent again without an answer could be two emails: pressed again instead
+      const { data, error } = await sb.rpc('work_email_send', { p_request: w.id });
+      if (error || !still()) return error;
+      track('work_email_resend');
+      if (data && data.status === 'gone') { redraw(); return; }   // confirmed or undone from somewhere else
+      if (data && data.status === 'limit') { noEmail.add(w.id); note.textContent = t('work.limit'); }
+      else { noEmail.delete(w.id); linkSent.add(w.id); tell(); note.textContent = t('work.sent_again'); }
+    });
+    const undo = press('block.undo', async () => {
+      const r = await sendAs(still, s => sb.rpc('work_email_withdraw', { p_request: w.id }).abortSignal(s));
+      if (r.state !== 'answered' || !still()) return r.error;
+      myWaiting = myWaiting.filter(x => x.id !== w.id);
+      if (nav.live() && !rows.querySelector('form')) redraw('work-add-btn');
+    });
+    return [h('div', { class: 'workitem' }, top(old ? { ...old, email: w.email } : w, key, h('span', { class: 'pill waittag', i18n: 'profile.work_waiting' }))),
+      h('div', { class: 'workbox workwait', id: key + '-wait', tabindex: '-1', role: 'group', 'aria-labelledby': key + '-addr' }, about, line, h('div', { class: 'btns' }, again, undo), note)];
+  };
+
+  const addSection = () => {
+    let after = null, half = null;   // half: the address went, but the business's name didn't, so only that is sent again
+    return edit.section({ id: 'work-add', title: null, saved: () => { if (after.said) flash(t('common.saved')); redraw(after.focus); }, view: closing('work-add-btn'),
+      button: h('button', { type: 'button', class: 'btn small ghost workadd', id: 'work-add-btn' }, h('span', { 'aria-hidden': 'true', text: '+ ' }), h('span', { i18n: 'work.add' })),
+      read: () => withList(),
+      form: () => {
+        const email = h('input', { type: 'email', name: 'work_email', maxlength: 200, autocomplete: 'off' }), biz = businessBox(() => list), role = h('input', { name: 'role', maxlength: 120, placeholder: t('work.title_ph') });
+        const taken = { show: () => { fieldError(email, t('work.already')); email.focus(); } };
+        return { ok: 'work.add_it', quiet: true, kids: [h('b', { id: 'work-add-h', i18n: 'work.add' }), field('work.email', email), biz, field('work.title', role)],
+          check: () => {
+            fieldError(email);
+            if (!isEmail(email.value.trim())) return { show: () => { fieldError(email, t('work.bad_email')); email.focus(); } };
+            return myWork.some(w => sameAddress(w.email, email.value)) ? taken : true;
+          },
+          save: async () => {
+            const at = biz.value() || { id: null, name: null }, title = role.value.trim() || null, address = email.value.trim().toLowerCase();
+            const what = JSON.stringify([address, at.id, title]);
+            const r = await addWorkEmail({ still, email: address, business: at.id, name: at.name, title, position: 1 + Math.max(-1, ...[...myWork, ...myWaiting].map(w => w.position || 0)), got: half && half.what === what ? half.got : null });
+            half = r.got ? { what, got: r.got } : null;
+            if (!still()) return { error: r.error };
+            const waiting = named => ({ email: address, title, business_id: at.id, business_typed: named, biz: pageOf(at.id) });
+            if (r.waits) waits(r.waits, waiting(null));   // there, without its name: shown as soon as this closes
+            if (r.error) { undrawn = true; return { error: r.error }; }   // it may have gone through all the same
+            if (r.status === 'already') { undrawn = true; return taken; }   // confirmed since this page was drawn
+            after = r.status === 'confirmed' ? { said: true, focus: r.id ? `work-${r.id}-edit` : 'work-add-btn' } : { focus: waits(r, waiting(at.name)) };
+            return true;
+          } };
+      } });
+  };
+  let add;
+  const draw = () => {
+    edit = editInPlace(nav); add = addSection();
+    rows.replaceChildren(...myWork.flatMap(w => [rowOf(w), askOf(w)]), ...myWaiting.flatMap(waitOf), add.el);
+  };
+  draw();
+  if (!myWork.length && !myWaiting.length) add.open();   // nothing here yet: the box to add the first is open
 }
 
 // ---------- a profile picture that was replaced or removed ----------
@@ -853,7 +1635,7 @@ const oldPhotoSpot = () => photoSpot(me.id, said => !me ? [] : leftOf(me.id).len
       spot.draw(state);
       if (state === 'gone') land(spot.querySelector('.oldphotogone'));
     } })),
-    h('p', { class: 'hint' }, t('profile.old_photo_help') + ' ', h('a', { href: '#/feedback', i18n: 'nav.feedback' })))]
+    h('p', { class: 'hint' }, t('profile.old_photo_help') + sentenceGap(), h('a', { href: '#/feedback', i18n: 'nav.feedback' })))]
   : said === 'gone' ? [h('div', { class: 'saybox white oldphotogone', role: 'status', tabindex: '-1' }, h('strong', { i18n: 'profile.old_photo_gone' }))] : []);
 // An admin's "Remove their photo" on a member's page. The page isn't drawn again, so nothing being typed on it is lost:
 // `face` is the picture shown beside the name. What's left behind keeps a Try again, though the profile names no picture by then.
@@ -877,42 +1659,40 @@ function adminPhotoSpot(p, face) {
     } }) : null]);
 }
 
-// ---------- profile form (also used for first-time setup) ----------
-function profileView(first) {
+// ---------- the first-time form: someone with no profile yet ----------
+function profileView() {
   const nav = here(), { page } = nav;
   // Remember when the card form first opened, so we can see how long setup takes
-  if (first) { try { if (!localStorage.getItem('fs_onboard_started')) localStorage.setItem('fs_onboard_started', new Date().toISOString()); } catch (e) {} }
-  const p = me || {};
-  const pv = priv || { channels: {}, card_shows: { email: false, work_email: false, channels: true } };
-  const inp = (name, val, attrs) => h('input', Object.assign({ name, value: val || '' }, attrs || {}));
+  try { if (!localStorage.getItem('fs_onboard_started')) localStorage.setItem('fs_onboard_started', new Date().toISOString()); } catch (e) {}
+  const inp = (name, attrs) => h('input', Object.assign({ name }, attrs));
   const f = {
-    first_name: inp('first_name', p.first_name, { required: true, maxlength: 80, autocomplete: 'given-name' }),
-    last_name: inp('last_name', p.last_name, { maxlength: 80, autocomplete: 'family-name' }),
-    aka: inp('aka', p.aka, { maxlength: 80, autocomplete: 'nickname' }),
-    handle: inp('handle', p.handle, { required: true, maxlength: 31 }),   // no pattern: a handle that won't do gets our words under the box, not the browser's
-    city: inp('city', p.city, { maxlength: 120 }),
-    roles: inp('roles', p.roles, { maxlength: 500 }),
-    company: inp('company', p.company, { maxlength: 200 }),
-    linkedin: inp('linkedin', p.linkedin, { inputmode: 'url', placeholder: 'https://', maxlength: 300 })   // no type=url: an address that won't do gets our words under the box, not the browser's
+    first_name: inp('first_name', { required: true, maxlength: 80, autocomplete: 'given-name' }),
+    last_name: inp('last_name', { maxlength: 80, autocomplete: 'family-name' }),
+    aka: inp('aka', { maxlength: 80, autocomplete: 'nickname' }),
+    handle: inp('handle', { required: true, maxlength: 31 }),   // no pattern: a handle that won't do gets our words under the box, not the browser's
+    city: inp('city', { maxlength: 120 }),
+    roles: inp('roles', { maxlength: 500 }),
+    company: inp('company', { maxlength: 200 }),
+    linkedin: inp('linkedin', { inputmode: 'url', placeholder: 'https://', maxlength: 300 })   // no type=url: an address that won't do gets our words under the box, not the browser's
   };
   const workBox = h('div');
   const workReady = workEmailsEditor().then(el => { workBox.replaceWith(el); return el; });
-  const chan = Object.fromEntries(CHANNELS.map(k => [k, inp('ch_' + k, (pv.channels || {})[k], { maxlength: 60, autocomplete: 'off' })]));
+  const chan = Object.fromEntries(CHANNELS.map(k => [k, inp('ch_' + k, { maxlength: 60, autocomplete: 'off' })]));
   const shows = {
-    email: h('input', { type: 'checkbox', checked: pv.card_shows?.email }),
-    work_email: h('input', { type: 'checkbox', checked: pv.card_shows?.work_email }),
-    channels: h('input', { type: 'checkbox', checked: pv.card_shows?.channels !== false })
+    email: h('input', { type: 'checkbox' }),
+    work_email: h('input', { type: 'checkbox' }),
+    channels: h('input', { type: 'checkbox', checked: true })
   };
-  const auto = h('input', { type: 'checkbox', checked: p.auto_accept });
+  const auto = h('input', { type: 'checkbox' });
   const bMonth = h('select', { 'aria-label': t('profile.birth_month') }, h('option', { value: '', text: '—' }),
-    [...Array(12)].map((_, i) => h('option', { value: String(i + 1), selected: pv.birth_month === i + 1, text: new Intl.DateTimeFormat(locale(), { month: 'long' }).format(new Date(2024, i, 1)) })));
+    [...Array(12)].map((_, i) => h('option', { value: String(i + 1), text: new Intl.DateTimeFormat(locale(), { month: 'long' }).format(new Date(2024, i, 1)) })));
   const bDay = h('select', { 'aria-label': t('profile.birth_day') }, h('option', { value: '', text: '—' }),
-    [...Array(31)].map((_, i) => h('option', { value: String(i + 1), selected: pv.birth_day === i + 1, text: String(i + 1) })));
-  const findCtl = first ? findControl(p) : null;
-  const photo = imageField({ path: p.avatar_path, mode: 'crop', aspect: 1, round: true, hint: 'profile.photo_hint' });
-  const cardPhoto = h('input', { type: 'checkbox', checked: !!p.card_photo });
+    [...Array(31)].map((_, i) => h('option', { value: String(i + 1), text: String(i + 1) })));
+  const findCtl = findControl({});
+  const photo = imageField({ mode: 'crop', aspect: 1, round: true, hint: 'profile.photo_hint' });
+  const cardPhoto = h('input', { type: 'checkbox' });
   // First time: fill in what they already told us on the join form
-  if (first) sb.rpc('my_signup').then(({ data: su }) => {
+  sb.rpc('my_signup').then(({ data: su }) => {
     if (!su) return;
     const fill = (el, v) => { if (v && !el.value) { el.value = String(v).slice(0, Number(el.getAttribute('maxlength')) || 1000); el.dispatchEvent(new Event('input')); } };
     fill(f.first_name, su.first_name); fill(f.last_name, su.last_name); fill(f.city, su.city);
@@ -920,15 +1700,13 @@ function profileView(first) {
     if (su.work_email) workReady.then(w => w.prefill(su.work_email));
     const suggestion = ((su.first_name || '') + (su.last_name || '')).toLowerCase().normalize('NFKD').replace(/[^a-z0-9_]/g, '').slice(0, 30);
     if (suggestion.length >= 2) fill(f.handle, suggestion);
-    if (prefillNote) prefillNote.hidden = false;
+    prefillNote.hidden = false;
   });
-  const prefillNote = first ? h('p', { class: 'hint', i18n: 'onboard.prefilled', hidden: true }) : null;
-  // A whole web address: http or https, and a host (a space is asked about before this). Stricter than safeUrl, which only asks how it starts
-  const wholeUrl = v => { try { return !!safeUrl(v) && !!new URL(v).host; } catch (e) { return false; } };
+  const prefillNote = h('p', { class: 'hint', i18n: 'onboard.prefilled', hidden: true });
   const wrong = (box, key) => { fieldError(box, t(key)); box.focus(); };   // what's wrong shows under its own box
   const check = (labelKey, box) => h('label', { class: 'ch' }, box, h('span', { i18n: labelKey }));
 
-  const form = h('form', { class: 'card pinned' + (first ? ' newform' : ''), 'data-guard': me ? '#/profile' : '', onsubmit: async e => {
+  const form = h('form', { class: 'card pinned newform', 'data-guard': '', onsubmit: async e => {
     e.preventDefault(); [f.handle, f.linkedin, ...Object.values(chan)].forEach(box => fieldError(box));
     const handle = cleanHandle(f.handle.value);
     if (!/^[A-Za-z0-9_]{2,30}$/.test(handle)) { wrong(f.handle, 'profile.handle_invalid'); return; }
@@ -950,60 +1728,44 @@ function profileView(first) {
       company: f.company.value.trim() || null, linkedin: linkedin || null,
       locale: locale()
     };
-    const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
-    if (!(await privReady())) { btn.disabled = false; return fail(new Error('private details not loaded')); }   // never over details we couldn't read
-    // The picture is sent only when it changed here, so a form opened before another tab changed it can't put the old one back
-    let old = [];
-    if (photo.changed()) {
-      const there = me ? picturePath(me.id, QUICK) : null, known = me && me.avatar_path;
-      try { row.avatar_path = await photo.commit('u', session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
-      old = [known, await there];   // the one this page knows, and the one there now
-    }
-    if (first) { Object.assign(row, findCtl.value()); row.card_photo = cardPhoto.checked; row.auto_accept = auto.checked; }   // after setup these switch on the profile, and who can find you in Settings
-    if (!me) { try { row.onboard_started_at = localStorage.getItem('fs_onboard_started') || null; } catch (e) {} }
-    // An update must not send the id: members can't change it, so the database refuses the whole save
-    const q = me ? sb.from('profiles').update(Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'id'))).eq('id', me.id) : sb.from('profiles').insert(row);
-    const { error } = await q;
+    const btn = form.querySelector('button[type=submit]'), still = sameMember(); btn.disabled = true;   // still: nothing more is saved or said once the member who pressed has gone
+    const ready = await privReady(); if (!still()) return;
+    if (!ready) { btn.disabled = false; return fail(new Error('private details not loaded')); }   // never over details we couldn't read
+    if (photo.changed()) { try { row.avatar_path = await photo.commit('u', session.user.id); } catch (x) { btn.disabled = false; return still() && fail(x); } }
+    Object.assign(row, findCtl.value()); row.card_photo = cardPhoto.checked; row.auto_accept = auto.checked;   // after setup these switch in Settings, and who can find you there and on the profile
+    try { row.onboard_started_at = localStorage.getItem('fs_onboard_started') || null; } catch (e) {}
+    if (!still()) return;
+    const { error } = await sb.from('profiles').insert(row);
+    if (!still()) return;
     if (error) {
       btn.disabled = false;
       if (error.code === '23505') { wrong(f.handle, 'profile.handle_taken'); return; }
       return fail(error);
     }
-    // what was just saved is the copy now, so a re-read that fails below keeps it, never the one from before the save (ticket 38)
-    if (me) Object.assign(me, Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'id')));
-    const removing = clearPictures(session.user.id, old);   // the save has gone through, so the old file goes, whatever comes of the rest
-    let workRes = null;
-    try { const w = await workReady; workRes = await w.save(session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
-    const cardShows = first ? { email: shows.email.checked, work_email: shows.work_email.checked, channels: shows.channels.checked } : Object.assign({ email: false, work_email: false, channels: true }, pv.card_shows || {});
+    try { const w = await workReady; await w.save(still); } catch (x) { btn.disabled = false; return still() && fail(x); }
+    if (!still()) return;
+    // what is there now, with only these three changed: another tab may have saved others since
+    const at = await read(s => sb.from('profile_private').select('card_shows').eq('id', session.user.id).maybeSingle().abortSignal(s));
+    if (!still()) return;
+    const kept = at.state === 'answered' ? at.data : priv;
+    const cardShows = Object.assign({}, kept && kept.card_shows, { email: shows.email.checked, work_email: shows.work_email.checked, channels: shows.channels.checked });
     const bd = bDay.value && bMonth.value ? Number(bDay.value) : null, bm = bDay.value && bMonth.value ? Number(bMonth.value) : null;
     // the row is written out here, not built first, so the smoke test can read which columns the app sends
     const { error: e2 } = await sb.from('profile_private').upsert({ id: session.user.id, channels, card_shows: cardShows, birth_day: bd, birth_month: bm });
+    if (!still()) return;
     if (e2) { btn.disabled = false; return fail(e2); }
     priv = Object.assign(priv || {}, { id: session.user.id, channels, card_shows: cardShows, birth_day: bd, birth_month: bm });   // the same for the private details
-    form.dispatchEvent(new CustomEvent('saved', { detail: me ? 'then says' : null }));   // the message below may be that the work email didn't save
-    // Usually it's gone in a moment. A storage that stalls holds nothing up: the profile says so when it's known
-    const inTime = await Promise.race([removing.then(() => true), new Promise(ok => setTimeout(() => ok(false), 2000))]);
-    if (!inTime) removing.then(({ state }) => {   // said over the page too when the note came in above what they're looking at
-      const spot = (state === 'left' || state === 'unsure') && me && photoSpotOf(me.id);
-      if (spot && spot.getBoundingClientRect().bottom < 0) flash(t(state === 'left' ? 'profile.old_photo_left' : 'profile.old_photo_unsure'), 'bad');
-    });
+    form.dispatchEvent(new Event('saved'));
     btn.disabled = false;
     await loadMe();
-    if (first) {
-      startTracking(); track('profile_create'); try { localStorage.removeItem('fs_onboard_started'); } catch (e) {}
-      if (!toKeptCard()) nav.run(doneView);   // back to the card they opened before they had a profile, or the welcome
-      return;
-    }
-    flash(workRes && workRes.limit ? t('work.limit') : workRes && workRes.sent ? t('work.saved_sent') : t('common.saved'), workRes && workRes.limit ? 'bad' : undefined);
-    if (!nav.live()) return;   // not if they went elsewhere while the old picture was being removed
-    location.hash = '#/profile';
-    if (me && (!inTime || leftOf(me.id).length)) scrollTo(0, 0);   // the note about it is at the top, and Save is at the foot
+    startTracking(); track('profile_create'); try { localStorage.removeItem('fs_onboard_started'); } catch (e) {}
+    if (!toKeptCard()) nav.run(doneView);   // back to the card they opened before they had a profile, or the welcome
   } },
-    h('h1', { i18n: first ? 'onboard.heading' : 'profile.heading' }),
-    first ? h('p', { class: 'typed', i18n: 'onboard.intro' }) : null,
-    first ? h('p', { class: 'hint' }, t('legal.agree') + ' ', h('a', { href: '../terms.html', target: '_blank', i18n: 'legal.terms_lower' }), '.') : null,
+    h('h1', { i18n: 'onboard.heading' }),
+    h('p', { class: 'typed', i18n: 'onboard.intro' }),
+    h('p', { class: 'hint' }, t('legal.agree') + ' ', h('a', { href: '../terms.html', target: '_blank', i18n: 'legal.terms_lower' }), '.'),
     prefillNote,
-    h('div', { class: 'photo-edit' }, h('h2', { i18n: 'profile.photo' }), photo, first ? h('label', { class: 'ch' }, cardPhoto, h('span', { i18n: 'profile.card_photo' })) : null),
+    h('div', { class: 'photo-edit' }, h('h2', { i18n: 'profile.photo' }), photo, h('label', { class: 'ch' }, cardPhoto, h('span', { i18n: 'profile.card_photo' }))),
     h('div', { class: 'row' }, field('profile.first_name', f.first_name), field('profile.last_name', f.last_name)),
     field('profile.aka', f.aka, 'profile.aka_hint'),
     field('profile.handle', h('span', { class: 'at' }, '@', f.handle), 'profile.handle_hint'),
@@ -1016,15 +1778,12 @@ function profileView(first) {
     h('h2', { i18n: 'profile.reach' }), h('p', { class: 'hint', i18n: 'profile.reach_hint' }),
     h('div', { class: 'row' }, CHANNELS.map(k => field('channel.' + k, chan[k]))),
     h('hr', { class: 'rule' }),
-    first ? [h('h2', { i18n: 'profile.card_shows' }),
+    h('h2', { i18n: 'profile.card_shows' }),
       check('profile.card_email', shows.email), check('profile.card_work_email', shows.work_email), check('profile.card_channels', shows.channels),
       h('h2', { i18n: 'profile.connections' }), check('profile.auto_accept', auto),
-      h('h2', { i18n: 'profile.find_heading' }), findCtl]
-      : h('p', { class: 'hint' }, t('profile.switches_moved') + ' ', h('a', { href: '#/profile', i18n: 'nav.profile' })),
-    h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'submit', i18n: 'common.save' }),
-      first ? null : h('a', { class: 'btn ghost', href: '#/profile', i18n: 'common.cancel' })));
+      h('h2', { i18n: 'profile.find_heading' }), findCtl,
+    h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'submit', i18n: 'common.save' })));
   page(form);
-  if (!first && me) tidyOldPhotos(me.id);   // in the background
 }
 
 function doneView() {
@@ -1042,26 +1801,37 @@ function cardFace() {
   let id = null; try { id = localStorage.getItem('fs_face'); } catch (e) {}
   return myWork.find(w => w.id === id) || null;
 }
-function faceTabs(face, redraw) {
+// What a work email's card is called: its business's page, else the name as typed (new-look 93), else the address
+const workNameOrAddress = w => w.biz ? w.biz.name : (w.business_typed || '').trim() || w.email;
+// One work email: two tabs. Two or more, whichever businesses they're at: a list, open to start with, that folds away
+// once you pick (new-look 04). Two with the same name are told apart by the address.
+function faceTabs(face, folded, redraw) {
   if (!myWork.length) return null;
-  const pick = id => () => { try { if (id) localStorage.setItem('fs_face', id); else localStorage.removeItem('fs_face'); } catch (e) {} redraw(); };
-  return h('div', { class: 'facetabs', role: 'tablist', 'aria-label': t('card.faces') },
-    h('button', { class: 'face' + (!face ? ' on' : ''), role: 'tab', 'aria-selected': String(!face), i18n: 'card.face_personal', onclick: pick(null) }),
-    myWork.map(w => h('button', { class: 'face' + (face && face.id === w.id ? ' on' : ''), role: 'tab', 'aria-selected': String(!!(face && face.id === w.id)), onclick: pick(w.id),
-      text: w.biz ? w.biz.name : w.email })));
+  const now = face ? face.id : null;
+  const pick = id => { try { if (id) localStorage.setItem('fs_face', id); else localStorage.removeItem('fs_face'); } catch (e) {} redraw(); };
+  if (myWork.length === 1) {
+    const tab = (id, name) => h('button', { type: 'button', class: 'face' + (now === id ? ' on' : ''), role: 'tab', 'aria-selected': String(now === id),
+      onclick: () => { if (now !== id) pick(id); } }, h('span', { text: name }));
+    return h('div', { class: 'facetabs', role: 'tablist', 'aria-label': t('card.faces') }, tab(null, t('card.face_personal')), tab(myWork[0].id, workNameOrAddress(myWork[0])));
+  }
+  const same = (a, b) => workNameOrAddress(a).trim().toLowerCase() === workNameOrAddress(b).trim().toLowerCase();
+  const address = w => workNameOrAddress(w) !== w.email && myWork.some(o => o !== w && same(o, w)) ? w.email : null;
+  const list = h('div', { class: 'facelist', id: 'facelist', hidden: !!folded });
+  const chosen = h('button', { type: 'button', class: 'facepick', 'aria-expanded': String(!folded), 'aria-controls': 'facelist', onclick: () => fold(!list.hidden) },
+    h('span', {}, face ? workNameOrAddress(face) : t('card.face_personal'), face && address(face) ? [' · ', h('span', { class: 'addr', text: address(face) })] : null), icon('down', 18));
+  const fold = shut => { list.hidden = shut; chosen.setAttribute('aria-expanded', String(!shut)); };
+  const row = (id, pic, name, sub) => h('button', { type: 'button', class: 'face' + (now === id ? ' on' : ''), 'aria-pressed': String(now === id),
+    onclick: () => { if (now === id) { fold(true); chosen.focus(); } else pick(id); } },
+    pic, h('span', { class: 'cardname' }, h('span', { class: 'nm', text: name }), sub ? h('span', { class: 'hint', text: sub }) : null));
+  list.append(row(null, avatar(me), t('card.face_personal')),
+    ...myWork.map(w => row(w.id, w.biz ? navLogo(w.biz, 'sm') : h('span', { class: 'logo sm nopage', 'aria-hidden': 'true' }, icon('mail', 18)), workNameOrAddress(w), address(w))));
+  return h('div', { class: 'cardfaces', role: 'group', 'aria-label': t('card.faces') }, chosen, list);
 }
-// What you do, for the face being shown
-function cardLines(face) {
-  const shows = (priv && priv.card_shows) || {};
-  return face ? [
-    (face.title || me.roles) ? h('p', { class: 'typed', text: face.title || me.roles }) : null,
-    h('p', { class: 'hint', text: [face.biz ? face.biz.name : null, me.city].filter(Boolean).join(' · ') }),
-    h('p', { class: 'hint small', text: shows.work_email ? face.email : t('card.email_hidden') })
-  ] : [
-    me.roles ? h('p', { class: 'typed', text: me.roles }) : null,
-    h('p', { class: 'hint', text: [me.company, me.city].filter(Boolean).join(' · ') }),
-    shows.email && session.user && session.user.email ? h('p', { class: 'hint small', text: session.user.email }) : null
-  ];
+// The one line under your handle: which card this is, or what you do and where, then your city
+function cardLine(face) {
+  const role = face && (face.title || me.roles), at = face && (face.biz || (face.business_typed || '').trim()) ? workNameOrAddress(face) : null;
+  const what = !face ? t('card.personal') : role && at ? t('card.role_at', { role, business: at }) : role || at || t('settings.work_card');
+  return h('p', { class: 'hint', text: [what, me.city].filter(Boolean).join(' · ') });
 }
 // A QR, drawn once the QR library has loaded (lib.js loadQR). The canvas is shown at once, blank and the QR's size;
 // if the library can't load, it tries again every few seconds for as long as the canvas is on screen.
@@ -1085,7 +1855,8 @@ async function keepAwake(on) {
   } catch (e) {}
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.body.classList.contains('showing')) keepAwake(true); });
-window.addEventListener('hashchange', () => { if (!/^#\/(card|[bm]\/[^/]+\/card|event\/[^/]+\/card)/.test(location.hash)) { document.body.classList.remove('showing'); keepAwake(false); } });
+// The addresses that show a card: yours, a business's, a person's, an event's
+const SHOWS = /^#\/(card|[bm]\/[^/]+\/card|event\/[^/]+\/card)/;
 
 // The share tools under a shown card: copy link, send, save the QR (or an image), print
 // linkFor(method), when given, makes that button's own tagged link (ownLink), a share only once it's used. The code on
@@ -1097,11 +1868,13 @@ function shareTools(url, title, canvas, fileName, printKey, linkFor, acts, what,
   const make = method => linkFor ? linkFor(method) : { url, use: () => url };
   const link = method => { track('share_' + method, what); return make(method).use(); };
   let written = make('copy');
-  const shown = h('span', { class: 'url', text: written.url, oncopy: () => { written.use(); } });   // copied by hand: the same share
-  const copy = h('button', { type: 'button', class: 'act' }, icon('copy', 20), h('span', { i18n: 'card.copy_link' }));
-  copy.onclick = async () => { track('share_copy', what); if (written.used) written = make('copy'); const u = written.use(); shown.textContent = u;
+  const bare = u => u.replace(/^https?:\/\//, '');   // it's written without the https://
+  // copied by hand: the same share, and always the whole link
+  const shown = h('span', { class: 'url', text: bare(written.url), oncopy: e => { const u = written.use(); if (e.clipboardData) { e.clipboardData.setData('text/plain', u); e.preventDefault(); } } });
+  const copy = h('button', { type: 'button', class: 'copy' }, h('span', { i18n: 'card.copy_link' }));
+  copy.onclick = async () => { track('share_copy', what); if (written.used) written = make('copy'); const u = written.use(); shown.textContent = bare(u);
     try { await navigator.clipboard.writeText(u); copy.lastChild.textContent = t('card.copied'); } catch (x) { prompt('', u); } };
-  const act = (ic, key, fn) => h('button', { type: 'button', class: 'act', onclick: fn }, icon(ic, 20), h('span', { i18n: key }));
+  const act = (ic, key, fn) => h('button', { type: 'button', class: 'btn small ghost withicon act', onclick: fn }, icon(ic, 13), h('span', { i18n: key }));
   let paper = null;
   if (linkFor && acts.includes('print')) {
     paper = linkFor('print');
@@ -1109,45 +1882,78 @@ function shareTools(url, title, canvas, fileName, printKey, linkFor, acts, what,
     const printed = () => { if (sheet.isConnected) paper.use(); else window.removeEventListener('beforeprint', printed); };
     window.addEventListener('beforeprint', printed);
   }
-  return [
-    h('div', { class: 'linkbox' }, shown),
-    h('div', { class: 'acts four' }, copy,
+  const row = h('div', { class: 'acts' },
       acts.includes('send') ? act('share', 'card.send', async () => { if (navigator.share) { const u = link('send'); try { await navigator.share({ title, url: u }); } catch (e) {} } else copy.click(); }) : null,
       acts.includes('save_qr') ? (saveAs ? act('image', saveAs.key, () => { track('share_save_image', what); saveAs.fn(); })
         : act('download', 'card.save_qr', async () => { const picture = blankQR(canvas.dataset.size);
           try { await drawQR(picture, link('save_qr')); } catch (e) { return fail(e); }
           picture.toBlob(b => { const a = h('a', { href: URL.createObjectURL(b), download: fileName }); document.body.append(a); a.click(); a.remove(); }, 'image/png'); })) : null,
-      acts.includes('print') ? act('print', printKey, () => { track('share_print', what); if (saveAs && saveAs.print) return saveAs.print(); if (paper) paper.use(); window.print(); }) : null)];
+      acts.includes('print') ? act('print', printKey, () => { track('share_print', what); if (saveAs && saveAs.print) return saveAs.print(); if (paper) paper.use(); window.print(); }) : null);
+  // a label with no room beside its icon goes on two lines, the icon still next to it (.two)
+  const fit = () => [...row.children].forEach(b => {
+    b.classList.remove('two');
+    const s = getComputedStyle(b), room = b.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+    b.classList.toggle('two', room > 0 && b.firstChild.getBoundingClientRect().width + parseFloat(s.columnGap) + b.lastChild.getBoundingClientRect().width > room);
+  });
+  new ResizeObserver(fit).observe(row); document.fonts.ready.then(fit);
+  return [h('div', { class: 'linkbox' }, shown, copy), row];
 }
-// label says what is shown (an event, a business, a card passed on); your own card passes none and has no tag line.
-function drawShow(closeHref, label, ...kids) {
+// Showing a card: yours, an event's, a business's or one passed on, all in one look (new-look 04). On a phone it's the whole
+// screen. On a computer it's a pop-up over the page you're on, or over your profile when it was opened from its own address,
+// and closing it (its x, Escape or Back) leaves that page as it was. closeHref: where the x goes on a phone. title: what is shown.
+// Answers true when there's no page to be over, so one has to be drawn.
+let showing = null, showAt = '';   // the open pop-up, and the address it's for
+let pageAt = null;                 // the address of the page that's drawn (nav.page), or null when it isn't a page
+const wideMq = matchMedia('(min-width:900px)'), wideShow = () => wideMq.matches;
+wideMq.addEventListener('change', () => { if (!wideMq.matches && navNow.base) navNow.base.crossed = true; });
+const pageUnder = () => !!pageAt && !SHOWS.test(pageAt) && !!app.querySelector('.shell');
+function closeShow(focusBack) {   // focusBack: a pop-up closed as the browser does it puts the focus back where it was
+  if (showing) { const d = showing; showing = null; if (focusBack) d.close(); d.remove(); }
+  document.body.classList.remove('showing'); keepAwake(false);
+}
+function drawShow(closeHref, title, ...kids) {
   closeDrawer();
   document.body.classList.add('showing');
   keepAwake(true);
-  app.replaceChildren(h('main', { class: 'wrap showmode' },
-    h('div', { class: 'showtop' },
-      h('a', { class: 'iconbtn bare', href: closeHref, 'aria-label': t('common.close'), title: t('common.close') }, icon('x', 22)),
-      label ? h('p', { class: 'tag' }, label) : null,
-      h('span', { class: 'iconspace' })),
-    ...kids));
+  const over = !!showing || wideShow(), bare = over && !pageUnder(), to = !over ? closeHref : bare ? '#/profile' : pageAt;
+  const top = h('div', { class: 'showtop' }, h('h2', { class: 'showname', text: title }),
+    h('a', { class: 'iconbtn', href: to, 'aria-label': t('common.close'), title: t('common.close') }, icon('x', 18)));
+  if (!over) { pageAt = null; app.replaceChildren(h('main', { class: 'wrap showmode' }, top, ...kids)); return false; }
+  const inside = h('div', { class: 'showmode' }, top, ...kids);
+  showAt = location.hash;
+  if (showing) {
+    showing.setAttribute('aria-label', title); showing.querySelector('.showmode').replaceWith(inside);
+  } else {
+    const dlg = showing = h('dialog', { class: 'showdlg', 'aria-label': title, tabindex: '-1' }, inside);
+    const leave = () => { if (showing === dlg) dlg.querySelector('.showtop a').click(); };
+    dlg.addEventListener('cancel', e => { e.preventDefault(); leave(); });
+    dlg.addEventListener('close', leave);   // a browser may close it on a second Escape whatever we say
+    document.body.append(dlg);
+    dlg.showModal(); dlg.focus();
+  }
+  return bare;
 }
 
-async function cardView() {
-  const nav = here(), { page } = nav;
-  const face = cardFace();
-  const card = await cardOrRetry(page, face, () => nav.run(cardView)); if (!card || !nav.live()) return;
+// folded: the list of cards is folded away, as it is once you've picked one
+async function cardView(folded) {
+  const nav = here();
+  const face = cardFace(), title = t(myWork.length > 1 ? 'card.heading_many' : 'card.heading');
+  const inShow = (...kids) => nav.show('#/profile', title, ...kids);   // a card that can't be read says so where it would be
+  const card = await cardOrRetry(inShow, face, () => nav.run(() => cardView(folded))); if (!card || !nav.live()) return;
   // This tag, saved as a "show" by the card's owner, is what makes a scan count as in person (new-look 120). So it's in
   // this code and nowhere else, and the share is saved before the code is drawn; if that's slow, the code is drawn anyway
   // and the save keeps trying (recordShare).
   const tag = newTag(), saved = recordShare(card, 'show', tag); track('share_show', card.kind);
   const canvas = qrCanvas(cardUrl(me.handle, card.code, null, tag), 240, Promise.race([saved, new Promise(ok => setTimeout(ok, SHARE_WAIT))]));
-  nav.show('#/profile', null,
-    faceTabs(face, () => nav.run(cardView)),
+  inShow(
+    faceTabs(face, folded, async () => {   // the card you pick takes this one's place, and the focus stays on what you pressed
+      await nav.run(() => cardView(true));
+      const at = nav.live() && document.querySelector('.showmode .facepick, .showmode .facetabs .on'); if (at) at.focus({ preventScroll: true });
+    }),
     h('section', { class: 'card pinned center showcard' },
       h('div', { class: 'mycard-head' }, avatar(me, 'lg'),
         h('div', { class: 'mycard-id' }, h('h1', { class: 'profname', text: fullName(me) }),
-          me.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: me.aka }) }) : null,
-          h('p', { class: 'handle', text: '@' + me.handle }), cardLines(face))),
+          h('p', { class: 'handle', text: '@' + me.handle }), cardLine(face))),
       canvas,
       h('p', { class: 'scanline', i18n: 'card.scan' })),
     shareTools(null, fullName(me), canvas, (me.handle || 'card') + '-card.png', 'card.print', method => ownLink(me.handle, card, method), null, card.kind));
@@ -1285,36 +2091,22 @@ const toggle = p => () => { p.hidden = !p.hidden; if (!p.hidden) { const i = p.q
 
 // Your work emails, each linked to a business page: the faces of your card. Only confirmed ones are in work_emails;
 // ones waiting for the link in their inbox (ticket 51) are in work_email_requests, shown as waiting and nowhere else.
-let myWork = [], myWaiting = [];
+// loadMyWork answers true once both reads have answered. When one doesn't, the last answers for the same member stay.
+let myWork = [], myWaiting = [], workOf = null;   // workOf: whose they are
 async function loadMyWork() {
-  const [{ data: rows }, { data: waiting }] = await Promise.all([
-    read(s => sb.from('work_emails').select('id,email,title,business_id,position').order('position').abortSignal(s)),
-    read(s => sb.from('work_email_requests').select('id,email,title,business_id,position,replaces').is('confirmed_at', null).is('withdrawn_at', null).order('created_at').abortSignal(s))]);
-  const ids = [...new Set([...(rows || []), ...(waiting || [])].map(r => r.business_id).filter(Boolean))];
+  const uid = session && session.user.id;
+  const [a, b] = await Promise.all([
+    read(s => sb.from('work_emails').select('id,email,title,business_id,business_typed,said_no_to,position').order('position').abortSignal(s)),
+    read(s => sb.from('work_email_requests').select('id,email,title,business_id,business_typed,position,replaces').is('confirmed_at', null).is('withdrawn_at', null).order('created_at').abortSignal(s))]);
+  const okA = a.state === 'answered', okB = b.state === 'answered', rows = okA ? a.data || [] : [], waiting = okB ? b.data || [] : [];
+  const ids = [...new Set([...rows, ...waiting].map(r => r.business_id).filter(Boolean))];
   const { data: bizs } = ids.length ? await read(s => sb.from('businesses').select('id,name,handle,logo_path,parent_id').in('id', ids).abortSignal(s)) : { data: [] };
-  const by = Object.fromEntries((bizs || []).map(b => [b.id, b]));
-  myWork = (rows || []).map(r => Object.assign({}, r, { biz: by[r.business_id] || null }));
-  myWaiting = (waiting || []).map(r => Object.assign({}, r, { biz: by[r.business_id] || null }));   // none before the migration
-  return myWork;
-}
-// A work email waiting to be confirmed: the address, "Waiting to be confirmed", and Send it again (and Remove, when
-// editing). Sending says so in place; over the day's limit it says try again tomorrow.
-function waitingLine(w, onRemove) {
-  const note = h('span', { class: 'hint', role: 'status' });
-  const again = h('button', { type: 'button', class: 'link', i18n: 'work.send_again', onclick: async () => {
-    again.disabled = true;
-    const { data, error } = await sb.rpc('work_email_send', { p_request: w.id });
-    again.disabled = false;
-    if (error) return fail(error);
-    note.textContent = data && data.status === 'limit' ? t('work.limit') : t('work.sent_again');
-    track('work_email_resend');
-  } });
-  return h('div', { class: 'kv work waiting' },
-    h('span', { class: 'label' }, w.biz ? w.biz.name : t('work.no_business')),
-    h('span', { class: 'value' }, h('span', { text: w.email }), h('br'),
-      h('span', { class: 'pill', i18n: 'work.waiting' }), ' ', again,
-      onRemove ? [' · ', h('button', { type: 'button', class: 'link', i18n: 'common.remove', onclick: onRemove })] : null,
-      h('br'), note));
+  if (!session || session.user.id !== uid) return false;   // someone else is signed in by now
+  if (workOf !== uid) { myWork = []; myWaiting = []; workOf = uid; }
+  const by = Object.fromEntries((bizs || []).map(b => [b.id, b])), withBiz = r => Object.assign({}, r, { biz: by[r.business_id] || null });
+  if (okA) myWork = rows.map(withBiz);
+  if (okB) myWaiting = waiting.map(withBiz);
+  return okA && okB;
 }
 
 async function findBusiness(handle) {
@@ -1362,147 +2154,35 @@ async function profilesById(ids, { former = false } = {}) {
 }
 const dayOf = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(d));
 
-// One work email: business (with logo, linked), role and the email itself
+// One work email: business (with logo, linked; plain words when it has no page), role and the email itself
 function workLine(w) {
   const b = w.biz || (w.business ? { name: w.business, handle: w.handle, logo_path: w.logo_path } : null);
   return h('div', { class: 'kv work' },
-    h('span', { class: 'label' }, b ? h('span', { class: 'withpic' }, logoBox(b.logo_path, b.name), h('a', { href: '#/b/' + b.handle, text: b.name })) : t('work.no_business')),
-    h('span', { class: 'value' }, w.title ? h('span', { class: 'hint', text: w.title + ' · ' }) : null, w.email ? h('a', { href: 'mailto:' + w.email, text: w.email }) : null));
+    h('span', { class: 'label' }, b ? h('span', { class: 'withpic' }, logoBox(b.logo_path, b.name), h('a', { href: '#/b/' + b.handle, text: b.name })) : w.name || t('work.no_business')),
+    h('span', { class: 'value' }, w.title ? h('span', { class: 'hint', text: w.title + (w.email ? ' · ' : '') }) : null, w.email ? h('a', { href: 'mailto:' + w.email, text: w.email }) : null));
 }
 
-// Add, change and remove work emails, each linked to a business page (found or made)
+// The first-time form's work emails: an address, its business and the role there, as many as they like. Nothing is confirmed
+// here: each waits for the link sent to it, as on #/profile/work. No business can be read before there's a profile, so the
+// name typed is kept as it is.
 async function workEmailsEditor() {
-  const [{ data: rows }, { data: bizList }] = await Promise.all([
-    me ? sb.from('work_emails').select('id,email,title,business_id,position').order('position') : { data: [] },
-    sb.from('businesses').select('id,name,handle').order('name')]);
-  const bizs = bizList || [];
-  const byId = Object.fromEntries(bizs.map(b => [b.id, b]));
-  const listId = 'bizlist';
-  const dl = h('datalist', { id: listId }, bizs.map(b => h('option', { value: b.name })));
-  const known = name => bizs.find(b => b.name.toLowerCase() === name.toLowerCase());
-  // A new business page, with a free handle made from its name; you become its admin.
-  // One make per name at a time: Save and "Make the page" share the same pending insert.
-  const making = {};
-  const unanswered = {};
-  const makeBusiness = (name, uid) => {
-    const key = name.toLowerCase();
-    if (!making[key]) making[key] = makeOne(name, uid).finally(() => { delete making[key]; });
-    return making[key];
-  };
-  const makeOne = async (name, uid) => {
-    const key = name.toLowerCase();
-    let base = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);
-    if (base.length < 2) base = 'business';
-    let handle = base, n = 1, made = null;
-    while (!made && n < 30) {
-      const { data, error } = await sb.from('businesses').insert({ name, handle, created_by: uid }).select('id,name,handle').single();
-      if (!error) made = data;
-      else if (error.code === '23505') {
-        // Taken. Only if an earlier try of ours for this name failed without an answer (so it may
-        // have gone through) do we use the page of this very name; otherwise it's someone else's
-        // business that happens to share the name, and ours gets the next handle.
-        const { data: same } = unanswered[key] ? await sb.from('businesses').select('id,name,handle').eq('handle', handle).maybeSingle() : { data: null };
-        if (same && same.name.toLowerCase() === name.toLowerCase()) made = same; else handle = base + '_' + (++n);
-      } else { unanswered[key] = true; throw error; }
-    }
-    if (made && !known(made.name)) { bizs.push(made); dl.append(h('option', { value: made.name })); }
-    return made;
-  };
-  const wrap = h('div', { class: 'workrows' });
-  const addRow = r => {
-    r = r || {};
-    const email = h('input', { type: 'email', maxlength: 200, value: r.email || '', placeholder: 'you@company.com' });
-    const biz = h('input', { maxlength: 120, list: listId, autocomplete: 'off', value: r.business_id && byId[r.business_id] ? byId[r.business_id].name : '', placeholder: t('work.business_ph') });
-    const title = h('input', { maxlength: 120, value: r.title || '', placeholder: t('work.title_ph') });
-    // A name that isn't listed: offer to make its page right here, so you stay on the edit screen
-    // with everything you've typed. (In first-time setup there's no profile to own it yet, so the
-    // page is made when you save, as before.)
-    // The offer's text is updated in place and the name read at click time, so a click that
-    // also ends an edit of the name (blur fires 'change') still lands on the same button.
-    const offerText = h('p', { class: 'hint' });
-    const btn = h('button', { type: 'button', class: 'btn small', i18n: 'work.create_button', onclick: async () => {
-      const name = biz.value.trim();
-      if (!me || !name) return;
-      btn.disabled = true;
-      try {
-        const made = await makeBusiness(name, me.id);
-        btn.disabled = false;
-        if (!made) return fail(new Error('no free handle for ' + name));
-        myBizAt = 0; showOffer(); flash(t('work.created', { name: made.name }), 'ok');
-      } catch (x) { btn.disabled = false; fail(x); }
-    } });
-    const offer = h('div', { class: 'bizoffer', hidden: true }, offerText, h('p', { class: 'hint', i18n: 'biz.what_counts' }), btn);
-    const showOffer = () => {
-      const name = biz.value.trim();
-      if (!me || !name || known(name)) { offer.hidden = true; return; }
-      offerText.textContent = t('work.create_confirm', { name });
-      offer.hidden = false;
-    };
-    biz.addEventListener('change', showOffer);
-    const row = h('div', { class: 'workrow' }, field('work.email', email),
-      h('div', { class: 'row' }, field('work.business', biz, 'work.business_hint'), field('work.title', title)),
-      offer,
+  const { data } = await allBusinesses(), wrap = h('div', { class: 'workrows' });
+  const addRow = first => {
+    const email = h('input', { type: 'email', maxlength: 200, value: first || '', placeholder: 'you@company.com' });
+    const biz = businessBox(() => data || []), title = h('input', { maxlength: 120, placeholder: t('work.title_ph') });
+    const row = h('div', { class: 'workrow' }, field('work.email', email), h('div', { class: 'row' }, biz, field('work.title', title)),
       h('button', { type: 'button', class: 'link', i18n: 'common.remove', onclick: () => { row.remove(); wrap.dispatchEvent(new Event('change', { bubbles: true })); } }));
-    row.read = () => ({ id: r.id, email: email.value.trim(), title: title.value.trim() || null, bizName: biz.value.trim() });
+    row.read = () => ({ email: email.value.trim(), title: title.value.trim() || null, ...(biz.value() || { id: null, name: null }) });
     wrap.append(row);
   };
-  (rows || []).forEach(addRow);
-  // addresses waiting for their link: shown, sent again or removed here, never edited
-  const waitBox = h('div', { class: 'workwaiting' });
-  const drawWaiting = () => waitBox.replaceChildren(...(me ? myWaiting : []).map(w => waitingLine(w, async () => {
-    const { error } = await sb.rpc('work_email_withdraw', { p_request: w.id });
-    if (error) return fail(error);
-    myWaiting = myWaiting.filter(x => x.id !== w.id); drawWaiting();
-  })), myWaiting.length && me ? h('p', { class: 'hint', i18n: 'work.waiting_hint' }) : '');
-  drawWaiting();
-  const el = h('div', { class: 'workedit' }, h('h2', { i18n: 'work.heading' }), h('p', { class: 'hint', i18n: 'work.hint' }),
-    dl, wrap, waitBox,
+  const el = h('div', { class: 'workedit' }, h('h2', { i18n: 'work.heading' }), h('p', { class: 'hint', i18n: 'work.hint' }), wrap,
     h('button', { type: 'button', class: 'btn small ghost', i18n: 'work.add', onclick: () => addRow() }));
-  el.prefill = email => { if (!wrap.children.length) addRow({ email }); };
-  const listedAsMember = !!me;
-  el.save = async uid => {
-    const res = { sent: 0, limit: false };
-    const want = [...wrap.children].map(r => r.read()).filter(x => x.email);
-    // First-time setup: before the profile is saved, businesses can't be read (members only), so the list is fetched
-    // again now that it is, and a business that already has a page is linked rather than made twice
-    if (!listedAsMember && want.some(w => w.bizName)) {
-      const { data, error } = await sb.from('businesses').select('id,name,handle').order('name');
+  el.prefill = email => { if (!wrap.children.length) addRow(email); };
+  el.save = async still => {
+    for (const [position, w] of [...wrap.children].map(r => r.read()).filter(x => x.email).entries()) {
+      const { error } = await addWorkEmail({ still, email: w.email, business: w.id, name: w.name, title: w.title, position });
       if (error) throw error;
-      for (const b of data || []) if (!known(b.name)) bizs.push(b);
     }
-    for (const [i, w] of want.entries()) {
-      let business_id = null;
-      if (w.bizName) {
-        const pending = making[w.bizName.toLowerCase()];
-        if (pending) await pending.catch(() => null);   // "Make the page" is still on its way: wait for it, don't make another
-        const found = known(w.bizName);
-        if (found) business_id = found.id;
-        // a name nobody made a page for yet: an app dialog asks, saying what counts as a business; making it shows
-        // in the menu at once
-        else if (await appDialog({ title: t('work.create_button'), ok: t('work.create_button'), cls: 'bizmakedlg',
-          body: [h('p', { text: t('work.create_confirm', { name: w.bizName }) }), h('p', { class: 'hint', i18n: 'biz.what_counts' })] })) {
-          const made = await makeBusiness(w.bizName, uid);
-          if (made) { business_id = made.id; myBizAt = 0; }
-        }
-      }
-      // A new address, or a new address for a face, waits for the link sent to it (ticket 51): work_email_add. The
-      // face keeps its old address until then; its business, role and place save at once.
-      const old = w.id && (rows || []).find(r => r.id === w.id);
-      if (w.id) {
-        const { error } = await sb.from('work_emails').update({ title: w.title, business_id, position: i }).eq('id', w.id);
-        if (error) throw error;
-      }
-      if (!old || old.email.toLowerCase() !== w.email.toLowerCase()) {
-        const { data, error } = await sb.rpc('work_email_add', { p_email: w.email, p_business: business_id, p_title: w.title,
-          p_position: i, p_replaces: w.id || null });
-        if (error) throw error;
-        if (data && data.status === 'limit') res.limit = true; else if (data && data.status === 'sent') res.sent++;
-      }
-    }
-    const keep = new Set(want.map(w => w.id).filter(Boolean));
-    for (const r of rows || []) if (!keep.has(r.id)) await sb.from('work_emails').delete().eq('id', r.id);
-    if (res.sent) track('work_email_add');
-    return res;
   };
   return el;
 }
@@ -1740,7 +2420,7 @@ async function disconnectFrom(who, connection, nav, redraw) {
   // since, the page just loads again as it is now.
   if (!ended) { const at = await standing(who.member); if (!mine() || !nav.live()) return; if (!at || (at.conn && at.conn.status === 'accepted')) return redraw(); }
   // by id: someone who isn't listed can stop being found by their handle once you aren't connected
-  history.replaceState(null, '', '#/m/' + encodeURIComponent(who.member));
+  nav.address('#/m/' + encodeURIComponent(who.member));
   redraw(who.member);
   const done = await personPop({ title: t('member.disconnected_title'), ok: t('common.done'), cancel: false, body: h('p', { text: t('member.disconnected_body', { name }) }) });
   if (done) nav.go('#/contacts');
@@ -1781,7 +2461,7 @@ async function blockPerson(who, nav, redraw) {
   const blocked = yes || await pressed === true;   // left while it was on its way: it may have gone through all the same
   if (!mine() || !nav.live()) return;
   if (!blocked) return redraw(who.member);          // no answer, or a no: the page as it now stands
-  history.replaceState(null, '', '#/m/' + encodeURIComponent(who.member));   // by id, as after a disconnect
+  nav.address('#/m/' + encodeURIComponent(who.member));   // by id, as after a disconnect
   redraw(who.member);
   if (!yes) return;
   let report = false;
@@ -2224,19 +2904,20 @@ async function memberView(x, say, typing) {
   // Where they work: their work emails (emails only once you're connected), then any team they're on
   const emailOf = Object.fromEntries(((((emails || []).find(e => e.id === p.id)) || {}).work_emails || []).map(w => [w.id, w.email]));
   const workRows = (theirWork || []).map(w => ({ id: w.id, title: w.title, email: emailOf[w.id] || null,
-    biz: w.business_id ? { name: w.name, handle: w.handle, logo_path: w.logo_path } : null })).filter(w => w.biz || w.email);
+    name: w.name,
+    biz: w.business_id ? { name: w.name, handle: w.handle, logo_path: w.logo_path } : null })).filter(w => w.biz || w.name || w.email);
   const linked = new Set((theirWork || []).map(w => w.business_id).filter(Boolean));
   const teamOnly = (work || []).filter(w => bizBy[w.business_id] && !linked.has(w.business_id));
   let sharedFace = null;
   if (connected && conn.face_id) {   // nothing is shared until you've both said yes
     const ours = conn.face_owner === uid;
     const f = ours ? myWork.find(w => w.id === conn.face_id) : (theirWork || []).find(w => w.id === conn.face_id);
-    if (f) sharedFace = { mine: ours, name: ours ? (f.biz ? f.biz.name : f.email) : (f.name || t('work.no_business')) };
+    if (f) sharedFace = { mine: ours, name: ours ? workName(f) || f.email : (f.name || t('work.no_business')) };
   }
   // How it started, while your request is out and once you're connected, when that was a scan: the card was the other
   // person's if you asked, yours if they did. A work card is named by its business.
   const iAsked = !!conn && conn.requester === uid, scannedFace = conn && conn.face_id && (conn.face_owner === uid) !== iAsked
-    ? (iAsked ? (theirWork || []).find(w => w.id === conn.face_id) || {} : (myWork.find(w => w.id === conn.face_id) || {}).biz || {}).name : null;
+    ? (iAsked ? (theirWork || []).find(w => w.id === conn.face_id) || {} : { name: workName(myWork.find(w => w.id === conn.face_id) || {}) }).name : null;
   const started = mine || connected ? startedBy({ source: (mine && mine.source) || conn.source, you_asked: iAsked, card: scannedFace ? { kind: 'work', business: scannedFace } : null,
     name: who.name, on: mine ? mine.sent_at : conn.created_at }) : null;
   const metNodes = [...(evs || []).map(e => h('a', { href: '#/event/' + e.id, text: e.title })), ...(logs || []).map(l => h('a', { href: '#/log/' + l.id, text: l.name }))];
@@ -2891,7 +3572,7 @@ async function searchView(raw, kindArg, fArg) {
   try { const o = JSON.parse(dec(fArg) || '{}'); st.f = o.f || {}; st.sort = o.s || ''; } catch (e) {}
   const hashOf = () => '#/search/' + encodeURIComponent(st.q) + (st.kind !== 'all' || Object.keys(st.f).length || st.sort
     ? '/' + st.kind + (Object.keys(st.f).length || st.sort ? '/' + encodeURIComponent(JSON.stringify({ f: st.f, s: st.sort || undefined })) : '') : '');
-  const sync = () => { const next = hashOf(); if (location.hash !== next) history.replaceState(null, '', next); };
+  const sync = () => nav.address(hashOf());
 
   // Matching ignores accents, case and full-width letters, like the database does, so "jose" marks "José".
   const fold = c => c.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
@@ -4177,7 +4858,7 @@ async function contactsView(kindArg) {
     onData: () => {
       const s = table && table.state; if (!s) return;
       const want = '#/contacts' + (s.status && s.status !== 'all' ? '/' + s.status : '');
-      if (nav.live() && location.hash !== want) history.replaceState(null, '', want);   // never once the member has moved on
+      nav.address(want);   // never once the member has moved on
       if (s.q !== lastQ) { lastQ = s.q; findOthers(s.q); }
     }
   });
@@ -4897,7 +5578,7 @@ function eventCardView(ev, biz) {
         h('div', { class: 'mycard-id' }, h('p', { class: 'when', text: formatDate(ev.starts_at, ev.timezone) }), h('h1', { class: 'profname', text: titleOf(ev) }),
           h('p', { class: 'hint', text: [place, biz ? biz.name : null].filter(Boolean).join(' · ') }))),
       canvas,
-      h('p', { class: 'typed small', i18n: 'events.scan' })),
+      h('p', { class: 'scanline', i18n: 'events.scan' })),
     shareTools(url, titleOf(ev), canvas, 'event-qr.png', 'biz.print_poster', null, null, 'event', { key: 'events.save_image', fn: save, print }));
 }
 
@@ -4906,7 +5587,8 @@ async function eventView(id, mode) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   let { data: ev, error } = await sb.from('events').select('*').eq('id', id).maybeSingle();
   if (error) { await new Promise(r => setTimeout(r, 1200)); ({ data: ev, error } = await sb.from('events').select('*').eq('id', id).maybeSingle()); }
-  const loadFailed = () => page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.load_failed' }), h('p', { class: 'typed', i18n: 'events.load_failed_body' }),
+  const instead = mode === 'card' ? (...kids) => nav.instead(t('events.showing'), ...kids) : page;
+  const loadFailed = () => instead(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.load_failed' }), h('p', { class: 'typed', i18n: 'events.load_failed_body' }),
     h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.try_again', onclick: () => nav.run(() => eventView(id, mode)) }))));
   if (error) return loadFailed();
   if (!ev) {
@@ -4917,11 +5599,11 @@ async function eventView(id, mode) {
     const p = r.data;
     if (p && p.private === true) {
       const host = p.host || {};
-      return page(h('section', { class: 'card pinned evpriv' }, h('h1', { i18n: 'evpage.private' }),
+      return instead(h('section', { class: 'card pinned evpriv' }, h('h1', { i18n: 'evpage.private' }),
         host.name ? h('p', {}, ...(() => { const [a, b] = t('events.hosted_by', { name: '\u0000' }).split('\u0000');
           return [a, host.handle ? h('a', { href: '#/b/' + host.handle, text: host.name }) : h('strong', { text: host.name }), b]; })()) : null));
     }
-    return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.gone' }), h('p', { class: 'typed', i18n: 'events.gone_body' }),
+    return instead(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.gone' }), h('p', { class: 'typed', i18n: 'events.gone_body' }),
       h('p', {}, h('a', { href: '#/events', i18n: 'events.see_all' }))));
   }
   // Who sees a hidden event is its business's admins' to change (hidden events 09), so the edit form asks for your role,
@@ -5248,7 +5930,7 @@ async function businessesView(which) {
     onData: () => {
       const s = table && table.state; if (!s) return;
       const want = '#/contacts/businesses' + (s.status && s.status !== 'all' ? '/' + s.status : '');
-      if (nav.live() && location.hash !== want) history.replaceState(null, '', want);   // never once the member has moved on
+      nav.address(want);   // never once the member has moved on
     }
   });
   // a tap anywhere on a row (not on a link or button in it) opens the business's page
@@ -5298,7 +5980,7 @@ function businessCardView(b) {
       h('div', { class: 'mycard-head' }, logoBox(b.logo_path, b.name, 'lg'),
         h('div', { class: 'mycard-id' }, h('h1', { class: 'profname', text: b.name }), h('p', { class: 'hint', text: ['@' + b.handle, b.city].filter(Boolean).join(' · ') }))),
       canvas,
-      h('p', { class: 'typed small', text: t('biz.scan', { name: b.name }) })),
+      h('p', { class: 'scanline', text: t('biz.scan', { name: b.name }) })),
     shareTools(url, b.name, canvas, b.handle + '-qr.png', 'biz.print_poster', null, null, 'business'));
 }
 
@@ -5313,8 +5995,8 @@ async function toCurrentHandle(nav, handle, rest) {
   nav.swap(rest(data.handle)); return true;
 }
 // The "not found" page, unless the handle is an old one (then it moves on), or that couldn't be checked (Try again).
-async function bizMissing(handle, rest, retry) {
-  const nav = here(), { page } = nav;
+async function bizMissing(handle, rest, retry, card) {   // card: its card's address, so it's said where the card would be
+  const nav = here(), page = card ? (...kids) => nav.instead(t('biz.showing', { name: decodeOr(handle) || '' }), ...kids) : nav.page;
   const moved = await toCurrentHandle(nav, handle, rest);
   if (moved === true) return;
   if (moved) { console.error(moved); return page(h('section', { class: 'card pinned', role: 'alert' }, h('p', { class: 'typed', i18n: 'bizpage.load_failed' }),
@@ -5326,8 +6008,10 @@ async function businessView(handle, mode) {
   const nav = here(), { page } = nav;
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const { data: rows, error } = await (isUuid(handle) ? sb.from('businesses').select('*').eq('id', handle) : sb.from('businesses').select('*').ilike('handle', handle)).limit(1);
+  if (error && mode === 'card') return nav.instead(t('biz.showing', { name: decodeOr(handle) || '' }), h('section', { class: 'card pinned', role: 'alert' }, h('p', { class: 'typed', i18n: 'bizpage.load_failed' }),
+    h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => businessView(handle, mode)) })));
   if (error) return fail(error);
-  const b = rows && rows[0]; if (!b) return nav.run(() => bizMissing(handle, hd => '#/b/' + encodeURIComponent(hd) + (mode ? '/' + mode : ''), () => nav.run(() => businessView(handle, mode))));
+  const b = rows && rows[0]; if (!b) return nav.run(() => bizMissing(handle, hd => '#/b/' + encodeURIComponent(hd) + (mode ? '/' + mode : ''), () => nav.run(() => businessView(handle, mode)), mode === 'card'));
   if (mode === 'card') return nav.run(() => businessCardView(b));
   const [{ data: team, error: teamErr }, { data: follow }, { data: parent }, { data: offices }, { data: evs, error: evsErr }, { data: followers }] = await Promise.all([
     readTwice(() => sb.from('business_members').select('*').eq('business_id', b.id)),
@@ -6051,9 +6735,10 @@ async function profileFor(x) {
   return null;
 }
 async function passCardView(x) {
-  const nav = here(), { page } = nav;
+  const nav = here();
+  const instead = (who, ...kids) => nav.instead(t('member.showing_card', { name: who }), ...kids);
   const p = await profileFor(x);
-  if (!p) return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
+  if (!p) return instead(decodeOr(x) || '', h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
   const name = p.first_name || p.handle, back = '#/m/' + encodeURIComponent(p.handle);
   let pass = null;
   for (let i = 0; i < 3; i++) {
@@ -6061,7 +6746,7 @@ async function passCardView(x) {
     if (!error) { pass = data; break; }
     await new Promise(r => setTimeout(r, 700 * (i + 1)));
   }
-  if (!pass) return page(h('section', { class: 'card pinned' }, h('p', { class: 'typed', text: t('member.no_pass', { name }) }), h('p', {}, h('a', { href: back, i18n: 'common.back' }))));
+  if (!pass) return instead(name, h('section', { class: 'card pinned' }, h('p', { class: 'typed', text: t('member.no_pass', { name }) }), h('p', {}, h('a', { href: back, i18n: 'common.back' }))));
   const card = { id: pass.card_id, code: pass.code };
   // Each show, send and copy gets its own tag, so whoever connects through it sees you introduced them
   const link = method => ownLink(pass.handle, card, 'pass_' + method);
@@ -6075,7 +6760,7 @@ async function passCardView(x) {
           h('p', { class: 'handle', text: '@' + p.handle }),
           p.roles ? h('p', { class: 'typed', text: p.roles }) : null)),
       canvas,
-      h('p', { class: 'typed small', text: t('member.pass_scan', { name, me: me.first_name || me.handle }) })),
+      h('p', { class: 'scanline', text: t('member.pass_scan', { name, me: me.first_name || me.handle }) })),
     shareTools(url, fullName(p), canvas, p.handle + '-card.png', 'card.print', link, ['send'], 'pass'),
     h('p', { class: 'hint center', text: t('member.pass_note', { name }) }));
 }
@@ -6250,12 +6935,14 @@ async function yourFeedbackView(justSent) {
 // Opened signed in (signed out, the sign-in comes first and brings you back here). Confirms at once; a link that
 // doesn't work for any reason says only that. A connection that fails is tried again and never looks like a dead link.
 async function workEmailConfirmView(token) {
-  const nav = here(), { page } = nav;
+  const nav = here(), { page } = nav, still = sameMember();   // still: opened as this member, never tried again as another
   page(h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'work_confirm.checking' })));
   let res = null;
   for (let i = 0; i < 3 && !res; i++) {
     const { data, error } = /^[0-9a-f-]{36}$/i.test(token || '') ? await sb.rpc('work_email_confirm', { p_token: token }) : { data: { status: 'dead' }, error: null };
+    if (!still()) return;
     if (!error && data) res = data; else await new Promise(r => setTimeout(r, 700 * (i + 1)));
+    if (!still()) return;
   }
   if (!res) return page(h('section', { class: 'card pinned', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
     h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => workEmailConfirmView(token)) }))));
@@ -6308,8 +6995,7 @@ async function settingsView() {
   // With no birthday saved (and only when that's known) the line says so, with the way to add one
   const birthdayHint = [t('settings.birthday_shown_hint')];
   if (privLoaded && !(priv && priv.birth_day && priv.birth_month)) {
-    const [before, after] = t('settings.birthday_none').split('{link}');
-    birthdayHint.push((locale() === 'ja' ? '' : ' ') + before, h('a', { href: '#/profile/edit', i18n: 'settings.birthday_add' }), after);
+    birthdayHint.push(sentenceGap(), ...withLink('settings.birthday_none', h('a', { href: '#/profile/birthday', i18n: 'settings.birthday_add' })));
   }
   // Account: sign-in email (Supabase sends a confirmation link) and language
   const email = (session.user && session.user.email) || '';
@@ -6359,14 +7045,8 @@ async function settingsView() {
       h('div', { class: 'settwo' },
         h('div', {},
           h('h2', { i18n: 'settings.account' }), emailRow, emailNote, langRow,
-          h('h2', { i18n: 'settings.privacy' }),
-          label('profile.find_heading'), findControl(me, { save: async v => {
-            const { error } = await sb.from('profiles').update(v).eq('id', me.id);
-            if (error) return notKept(error);
-            Object.assign(me, v);
-            if (v.find_level) { me.searchable = v.find_level === 'anyone'; track('find_level_' + v.find_level); } else track('setting_find_by_email' + (v.find_by_email ? '_on' : '_off'));
-            return true;
-          } }),
+          h('h2', { id: 'privacy', i18n: 'settings.privacy' }),
+          label('profile.find_heading'), findControl(me, { save: saveFind }),
           switchRow(t('profile.auto_accept'), me.auto_accept, on => saveCol('auto_accept', on), t('profile.auto_accept_hint')),
           label('settings.your_card'),
           switchRow(t('settings.pass_on'), me.pass_on, on => saveCol('pass_on', on)),
@@ -6914,9 +7594,10 @@ const ROUTES = [
   { path: 'b/:handle/:sub?', view: p => businessView(p.handle, p.sub),
     signedOut: p => { if (!session) noteDoor({ b: (decodeOr(p.handle) || '').replace(/^@/, '') }); return false; },
     held: p => !p.sub && (location.replace('business.html?h=' + encodeURIComponent((decodeOr(p.handle) || '').replace(/^@/, ''))), true) },
-  // the form opens only with your private details read, so it never shows (and saves) empty ones (ticket 38)
-  { path: 'profile/edit', view: () => { const nav = here(); return privReady().then(ok => ok ? nav.run(() => profileView(false)) : nav.page(loadFailedCard(() => render()))); } },
-  { path: 'profile', view: () => profileReadView() },
+  { path: 'profile/edit', view: () => location.replace('#/profile') },   // the long form's old address
+  { path: 'profile/name', view: () => profileNameView() },
+  { path: 'profile/work', view: () => profileWorkView() },
+  { path: 'profile/:sub?', view: p => profileReadView(p.sub) },   // birthday opens that section
   // Admin: the screens in admin.js and wire_admin.js load only now, after the code check (laterScreen)
   { path: 'admin/feedback', admin: true, office: true, view: () => adminScreen('feedbackInboxView') },
   { path: 'admin/reports', admin: true, office: true, view: () => laterScreen('areports', 'reportsView') },   // the office account only, as Private events
@@ -6938,7 +7619,7 @@ const ROUTES = [
   { path: 'work-email/:token', view: p => workEmailConfirmView(p.token) },
   { path: 'feedback', view: () => yourFeedbackView() },
   { path: 'settings/feedback', view: () => yourFeedbackView() },
-  { path: 'settings/:sub?', view: p => { const nav = here(); return settingsView().then(() => { if (p.sub === 'emails' && nav.live()) { const el = document.getElementById('emails'); if (el) el.scrollIntoView(); } }); } },
+  { path: 'settings/:sub?', view: p => { const nav = here(); return settingsView().then(() => { if (['emails', 'privacy'].includes(p.sub) && nav.live()) { const el = document.getElementById(p.sub); if (el) el.scrollIntoView(); } }); } },
   { path: 'help/:slug?/:anchor?', open: true, office: true, view: p => p.slug ? helpArticleView(p.slug, p.anchor) : helpHomeView() },
 ];
 function matchRoute(parts) {
@@ -6967,11 +7648,11 @@ const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions
   rpc: askFirst(adminAwake, rpcTwice) };
 function rpcWithin(fn, args, signal) { return sb.rpc(fn, args).abortSignal(signal); }   // for db.js's read and sendSame, which end a slow try
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261231171209'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261231191820'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261231171209'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261231191820'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
-  areports: { load: () => import('./areports.js?v=20261231171209'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
+  areports: { load: () => import('./areports.js?v=20261231191820'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
     here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {
@@ -7005,7 +7686,10 @@ function notFoundView() {
 // ones go stale, and after each of its own awaits a render that has gone stale stops.
 async function render() {
   const nav = startNav();
-  const parts = route(), [r, arg] = parts, hit = matchRoute(parts), row = hit ? hit.row : {};
+  if (nav.over && !nav.base) return nav.over.nav.resume();   // a card closing over its page
+  if (SHOWS.test(location.hash)) { if (wideShow() && pageUnder()) nav.stay(0); }   // a card, over the page that's there
+  else if (showing) { const back = pageAt === (location.hash || '#/profile'), from = showAt; closeShow(); if (back) nav.stay(window.scrollY, from); }
+  const parts = partsOf(location.hash), [r, arg] = parts, hit = matchRoute(parts), row = hit ? hit.row : {};
   if (!session && row.open) return nav.run(() => row.view(hit.p));
   if (!session && row.signedOut && nav.run(() => row.signedOut(hit.p))) return;
   if (!session && closed) return nav.run(() => closedView());
@@ -7021,7 +7705,7 @@ async function render() {
     // back here only when the database says member: true, so this can't bounce.
     if (row.signedOut && nav.run(() => row.signedOut(hit.p))) return;
     const { data: ok } = await sb.rpc('am_i_approved');
-    return nav.run(() => ok ? profileView(true) : waitingView());
+    return nav.run(() => ok ? profileView() : waitingView());
   }
   if (me && moreReads && !row.card) { await moreReads; if (!nav.live()) return; }   // left over from opening on a card
   if (me && me.deleting_at && !row.card) return nav.run(() => deletingView());
@@ -7078,16 +7762,20 @@ async function render() {
     if (event === 'SIGNED_OUT') dropSignedInPendingCard();   // an expired session, another tab: a card kept signed out stays
     const was = !!session; session = s;
     if (s) closed = false;   // somebody has signed in here since
-    if (dropStory && !(s && me && s.user.id === me.id)) dropStory();   // another member, or none: the last one's story answers leave the screen
+    if (dropOpen && !(s && me && s.user.id === me.id)) dropOpen();   // another member, or none: what the last one had open leaves the screen
     if (s) codeSentTo = null;   // signed in: whoever signs in here next starts at the email step
     if (s && !was) { await untilLoaded(firstReads, readsShow); if (held) return; if (me) { startTracking(); flushShares(); syncTimezone(me.id); } if (closed || !goNext()) render(); }
     if (!s && was) { stopTracking(); me = priv = null; privLoaded = false; moreReads = null; render(); }
   });
   let lastHash = location.hash;
-  window.addEventListener('hashchange', () => {
-    if (leaveGuard && leaveGuard() && !confirm(t('edit.leave'))) { history.replaceState(null, '', lastHash || '#/'); return; }
+  window.addEventListener('hashchange', e => {
+    if (e.oldURL && !navNow.base) navNow.at = new URL(e.oldURL).hash || '#/profile';   // a page can have changed its own address
+    const stays = !!beneath();   // a card opening over this page, or closing: nothing is left, so nothing is asked
+    if (!stays && leaveGuard && leaveGuard() && !confirm(t('edit.leave'))) { history.replaceState(null, '', lastHash || '#/'); return; }
     const leftCard = lastHash.startsWith('#/scan/');   // no profile yet: from the card to the profile form, and back
-    leaveGuard = null; lastHash = location.hash;
+    if (!stays) leaveGuard = null;
+    lastHash = location.hash;
+    if (!SHOWS.test(location.hash)) { document.body.classList.remove('showing'); keepAwake(false); }
     if ((session && me) || !session || held || leftCard || onCard()) render();   // signed out: help pages and sign-in
   });
   window.addEventListener('beforeunload', e => { if (leaveGuard && leaveGuard()) { e.preventDefault(); e.returnValue = ''; } });

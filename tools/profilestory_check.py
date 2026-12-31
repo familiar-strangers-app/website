@@ -1,8 +1,9 @@
 # "What's your story?" on your profile (new-look 82b): two answers, for someone introducing you.
-#  - closed: one line under the heading, last on the page, the same whether or not anything is written; not on the edit form
+#  - closed: one line under the heading, last on the page but the foot line, the same whether or not anything is written; not on the page for your name
 #  - it opens in place: no boxes and no Save until the read has answered; a failed read offers Try again and never boxes
 #  - "50 left" down to "0 left" under a box, nothing before; placeholders; ticks start off
-#  - Save sends the id, the two answers and the two ticks, an empty box as null, then closes; a failed save keeps what was
+#  - Save sends the id and only what was changed, an empty box as null, then closes (nothing changed: nothing is sent), so
+#    what another device saved while it was open stays; a failed save keeps what was
 #    typed; Cancel drops it; leaving with something typed asks first
 #  - another member signing in in the same tab never sees the last one's answers
 #  - the old answers (about, interests, hosting, sharing) are on no screen and in no profiles read or write
@@ -71,12 +72,10 @@ with sync_playwright() as p:
             ctx.close()
         check(W, looks[0] == looks[1], 'closed looks different once something is written', looks)
         heads = [x.strip() for x in pg.locator('main h2').all_text_contents()]
-        check(W, heads[-1] == 'What’s your story?' and 'About' in heads and heads[-2] == 'Ways to reach me', 'the headings', heads)
-        o = pg.evaluate("""() => { const y = e => e.getBoundingClientRect(), hint = [...document.querySelectorAll('main p.hint')].find(p => p.textContent.startsWith('Changes save as you go.'));
-          const s = document.querySelector('.story'), l = y(document.querySelector('.storyopen')), c = y(s);
-          return { above: y(hint).bottom <= y(s.querySelector('h2')).top, last: s === s.parentElement.lastElementChild, full: Math.abs(l.width - c.width) < 1, tall: l.height, gap: l.top - y(s.querySelector('h2')).bottom, size: getComputedStyle(document.querySelector('.storyopen')).fontSize }; }""")
-        check(W, o['above'], '"Changes save as you go" is not above the story heading')
-        check(W, o['last'] and o['full'] and o['tall'] >= 40, 'the closed line is not last, full width and tall enough', o)
+        check(W, heads[-1] == 'What’s your story?' and 'Ways to reach me' in heads, 'the headings', heads)
+        o = pg.evaluate("""() => { const y = e => e.getBoundingClientRect(), s = document.querySelector('.story'), l = y(document.querySelector('.storyopen')), c = y(s);
+          return { last: s.nextElementSibling.matches('.mypage-foot') && s.nextElementSibling === s.parentElement.lastElementChild, full: Math.abs(l.width - c.width) < 1, tall: l.height, gap: l.top - y(s.querySelector('h2')).bottom, size: getComputedStyle(document.querySelector('.storyopen')).fontSize }; }""")
+        check(W, o['last'] and o['full'] and o['tall'] >= 40, 'the closed line is not last but the foot line, full width and tall enough', o)
         check(W, [round(o['gap']), o['size'], round(o['tall'])] == ([10, '13px', 60] if W < 900 else [16, '14px', 40]), 'the closed line is not as drawn', o)
         text = pg.locator('main').inner_text()
         for gone in ('OLDANSWER', 'OLDGIG', 'Sync pitching', 'hosting an event', 'share your knowledge', 'Add what you do'):
@@ -97,9 +96,21 @@ with sync_playwright() as p:
         check(W, boxes(pg).first.input_value() == 'Finding the song', 'opening again after Cancel shows what was typed')
         # an emptied box is sent as null
         boxes(pg).first.fill(''); save(pg).click(); pg.wait_for_timeout(300)
-        check(W, sent(pg) == [{**STORY, 'good_at': None}], 'an emptied box', sent(pg))
+        check(W, sent(pg) == [{'id': 'u1', 'good_at': None}], 'an emptied box', sent(pg))
         pg.evaluate("location.hash = '#/contacts'"); pg.wait_for_timeout(300)
         check(W, len(pg.asked) == 1 and pg.url.endswith('#/contacts'), 'leaving after a save asks', pg.asked)
+        ctx.close()
+
+        # changed on another device while it's open: only what was changed here is sent, so theirs stays; nothing changed, nothing sent
+        ctx, pg = open_page(W, [STORY]); press(pg)
+        pg.evaluate("Object.assign(window.__MOCK.tables.profile_story[0], { how_got_good: 'From the other device', good_at_show: false })")
+        boxes(pg).first.fill('Hearing it early'); save(pg).click(); pg.wait_for_timeout(300)
+        now = pg.evaluate('window.__MOCK.tables.profile_story[0]')
+        check(W, [now[k] for k in ('good_at', 'how_got_good', 'good_at_show', 'how_got_good_show')] == ['Hearing it early', 'From the other device', False, False], 'a save here put back what another device changed', now)
+        press(pg); n = len(sent(pg)); save(pg).click(); pg.wait_for_timeout(300)
+        check(W, shut(pg) and len(sent(pg)) == n, 'a save with nothing changed sent something', sent(pg)[n:])
+        press(pg); boxes(pg).nth(1).fill('x'); boxes(pg).nth(1).fill('From the other device'); pg.locator('.storybox input[type=checkbox]').nth(1).check(); save(pg).click(); pg.wait_for_timeout(300)
+        check(W, sent(pg)[n:] == [{'id': 'u1', 'how_got_good_show': True}], 'a tick alone', sent(pg)[n:])
         ctx.close()
 
         # the read held back: no boxes and no Save until it answers; then empty boxes
@@ -118,7 +129,7 @@ with sync_playwright() as p:
         check(W, pg.locator('.storybox .count').count() == 0, "today's n / max counter shows")
         check(W, pg.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'the page scrolls sideways')
         d = panel(pg).evaluate("e => [getComputedStyle(e).lineHeight, ...[...e.querySelectorAll('.btns .btn')].flatMap(x => [getComputedStyle(x).fontSize, x.getBoundingClientRect().height])]")
-        check(W, d == ['20.3px', '13px', 40, '13px', 40], 'the panel is not as drawn: line height, Cancel, Save', d)
+        check(W, d == (['20.3px', '14px', 42, '14px', 42] if W >= 900 else ['20.3px', '13px', 40, '13px', 40]), 'the panel is not as drawn: line height, Cancel, Save', d)
         # the counter
         left = pg.locator('.storyleft').first
         for n, want in ((249, ''), (250, '50 left'), (282, '18 left'), (299, '1 left'), (300, '0 left')):
@@ -135,7 +146,7 @@ with sync_playwright() as p:
         save(pg).click(); pg.wait_for_timeout(200)
         check(W, save(pg).is_disabled() and boxes(pg).first.is_disabled(), 'Save can be pressed again while it runs')
         pg.evaluate("window.__release('save profile_story')"); pg.wait_for_timeout(300)
-        check(W, sent(pg) == [{'id': 'u1', 'good_at': 'Hearing a rough cut', 'how_got_good': None, 'good_at_show': True, 'how_got_good_show': False}], 'what Save sends', sent(pg))
+        check(W, sent(pg) == [{'id': 'u1', 'good_at': 'Hearing a rough cut', 'good_at_show': True}], 'what Save sends', sent(pg))
         check(W, shut(pg) and pg.locator('.flash').inner_text() == 'Saved', 'a save does not close the panel and say so')
         check(W, pg.evaluate("!JSON.stringify({ ...localStorage, ...sessionStorage }).includes('Hearing')"), 'an answer is kept in the browser')
         # a failed save keeps the panel and what was typed; the next one sends what is there then
@@ -143,7 +154,7 @@ with sync_playwright() as p:
         boxes(pg).nth(1).fill('First try'); pg.evaluate('window.__upsertFail = { profile_story: 1 }')
         save(pg).click(); pg.wait_for_timeout(300)
         check(W, boxes(pg).count() == 2 and boxes(pg).nth(1).input_value() == 'First try' and save(pg).is_enabled(), 'a failed save lost the panel or the words')
-        check(W, pg.locator('.flash.bad').count() == 1, 'a failed save says nothing')
+        check(W, pg.locator('.storybox [role=alert]:visible').all_inner_texts() == [EN['common.error']], 'a failed save says nothing in the section')
         pg.evaluate("location.hash = '#/contacts'"); pg.wait_for_timeout(200)
         check(W, len(pg.asked) == 1 and pg.url.endswith('#/profile'), 'leaving after a failed save does not ask', pg.asked)
         boxes(pg).nth(1).fill('Second try'); save(pg).click(); pg.wait_for_timeout(300)
@@ -178,8 +189,8 @@ with sync_playwright() as p:
                 else: check(W, boxes(pg).count() == 0 and save(pg).count() == 0, "boxes on the last member's page")
                 ctx.close()
 
-        # the edit form: no story section, no old questions; its save sends none of the four
-        ctx, pg = open_page(W, path='#/profile/edit')
+        # the name and photo page: no story section, no old questions; its save sends none of the four
+        ctx, pg = open_page(W, path='#/profile/name')
         text = pg.locator('main').inner_text().lower()
         check(W, pg.locator('.story').count() == 0 and 'your story' not in text, 'the story is on the edit form')
         check(W, pg.locator('main form textarea').count() == 0 and pg.locator('main form input[type=radio]').count() == 0, 'old questions on the edit form')

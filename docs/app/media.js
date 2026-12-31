@@ -2,9 +2,9 @@
 // Everything is resized on the phone before upload, which also drops hidden
 // location data. Any shape of picture works: croppers let you zoom out to fit
 // the whole thing, and logos and posters keep their own shape.
-import { sb, h, hintFor, safeUrl } from './lib.js?v=20261231171209';
-import { t } from './i18n.js?v=20261231171209';
-import { read, sendSame } from './db.js?v=20261231171209';
+import { sb, h, hintFor, safeUrl } from './lib.js?v=20261231191820';
+import { t } from './i18n.js?v=20261231191820';
+import { read, sendSame } from './db.js?v=20261231191820';
 
 const cfg = window.FS_CONFIG || {};
 export const mediaUrl = p => p && /^[a-z]\/[0-9a-f-]{36}\/[A-Za-z0-9_.-]+$/.test(p) ? cfg.SUPABASE_URL + '/storage/v1/object/public/media/' + p : null;
@@ -141,7 +141,7 @@ export async function picturesStanding(paths) {
 }
 
 // A picture field. Nothing uploads until the form is saved: call el.commit(prefix, id).
-export function imageField({ label, path, mode = 'crop', aspect = 1, round = false, max = 1600, keepAlpha = false, hint, shape }) {
+export function imageField({ label, path, mode = 'crop', aspect = 1, round = false, max = 1600, keepAlpha = false, hint, shape, choose: chooseKey = 'media.choose', tooBig = 'media.cant_read', cantRead = 'media.cant_read' }) {
   let blob = null, removed = false;
   const preview = h('div', { class: 'imgprev ' + (shape || (round ? 'round' : mode === 'fit' ? 'fit' : 'wide')) });
   const none = () => preview.replaceChildren(h('span', { class: 'hint', i18n: 'media.none' }));
@@ -153,13 +153,13 @@ export function imageField({ label, path, mode = 'crop', aspect = 1, round = fal
     if (!f) return;
     let b = null;
     try { b = mode === 'crop' ? await cropper(f, { aspect, round, outW: round ? 600 : 1600 }) : await fitImage(f, max, keepAlpha); }
-    catch (x) { err.textContent = t('media.cant_read'); return; }
+    catch (x) { err.textContent = t(x && x.message === 'too big' ? tooBig : cantRead); return; }   // the 25 MB in media.too_big is loadImage's
     if (!b) return;
     blob = b; removed = false; show(URL.createObjectURL(b)); rm.hidden = false;
     el.dispatchEvent(new CustomEvent('imgchange', { detail: { blob } }));
   } });
   const rm = h('button', { type: 'button', class: 'link', i18n: 'common.remove', hidden: !path, onclick: () => { blob = null; removed = true; show(null); rm.hidden = true; el.dispatchEvent(new CustomEvent('imgchange', { detail: { blob: null } })); } });
-  const choose = h('button', { type: 'button', class: 'btn small ghost', i18n: 'media.choose', onclick: () => input.click() });
+  const choose = h('button', { type: 'button', class: 'btn small ghost', i18n: chooseKey, onclick: () => input.click() });
   const el = h('div', { class: 'f imgfield' }, label ? h('span', { i18n: label }) : null, preview,
     h('div', { class: 'btns' }, choose, rm, input),
     hint ? hintFor(choose, hint, null, 'p') : null, err);

@@ -27,9 +27,9 @@ with sync_playwright() as p:
         check(f'{w}: share icon on the event', share.count() == 1)
         share.first.click(); pg.wait_for_timeout(800)
         check(f'{w}: show view opens', pg.locator('.showmode .showcard').count() == 1 and 'Northside showcase' in pg.locator('.showcard').inner_text())
-        tag = pg.locator('.showtop .tag')
+        tag = pg.locator('.showtop .showname')
         check(f'{w}: the event keeps its label, without "Screen stays on"', tag.count() == 1 and tag.text_content().strip() == 'Showing event'
-              and 'Screen stays on' not in pg.locator('main').text_content(), tag.text_content() if tag.count() else '')
+              and 'Screen stays on' not in pg.locator('.showmode').text_content(), tag.text_content() if tag.count() else '')
         check(f'{w}: QR points at the public event page', (pg.evaluate('window.__qr') or '').endswith('/app/event.html?id=' + ev['id']), pg.evaluate('window.__qr'))
         pg.screenshot(path=f'/tmp/k/event_card_{w}.png', full_page=True)
         with pg.expect_download() as dl:
@@ -39,10 +39,10 @@ with sync_playwright() as p:
         if w == 390: open('/tmp/k/event_image.png', 'wb').write(data)
         pg.locator('.showtop a.iconbtn').click(); pg.wait_for_timeout(600)
         check(f'{w}: close goes back to the event', pg.url.endswith('#/event/' + ev['id']) and pg.locator('.showmode').count() == 0)
-        # dec-design 01: your own card shows no tag line at all
+        # new-look 04: your own card is called "My card", and says nothing about the screen
         pg.goto(BASE + '/app/#/card'); pg.wait_for_timeout(1000)
-        check(f'{w}: your own card has no tag line', pg.locator('.showmode .showcard').count() == 1 and pg.locator('.showtop .tag').count() == 0
-              and 'Screen stays on' not in pg.locator('main').text_content() and 'Showing my card' not in pg.locator('main').text_content(), pg.locator('.showtop').text_content() if pg.locator('.showtop').count() else '')
+        check(f'{w}: your own card is “My card”', pg.locator('.showmode .showcard').count() == 1 and pg.locator('.showtop .showname').inner_text() == 'My card'
+              and 'Screen stays on' not in pg.locator('.showmode').text_content() and 'Showing my card' not in pg.locator('.showmode').text_content(), pg.locator('.showtop').text_content() if pg.locator('.showtop').count() else '')
         check(f'{w}: no page errors', not errs, str(errs))
         ctx.close()
     b.close()

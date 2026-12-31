@@ -254,7 +254,8 @@ EXTRA = {('profiles', 'insert'): 'id onboard_started_at ' + PROFILE,
          ('event_series', 'update'): 'cover_path poster_path partners look poster_line venue_business_id lat lng rev', ('businesses', 'update'): 'logo_path',
          ('offline_contacts', 'insert'): 'name company roles email notes links', ('offline_contacts', 'update'): 'name company roles email notes links',
          ('met_at', 'insert'): 'owner member_id offline_id event_id log_event_id',
-         ('work_emails', 'update'): 'title business_id position business_typed said_no_to',   # the last two ahead of the app (new-look 93; new-look 04 writes them)
+         ('work_emails', 'update'): 'title business_id business_typed said_no_to',   # only what changed is sent (new-look 04)
+         ('profile_story', 'upsert'): 'id good_at how_got_good good_at_show how_got_good_show',   # the same
          ('business_follows', 'update'): 'event_invites news jobs creative'}
 # The two lists below excuse sites the reader can't see, each with how many such sites its file has and why. More or
 # fewer sites than the count stops the build (lines move with every edit, so they aren't the key): an entry excuses

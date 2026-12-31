@@ -174,7 +174,7 @@ with sync_playwright() as p:
     c, pg = first_open(FAIL, path='#/m/leo/card')
     c.grant_permissions(['clipboard-read', 'clipboard-write'])
     tag = tag_of(pg.evaluate('window.__qr') or '')
-    pg.locator('.acts .act', has_text='Copy link').click(); pg.wait_for_timeout(2200)
+    pg.locator('.linkbox .copy').click(); pg.wait_for_timeout(2200)
     copied = tag_of(pg.evaluate('navigator.clipboard.readText()'))
     k = {e['tag']: e for e in kept(pg)}
     check('pass-on: show and copy are both kept', tag in k and copied in k and k[tag]['method'] == 'pass_show' and k[copied]['method'] == 'pass_copy'

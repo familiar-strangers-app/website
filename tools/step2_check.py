@@ -49,14 +49,14 @@ with sync_playwright() as p:
     # show Leo's card
     pg.goto(BASE + '/app/#/m/leo/card'); pg.wait_for_timeout(1200)
     qr = pg.evaluate('window.__qr') or ''
-    txt = pg.locator('main').inner_text()
+    txt = pg.locator('.showmode').inner_text()   # a pop-up on a computer (new-look 04)
     check('passed-on QR uses Leo\'s code with a tag', 'k=' + LEOCODE in qr and 'h=leo' in qr and tag_of(qr), qr)
     shares = rpcs(pg, 'record_share')
     check('recorded as a pass-on show', any(s['p_method'] == 'pass_show' and s['p_card'] == 'card-leo' and s['p_tag'] == tag_of(qr) for s in shares), shares)
     check('says Tim introduced them', 'It shows Tim introduced you' in txt and 'lets contacts pass this card on' in txt, txt[:300])
     check('only Send and Copy link, no Save QR or Print', 'Save QR' not in txt and 'Print' not in txt and 'Send' in txt and 'Copy link' in txt)
     check('screen stays on while showing', pg.evaluate("document.body.classList.contains('showing')"))
-    pg.locator('.acts .act', has_text='Copy link').click(); pg.wait_for_timeout(300)
+    pg.locator('.linkbox .copy').click(); pg.wait_for_timeout(300)
     copied = pg.evaluate('navigator.clipboard.readText()')
     check('copied link gets its own pass tag', any(s['p_method'] == 'pass_copy' and s['p_tag'] == tag_of(copied) for s in rpcs(pg, 'record_share')) and tag_of(copied) != tag_of(qr))
     check('no new code made for Leo', not rpcs(pg, 'new_card_codes') and not rpcs(pg, 'new_card_token'))
@@ -69,7 +69,7 @@ with sync_playwright() as p:
     txt = pg.locator('main').inner_text()
     check('no pass-on button when Leo hasn\'t allowed it', "Show Leo's card" not in txt and 'in common' not in txt)
     pg.goto(BASE + '/app/#/m/leo/card'); pg.wait_for_timeout(900)
-    check('going to the address anyway explains, no QR', "can't be passed on" in pg.locator('main').inner_text())
+    check('going to the address anyway explains, no QR', "can't be passed on" in pg.locator('dialog.showdlg' if int(size) >= 900 else 'main').inner_text() and pg.locator('.showcard, .qr').count() == 0)   # a pop-up over the page on a computer
     c.close()
 
     # card page: someone passed it on
