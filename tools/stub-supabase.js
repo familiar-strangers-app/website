@@ -963,19 +963,20 @@ const derived = {
     if (S.kept) S.kept = S.kept.filter(x => x.id !== a.p_kept);
     return { state: 'off_hold' };
   },
-  // As 20261230233501_account_closing.sql answers. The reports about them go with the account. S.accountsClosed: the ids
+  // As 20261230233501_account_closing.sql and 20261231100001_hold_last_answers.sql answer. The reports about them go with the account. S.accountsClosed:
+  // the ids. S.deadEmail = true: their address is known not to work
   admin_account_close(a) {
     if (!readsReports()) return raised('admins only');
     if ((S.accountsClosed = S.accountsClosed || []).includes(a.p_member)) return { state: 'closed', already: true };
     const again = joinedNow(a.p_member), x = again || (S.reports || []).find(r => r.about_id === a.p_member); if (!x) return raised('no such member', 'P0002');
     if (!again && !holdOn(a.p_member)) return raised('not on hold', '22023');
     if ((x.only_admin || []).length) return { state: 'only_admin', count: x.only_admin.length, businesses: x.only_admin };
-    const plain = s => String(s || '').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim().normalize('NFC');
+    const plain = s => String(s || '').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim().normalize('NFC').toLowerCase();
     if (plain(a.p_name) !== plain(x.about)) return raised('wrong name', '22023');
     S.accountsClosed.push(a.p_member); if (S.holds) delete S.holds[a.p_member];
     if (again) Object.assign(again, { kind: 'kept', id: 'kept-' + again.id, about: null, about_first: null, about_id: null, sent_at: again.deleted_at });   // the kept row is back
     S.reports = S.reports.filter(r => r.about_id !== a.p_member);
-    return { state: 'closed' };
+    return S.deadEmail ? { state: 'closed', email: 'not_sent' } : { state: 'closed' };
   },
   my_hold() { if (S.onHold && S.onHold.email_failed) return { on_hold: true, email_failed: true, deleting_at: S.onHold.deleting_at || null, until: null, kept_months: S.onHold.kept_months || null }; const p = (S.tables.profiles || []).find(x => S.session && x.id === S.session.user.id); return { on_hold: !!S.onHold, deleting_at: (S.onHold ? S.onHold.deleting_at : p && p.deleting_at) || null, until: (S.onHold || {}).until || null, kept_months: (S.onHold || {}).kept_months || null }; },
   // true only for someone on hold you have nothing to do with; by handle, only where the handle would find them
@@ -1483,11 +1484,18 @@ function hiddenEvent(name, data) {
   return data;
 }
 // What someone on hold gets from the calls a signed-out visitor may make (20261230225344_hold_answers.sql): on_hold beside what
-// a visitor sees, and no answer to an event
+// a visitor sees, and no answer to an event. A private event they're still going to (20261231100001_hold_last_answers.sql): the event a
+// test gives with visibility 'hidden', as someone going sees it, with no description
 function lookOnly(name, data) {
   if (!S.session || !S.onHold || S.noHolds) return data;
   if (name === 'guest_rsvp') return raised(HOLD.message, HOLD.code);
   if (!data || data.__error || !['open_card', 'public_business', 'public_event'].includes(name)) return data;
+  const e = S.rpc.public_event;
+  if (name === 'public_event' && data.private && e && e.visibility === 'hidden' && S.onHold.rsvp === 'going') {
+    const full = Object.assign({}, e); delete full.visibility;
+    return Object.assign(full, { on_hold: true, private_going: true, my_rsvp: 'going', member: false, members_only: true, signed_in: true, description: null,
+      translations: Object.fromEntries(Object.entries(e.translations || {}).map(([k, v]) => [k, { title: v.title }])) });
+  }
   return Object.assign({}, data, { on_hold: true }, name !== 'public_event' ? {} : { my_rsvp: S.onHold.rsvp || data.my_rsvp || null }, name !== 'public_event' || data.private ? {} : { member: false, address: (S.onHold.rsvp || data.my_rsvp) === 'going' ? data.address || null : null });
 }
 function rpcAnswer(name, args) {

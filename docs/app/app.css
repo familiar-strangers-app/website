@@ -1214,6 +1214,8 @@ dialog.reportdlg{position:fixed;inset:0;z-index:41;border:var(--line) solid var(
 .reportreply:focus{outline:none}
 .reportscrim.over{z-index:42}dialog.reportdlg.holdask{z-index:43;margin-top:90px;max-height:calc(100% - 106px)}
 .holdask h2{font:900 var(--text-head)/1.15 var(--head)}.holdask h2+p{margin-top:12px}.holdask .lbl{display:block;margin:16px 0 4px}
+/* what asks before a draft goes is over the box it's about, on a computer: under its top edge, and clear of the menu as it is */
+@media (min-width:700px){dialog.appdialog.overreport{margin-top:150px}}@media (min-width:900px){dialog.appdialog.overreport{left:260px}}
 dialog.reportdlg.holdask.closed{margin-top:150px;max-height:calc(100% - 166px)}   /* as drawn: lower than the questions */
 .holdask textarea{display:block;width:100%;border:var(--line) solid var(--ink);padding:10px 12px;font:var(--text)/1.5 var(--mono);color:var(--ink);background:var(--white);border-radius:var(--corner);resize:vertical}
 .holdask textarea+.hint{margin-top:8px}.reportdlg.holdask .reportend .warn{flex-basis:100%}.reportdlg.holdask h2+.hint{margin-top:8px}.reportend .btn[aria-disabled=true]{opacity:.45}

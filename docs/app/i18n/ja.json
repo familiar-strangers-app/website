@@ -3044,12 +3044,16 @@
   "reports.close_ask": "{name}さんのアカウントを完全に閉鎖しますか？",
   "reports.close_body": "元に戻すことはできません。{name}さんには「アカウントは閉鎖されました」とお知らせします。アカウントの削除と同じ扱いになり、{name}さんの投稿は退会したメンバーの投稿として残ります。",
   "reports.close_type": "確認のため「{name}」と入力してください",
-  "reports.close_hint": "{name}さんがビジネスのオーナーの場合は、ほかの管理者に引き継ぎをお願いします。",
+  "reports.close_hint": "{name}さんがビジネスの運営に関わっている場合は、ほかの管理者が引き続き運営します。",
   "reports.closed": "{name}さんのアカウントを閉鎖しました",
   "reports.closed_told": "{name}さんにメールでお知らせしています。管理ログに記録されています。",
+  "reports.closed_no_email": "{name}さんのアカウントを閉鎖しましたが、メールを送れませんでした。",
+  "reports.closed_logged": "管理ログに記録されています。",
   "reports.close_alone": "先に{names}の管理者がもう1人必要です",
   "reports.close_alone_two": "先に{names}の管理者がもう1人ずつ必要です",
   "reports.close_alone_more": "先に{count}件のビジネスの管理者がもう1人ずつ必要です",
   "reports.close_alone_body": "管理者は{name}さんだけです。ほかの管理者が決まるまで、アカウントは一時停止のままにできます。",
+  "reports.close_alone_body_two": "どちらも管理者は{name}さんだけです。ほかの管理者が決まるまで、アカウントは一時停止のままにできます。",
+  "reports.close_alone_body_more": "どのビジネスも管理者は{name}さんだけです。それぞれにほかの管理者が決まるまで、アカウントは一時停止のままにできます。",
   "reports.ok": "OK"
 }

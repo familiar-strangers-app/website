@@ -3044,12 +3044,16 @@
   "reports.close_ask": "Close {name}’s account for good?",
   "reports.close_body": "This can’t be undone. {name} gets told “Your account has been closed”. It’s the same as an account being deleted: {name}’s posts stay, as a former member’s.",
   "reports.close_type": "Type {name} to confirm",
-  "reports.close_hint": "If {name} owns a business, its other admins are asked to take it over.",
+  "reports.close_hint": "If {name} helps run a business, its other admins carry on.",
   "reports.closed": "{name}’s account is closed",
   "reports.closed_told": "We’re emailing {name}. It’s in the admin log.",
+  "reports.closed_no_email": "{name}’s account is closed, but we couldn’t email {name}.",
+  "reports.closed_logged": "It’s in the admin log.",
   "reports.close_alone": "{names} needs another admin first",
   "reports.close_alone_two": "{names} need another admin first",
   "reports.close_alone_more": "{count} businesses need another admin first",
   "reports.close_alone_body": "{name}’s the only one. The account can stay on hold until there’s another.",
+  "reports.close_alone_body_two": "{name}’s the only admin of both. The account can stay on hold until there’s another.",
+  "reports.close_alone_body_more": "{name}’s the only admin of all of them. The account can stay on hold until each has another.",
   "reports.ok": "OK"
 }

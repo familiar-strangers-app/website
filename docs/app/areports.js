@@ -31,8 +31,8 @@ const marks = r => h('span', { class: 'reportmarks' }, isKept(r) ? null : status
 // "28 December", with the year when it isn't this one: when a hold started
 const sinceDay = d => new Intl.DateTimeFormat(locale() === 'en' ? 'en-GB' : locale(), { day: 'numeric', month: 'long',
   ...(new Date(d).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }).format(new Date(d));
-// A name typed to confirm, as admin_account_close compares it: capital letters count; spaces around it or doubled, and which apostrophe, don't
-const asTyped = s => s.replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim().normalize('NFC');
+// A name typed to confirm, as admin_account_close compares it: capital letters, spaces around it or doubled, and which apostrophe, don't count
+const asTyped = s => s.replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim().normalize('NFC').toLowerCase();
 const notAllowed = e => !!e && (e.code === '42501' || /not allowed|admins only/i.test(e.message || ''));
 
 // The Reports page that is up now, with the report open on it (pop). An answer that comes late goes to this one, whichever
@@ -438,7 +438,7 @@ export async function reportsView() {
     // alone: the businesses with nobody else to run them. Closing waits until each has another admin
     const closeWaits = (d, alone) => sayOver('waits', alone.length === 1 ? t('reports.close_alone', { names: alone[0] })
       : alone.length === 2 ? t('reports.close_alone_two', { names: ctx.andList(alone) }) : t('reports.close_alone_more', { count: alone.length }),
-      t('reports.close_alone_body', { name: firstOf(d) }), toClose);
+      t(alone.length === 1 ? 'reports.close_alone_body' : alone.length === 2 ? 'reports.close_alone_body_two' : 'reports.close_alone_body_more', { name: firstOf(d) }), toClose);
     // Asks for the name first. The reports about them go with the account, this one too, so OK at the end closes it.
     // Nothing closes the question while it's being sent
     function askClose(d) {
@@ -477,8 +477,10 @@ export async function reportsView() {
       if (!pg) return null;
       if (now === 'closed') {
         pg.isGone(row.id);
-        if (!there) pg.heard.textContent = t('reports.closed', { name });
-        else { asks.shut(); sayOver('closed', t('reports.closed', { name }), t('reports.closed_told', { name }), () => dlg.close()); }
+        const unsent = r.state === 'answered' && r.data.email === 'not_sent', title = t(unsent ? 'reports.closed_no_email' : 'reports.closed', { name });   // closed all the same
+        if (there) { asks.shut(); sayOver('closed', title, t(unsent ? 'reports.closed_logged' : 'reports.closed_told', { name }), () => dlg.close()); }
+        else if (unsent) ctx.flash(title, 'bad long', 6000);
+        else pg.heard.textContent = title;
         return null;
       }
       if (now === 'off_hold' && ofHold(d)) {   // its row went with the hold
@@ -527,7 +529,7 @@ export async function reportsView() {
         async letGo() {
           if (asking) return false;
           asking = true;
-          const yes = !typed() || await appDialog({ title: t('wedit.throw_away_confirm'), ok: t('wedit.throw_away'), cancel: t('reports.keep_writing'), danger: true,
+          const yes = !typed() || await appDialog({ title: t('wedit.throw_away_confirm'), ok: t('wedit.throw_away'), cancel: t('reports.keep_writing'), danger: true, cls: 'overreport',
             okLast: true, opened: ({ ok }) => ok.previousElementSibling.focus() });   // Keep writing, the safe one, is first and has the focus
           asking = false;
           if (!el.isConnected) return false;   // the page went meanwhile
