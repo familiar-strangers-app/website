@@ -2847,9 +2847,9 @@ const once = run => async e => {
 const firstIn = box => [...box.querySelectorAll('a[href],button')].find(el => el.getClientRects().length);
 // on a person's page: the box about your request, else "Connected", else the first button (Connect)
 const personLands = () => document.querySelector('main .askbox') || document.querySelector('main .status.linked') || document.querySelector('main .actions .btn') || document.querySelector('main [role=alert] .btn');
-// The words that take a Connect or Save button's place where it stood
+// The words that take a Connect button's place where it stood
 function saidInstead(btn, cls, got, name) {
-  const key = { connected: 'member.connected', saved: 'member.saved', unavailable: 'block.unavailable', not_saved: 'block.save_unavailable' }[got] || 'contacts.requested';
+  const key = { connected: 'member.connected', unavailable: 'block.unavailable' }[got] || 'contacts.requested';
   const said = h('span', { class: cls + ' asksaid', role: 'status', tabindex: '-1', text: t(key, { name }) });
   btn.replaceWith(said); land(said);
 }
@@ -4961,52 +4961,22 @@ async function contactsView(kindArg) {
   // the requests came back after the member left the directory: draw nothing
   if (kindArg === 'everyone') return location.hash.split('?')[0] === '#/contacts/everyone' ? nav.run(() => directoryView(waiting.box, waiting.requests(), x => { everyone = x; })) : undefined;
 
-  // Other members you could connect with or save: shown under your own contacts while you search.
-  const others = h('div', { class: 'found' });
-  let lastQ = '';
-  const findOthers = async q => {
-    others.replaceChildren();
-    if (q.length < 2) return;
-    const still = () => q === lastQ && mine();
-    const failed = () => others.replaceChildren(h('h2', { i18n: 'contacts.other_members' }), couldnt(() => findOthers(q)));
-    const blocksAsk = blocksSoon(), { data, error } = await read(s => sb.rpc('find_member', { q }).abortSignal(s), null, still);
-    if (!still()) return;
-    if (error) return failed();
-    const rows = data || [], ids = rows.map(p => p.id);
-    const [{ data: out, error: e1 }, { data: inn, error: e2 }, blocked] = ids.length ? await Promise.all([
-      read(s => sb.from('connections').select('addressee,status').eq('requester', uid).in('addressee', ids).abortSignal(s), null, still),
-      read(s => sb.from('connections').select('requester,status').eq('addressee', uid).in('requester', ids).abortSignal(s), null, still),
-      blocksAsk]) : [{ data: [] }, { data: [] }];
-    if (!still()) return;
-    if (e1 || e2) return failed();   // where you two stand isn't known, so nothing is offered
-    // someone who asked you is Connect too: pressing it connects you, whether or not you'd pressed Not now
-    const status = Object.fromEntries([...(out || []).map(c => [c.addressee, c.status]), ...(inn || []).filter(c => c.status === 'accepted').map(c => [c.requester, c.status])]);
-    const fresh = rows.filter(p => status[p.id] !== 'accepted');
-    others.append(h('h2', { i18n: 'contacts.other_members' }));
-    if (!fresh.length) { others.append(h('p', { class: 'hint', text: t(/@.+\./.test(q) ? 'contacts.no_email_match' : 'contacts.no_match') })); return; }
-    others.append(h('ul', { class: 'plain' }, fresh.map(p => h('li', { class: 'result withpic' }, avatar(p), h('div', {},
-      h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })), p.aka ? h('span', { class: 'hint', text: ' (' + p.aka + ')' }) : null,
-      h('div', { class: 'hint', text: ['@' + p.handle, p.company, p.roles, p.city].filter(Boolean).join(' · ') }),
-      !blocked || blocked.has(p.id) ? h('div', { class: 'btns' }, blocked ? blockedPill() : null, openPerson(p)) :   // not known: their page checks
-      h('div', { class: 'btns' },
-        status[p.id] ? h('span', { class: 'hint', i18n: 'contacts.requested' }) :
-          h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: once(async btn => {
-            const got = await askToConnect(p.id, callName(p), { look: async () => { if (q !== lastQ) return; await findOthers(q); land(firstIn(others)); } });
-            const save = btn.parentNode && btn.parentNode.querySelector('.savecontact');
-            if (got === 'unavailable' && save) save.remove();   // it could only say no
-            if (got) { saidInstead(btn, 'hint', got, callName(p)); if (table && got !== 'unavailable') table.reload(); } }) }),
-        h('button', { class: 'btn small ghost savecontact', i18n: 'member.save', onclick: once(async btn => {
-          const { data, error } = await sb.rpc('contact_save', { p_member: p.id, p_source: 'search', p_event: null });
-          if (error) return fail(error);
-          if (data === false) return saidInstead(btn, 'hint', 'not_saved', callName(p));
-          track('contact_save', 'search'); saidInstead(btn, 'hint', 'saved'); if (table) table.reload(); }) })))))));
+  // Why someone came up, when what matched isn't on the row: the field that has it (found_by), and its words (found_text).
+  // Without the words (a database from before them) nothing is said.
+  const FOUND = { handle: null, aka: null, role: ['role', r => r.roles], business: ['business', r => r.business], city: ['city', r => r.city], email: ['email', r => r.email], phone: ['phone', r => r.phone],
+    instagram: null, telegram: null, signal: null, linkedin: null, link: null, birthday: null, ext_id: null, list: ['groups', r => listsOf(r).map(g => g.name).join('\n')], tag: null, met: ['how_met'], note: null };
+  const why = (r, shows) => {
+    if (!r.found_text || !Object.keys(FOUND).includes(r.found_by)) return null;
+    const [col, says] = FOUND[r.found_by] || [];
+    if (shows.includes(col) && (!says || String(says(r) || '').includes(r.found_text))) return null;
+    return h('span', { class: 'why', text: t('ct.why_' + r.found_by, { text: r.found_text }) });
   };
-
-  const nameCell = r => h('span', { class: 'ct-name' }, marked(r),
+  const nameCell = (r, shows) => h('span', { class: 'ct-name' }, marked(r),
     h('span', { class: 'ct-who' },
       h('a', { href: contactHref(r) }, h('strong', { text: contactName(r) })), noLongerPill(r),
       r.request === 'sent' ? h('span', { class: 'pill small', i18n: 'contacts.requested' }) : null,
-      r.roles || r.city ? h('span', { class: 'sub hint', text: r.city ? (r.roles || '–') + ' · ' + r.city : r.roles }) : null));
+      r.roles || r.city ? h('span', { class: 'sub hint', text: r.city ? (r.roles || '–') + ' · ' + r.city : r.roles }) : null,
+      why(r, shows)));
   // On the app and Email start hidden: the mark on the picture says the one, and the other is a press away
   const columns = [
     { key: 'name', label: t('ct.col_name'), always: true, sort: 'name', cell: nameCell },
@@ -5058,7 +5028,8 @@ async function contactsView(kindArg) {
   });
   table = dataTable({
     id: 'contacts', user: uid, picker,
-    startFilters: kept => wanted ? { kind: [wanted] } : onlyKind(kept) ? {} : kept,
+    // an address that asks for a kind shows that kind, so words typed before don't stand in its way
+    startFilters: (kept, s) => { if (wanted && onlyKind(kept) !== wanted) s.q = ''; return wanted ? { kind: [wanted] } : onlyKind(kept) ? {} : kept; },
     searchLabel: t('contacts.search_ph'), colsLabel: t('ct.columns'), colsNote: t('ct.name_stays'),
     columns, sort: { key: 'name', dir: 'asc' }, reorder: true, resize: true,
     rowName: r => r.name,
@@ -5070,7 +5041,10 @@ async function contactsView(kindArg) {
     loadPrefs: async () => (await read(s => sb.rpc('my_table_prefs', { p_table: 'contacts' }).abortSignal(s), null, mine)).data,
     savePrefs: p => { sb.rpc('set_table_prefs', { p_table: 'contacts', p_prefs: p }).then(() => {}, () => {}); },
     bulk,
-    empty: () => t('contacts.none_match'),
+    empty: () => t('contacts.none_match'), phoneShows: ['name', 'role', 'city'],
+    found: (count, q) => t('ct.found', { count, words: q }),
+    noneFound: (q, clear) => h('div', { class: 'ct-nonefound' }, h('b', { text: t('ct.none_found', { words: q }) }), h('p', { i18n: 'ct.none_found_body' }),
+      h('div', { class: 'btns' }, h('a', { class: 'btn small ghost', href: '#/search/' + encodeURIComponent(q), i18n: 'ct.search_all' }), h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.clear', onclick: clear }))),
     // truly nobody: no words searched for, nothing picked
     none: () => { const s = table && table.state; return !s || s.q || Object.keys(s.filters).length ? null : h('div', { class: 'ct-nobody' }, h('p', {}, h('strong', { i18n: 'ct.nobody' })), h('p', { i18n: 'ct.nobody_body' }),
       h('a', { class: 'btn', href: '#/person/new', i18n: 'offline.add_short' })); },
@@ -5079,10 +5053,9 @@ async function contactsView(kindArg) {
       const s = table && table.state; if (!s) return;
       const only = onlyKind(s.filters);
       nav.address('#/contacts' + (only ? '/' + only : ''));   // never once the member has moved on
-      if (s.q !== lastQ) { lastQ = s.q; findOthers(s.q); }
     }
   });
-  page(h('section', { class: 'card pinned contacts7c' }, ...peopleHead(), peopleScope(''), waiting.box, table, others));
+  page(h('section', { class: 'card pinned contacts7c' }, ...peopleHead(), waiting.box, table));
   eventsAsk.then(x => x, () => null).then(x => { events = x; setBulk(); });
   boardsAsk.then(x => x, () => null).then(x => { modBoards = x; setBulk(); });
 }
@@ -5187,12 +5160,6 @@ function requestRow(nav, p, table, changed) {
     p.message ? h('div', { class: 'reqmsg', text: '“' + p.message + '”' }) : null, acts));
 }
 
-// People's switch (ticket 15): My contacts, or Everyone findable (the directory, #/contacts/everyone)
-function peopleScope(current) {
-  return h('nav', { class: 'seg small peoplescope', 'aria-label': t('dir.scope') }, [['', 'dir.mine'], ['everyone', 'dir.everyone']].map(([key, label]) =>
-    h('a', { href: '#/contacts' + (key ? '/' + key : ''), class: 'segbtn' + (current === key ? ' on' : ''), 'data-scope': key || 'mine', 'aria-current': current === key ? 'page' : null },
-      h('span', { i18n: label }))));
-}
 // Everyone findable: every member who chose to be listed (directory_table), never anyone else, and only what their card
 // shows: never an email. Browse without typing, search, filter by role and city, in pages. Each row offers Connect
 // (an app dialog with an optional message) and Save, or says where you stand. Nothing here needs a link to someone, so
@@ -5301,7 +5268,7 @@ function directoryView(waiting, requests0, ready) {
   const head = peopleHead();
   const intro = h('p', { class: 'hint' }, t('dir.intro') + ' ', h('a', { href: '#/profile', i18n: 'dir.your_listing' }));
   if (ready) ready(table);
-  page(h('section', { class: 'card pinned contacts7c directory' }, ...head, intro, peopleScope('everyone'), waiting, leftLine, table));
+  page(h('section', { class: 'card pinned contacts7c directory' }, ...head, intro, waiting, leftLine, table));
   track('directory_open');
 }
 

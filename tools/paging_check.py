@@ -56,8 +56,8 @@ with sync_playwright() as p:
     pg.screenshot(path='/tmp/k/paging_contacts.png')
     pg.locator('main .dt-search').fill('zed offline 1'); pg.wait_for_timeout(900)
     txt = pg.locator('main').inner_text()
-    print('filter "zed offline 1":', cards(), 'cards |', 'found' in txt, '| other members shown:', 'other members' in txt.lower(), '| Nova:', 'Nova Newbie' in txt, '| connected Aroha not offered:', txt.count('Aroha Person 001') == 0)
-    check(cards() == 12, 'filter count %d' % cards())  # zed + offline + 1: Offline 01, 10-19 and 21; check('other members' in txt.lower() and 'Nova Newbie' in txt, 'other members'); check('Aroha Person 001' not in txt, 'connected shown as other')
+    check(cards() == 12, 'filter count %d' % cards())  # zed + offline + 1: Offline 01, 10-19 and 21
+    check('other members' not in txt.lower() and 'Nova Newbie' not in txt, 'only your own contacts')
     pg.screenshot(path='/tmp/k/paging_contacts_search.png', full_page=True)
     errs.extend(pe); ctx.close()
     # (Following people is gone (7c): saved members are On the app in Contacts; contacts7c_check covers that.)

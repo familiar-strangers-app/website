@@ -164,11 +164,7 @@ with sync_playwright() as p:
         pg.wait_for_timeout(200); check(f'Unblock and connect can be left while it waits: {how}', pg.locator('dialog[open]').count() == 0)
         pg.evaluate("window.__release('member_unblock')"); pg.wait_for_timeout(600); check('and no request goes after that', len(calls(pg, 'connect_request')) == 1, calls(pg, 'connect_request')); c.close()
     # and what became of the unblock is said in passing, then the page is as things are
-    FOUND = {'find_member': [{'id': SAM, 'handle': 'samito', 'first_name': 'Sam', 'last_name': 'Ito'}]}
-    def search(pg): pg.locator('.dt-searchwrap input').fill('samito'); pg.wait_for_selector('.found .btn')
-    def found(pg, name): return pg.locator('.found').get_by_role('button', name=name, exact=True)
     def meanwhile(pg): pg.evaluate(f"window.__MOCK.blocks = [{{member:'{SAM}',blocked_at:'{SINCE}'}}]")
-    def fromsearch(): c, pg = opened(mock(rpc=FOUND), '#/contacts', '.dt', STALL); search(pg); meanwhile(pg); return c, pg, lambda: found(pg, 'Connect')
     def frompage(): c, pg = member(mock(), init=STALL); meanwhile(pg); return c, pg, lambda: btn(pg, 'Connect')
     def fromintro(): c, pg = intro(STALL); return c, pg, lambda: pg.locator('.introacts .btn')
     def fromdir():
@@ -176,7 +172,7 @@ with sync_playwright() as p:
         def go(): pg.locator(f'.dt [data-id="{SAM}"] [data-act=connect]').click(); pg.wait_for_selector('dialog[open]'); return pg.locator('dialog[open] button[type=submit]')
         return c, pg, go
     LEFT = 'We don’t know if that worked. It’s probably your connection.'
-    for where, start, sel in (('their page', frompage, 'main'), ('an introduction', fromintro, '.introacts'), ('Contacts’ search', fromsearch, '.found'), ('the directory', fromdir, f'.dt [data-id="{SAM}"]')):
+    for where, start, sel in (('their page', frompage, 'main'), ('an introduction', fromintro, '.introacts'), ('the directory', fromdir, f'.dt [data-id="{SAM}"]')):
         for how in ('it had gone through', 'nobody knows, and it hadn’t', 'it hadn’t'):
             c, pg, press = start(); press().click(); pg.wait_for_selector('dialog[open] h2:text-is("You’ve blocked Sam")'); pg.evaluate("window.__hold={member_unblock:true}")
             if 'hadn' in how: pg.evaluate("window.__rpcFailIf = n => n === 'member_unblock' || (n === 'my_blocks' && window.__deaf); window.__deaf = " + str('nobody' in how).lower())
@@ -302,11 +298,8 @@ with sync_playwright() as p:
     c, pg = intro(QUICK, waits={SAM: AGAIN}, waitsByBlock=[SAM])
     pg.locator('.introacts .btn').click(); pg.wait_for_selector('dialog[open]'); btn(pg, 'Unblock and connect').click()
     says(pg, 'an introduction, with the wait: the box, where the button was', 'Sam’s unblocked.', *WAIT, sel='.introacts', no=['Sent', BLOCKED, 'Connect']); check('no pop-up', pg.locator('dialog[open]').count() == 0); lands(pg, 'it has the focus', 'You can’t ask Sam'); shot(pg, 'Nintro_wait'); c.close()
-    c, pg = opened(mock(rpc=FOUND, waits={SAM: AGAIN}, waitsByBlock=[SAM]), '#/contacts', '.dt', QUICK); search(pg); meanwhile(pg); found(pg, 'Connect').click(); pg.wait_for_selector('dialog[open]'); btn(pg, 'Unblock and connect').click()
+    c, pg = opened(mock(waits={SAM: AGAIN}, waitsByBlock=[SAM]), '#/contacts/everyone', '.dt [data-act=connect]', QUICK); meanwhile(pg); pg.locator(f'.dt [data-id="{SAM}"] [data-act=connect]').click(); pg.wait_for_selector('dialog[open]'); pg.locator('dialog[open] button[type=submit]').click(); pg.wait_for_selector('dialog[open] h2:text-is("You’ve blocked Sam")'); btn(pg, 'Unblock and connect').click()
     says(pg, 'in a list the pop-up stays, with the wait', 'Sam’s unblocked.', *WAIT, sel='dialog[open]', no=['Sent', BLOCKED]); check('one button, Done', pg.locator('dialog[open] .btn:visible').all_inner_texts() == ['Done']); shot(pg, 'dialog_wait'); c.close()
-    # not available, in Contacts' search: Save, which could only say no, goes
-    c, pg = opened(mock(rpc=FOUND, blockedBy=[SAM]), '#/contacts', '.dt', QUICK); search(pg); check('Contacts’ search offers both', pg.locator('.found .btn').all_inner_texts() == ['Connect', 'Save to contacts'], pg.locator('.found .btn').all_inner_texts())
-    found(pg, 'Connect').click(); says(pg, 'not available', BUSY, sel='.found', no=['Save to contacts']); check('and no button', pg.locator('.found .btn').count() == 0); shot(pg, 'Contacts_search-unavailable'); c.close()
     c, pg = member(mock(conns=[conn()])); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]'); agree(pg)
     says(pg, 'blocked with your request waiting', BLOCKED, sel='dialog[open]'); check('the request was taken back', pg.evaluate('window.__MOCK.tables.connections.length') == 0)
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300); btn(pg, 'Unblock').click(); btn(pg, 'Ask to connect').click(); pg.wait_for_selector('.askbox.white')
@@ -410,47 +403,40 @@ with sync_playwright() as p:
     pg.locator('.dt input[type=search]').first.fill('sam'); until(pg, "[...document.querySelectorAll('.dt [data-id]')].length === 1 && document.querySelector('.dt [data-id]').innerText.includes('Sam')")
     acts = pg.locator('.dt [data-id]').first; check('the directory’s search: Blocked and Open, no Connect, no Add to contacts', 'Blocked' in acts.inner_text() and acts.get_by_role('link', name='Open', exact=True).get_attribute('href') == '#/m/samito' and acts.locator('[data-act]').count() == 0, acts.inner_text())
     shot(pg, 'directory_blocked'); acts.get_by_role('link', name='Open', exact=True).click(); says(pg, 'Open goes to their page, with Unblock', BLOCKED, 'Unblock'); c.close()
-    c, pg = opened(mock(blocks=[blocked()], rpc={'find_member': [{'id': SAM, 'handle': 'samito', 'first_name': 'Sam', 'last_name': 'Ito'}, {'id': LEE, 'handle': 'leepark', 'first_name': 'Lee', 'last_name': 'Park'}]}), '#/contacts', '.dt')
-    pg.locator('.dt input[type=search]').first.fill('samito'); pg.wait_for_selector('main li.result'); r1 = pg.locator('main li.result', has_text='Sam Ito'); r2 = pg.locator('main li.result', has_text='Lee Park')
-    check('Contacts’ search: Blocked and Open for Sam, Connect for Lee', 'Blocked' in r1.inner_text() and r1.get_by_role('link', name='Open', exact=True).count() == 1 and r1.locator('button').count() == 0 and 'Blocked' not in r2.inner_text() and r2.locator('button').count() == 2, (r1.inner_text(), r2.inner_text())); shot(pg, 'contacts_search_blocked'); c.close()
     # your blocks can't be read: Contacts opens, and pressing anyone there goes to the page that checks, never to a Connect
     for how, init in (('no answer', fails('my_blocks')), ('a refusal', QUICK + "window.__rpcError = { my_blocks: { code: '42501', message: 'no', status: 403 } };")):
-        c, pg = opened(mock(blocks=[blocked()], rpc={'intros_for_me': [INTRO], 'find_member': [{'id': SAM, 'handle': 'samito', 'first_name': 'Sam', 'last_name': 'Ito'}]}, tables={'saved_contacts': [{'owner': ME, 'member': LEE, 'created_at': SINCE}]}), '#/contacts', '.dt', init)
+        c, pg = opened(mock(blocks=[blocked()], rpc={'intros_for_me': [INTRO]}, tables={'saved_contacts': [{'owner': ME, 'member': LEE, 'created_at': SINCE}]}), '#/contacts', '.dt', init)
         row = pg.locator('.introacts'); check(how + ': an introduction has Open, no Connect', row.locator('button').count() == 0 and row.get_by_role('link', name='Open', exact=True).get_attribute('href') == '#/m/samito', row.inner_text())
-        pg.locator('.dt input[type=search]').first.fill('samito'); f = pg.locator('.found li.result'); f.wait_for()
-        check(how + ': so has someone found by name', f.locator('button').count() == 0 and f.get_by_role('link', name='Open', exact=True).count() == 1 and 'Blocked' not in f.inner_text(), f.inner_text()); shot(pg, 'Contacts_blocksunread')
-        f.get_by_role('link', name='Open', exact=True).click(); says(pg, how + ': their page doesn’t open without knowing', 'Try again', no=['Connect', BLOCKED]); c.close()
+        shot(pg, 'Contacts_blocksunread'); row.get_by_role('link', name='Open', exact=True).click(); says(pg, how + ': their page doesn’t open without knowing', 'Try again', no=['Connect', BLOCKED]); c.close()
     # a database that doesn't have these calls yet: nobody's blocked, and every page opens as it did
     NOFN = QUICK + "window.__rpcError = Object.fromEntries(['my_blocks', 'member_block', 'member_unblock', 'block_question'].map(f => [f, { code: 'PGRST202', message: 'Could not find the function public.' + f + ' in the schema cache', status: 404 }]));"
-    SAMFOUND = {'intros_for_me': [INTRO], 'find_member': [{'id': SAM, 'handle': 'samito', 'first_name': 'Sam', 'last_name': 'Ito'}, {'id': LEE, 'handle': 'leepark', 'first_name': 'Lee', 'last_name': 'Park'}]}
+    INTROS = {'intros_for_me': [INTRO]}
     c, pg = member(mock(), init=NOFN); says(pg, 'no such calls: a person’s page opens', 'Sam Ito', no=['Couldn’t connect', 'Try again', BLOCKED]); check('no such calls: with Connect', btn(pg, 'Connect').count() == 1, text(pg)[:200])
     if pg.locator('main .sheetmenu').count():
         menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]'); agree(pg)
         says(pg, 'no such calls: Block says it didn’t happen', LINES['block'], sel='dialog[open]', no=[BLOCKED])
     c.close()
-    c, pg = opened(mock(rpc=SAMFOUND), '#/contacts', '.dt', NOFN); check('no such calls: an introduction has Connect', until(pg, "!!document.querySelector('.introacts button')"), text(pg, '.introacts'))
-    pg.locator('.dt input[type=search]').first.fill('samito'); check('no such calls: so has someone found', until(pg, "document.querySelectorAll('.found li button').length === 4"), text(pg, '.found')); c.close()
+    c, pg = opened(mock(rpc=INTROS), '#/contacts', '.dt', NOFN); check('no such calls: an introduction has Connect', until(pg, "!!document.querySelector('.introacts button')"), text(pg, '.introacts'))
+    c.close()
     c, pg = opened(mock(), '#/contacts/blocked', '.blockslist', NOFN); says(pg, 'no such calls: the list is empty', 'You haven’t blocked anyone.'); c.close()
 
     # your blocks are slow: only a person's own page waits for them. Until they're in, a row leads to that page
     HANG = "window.__rpcHang = { my_blocks: true };"   # with the app's own time limits
-    c, pg = opened(mock(rpc=SAMFOUND), '#/contacts', '.boot, main', HANG)
+    c, pg = opened(mock(rpc=INTROS), '#/contacts', '.boot, main', HANG)
     check('never answers: Contacts is there soon', until(pg, "!!document.querySelector('.dt') && !!document.querySelector('.introacts')", 4000), text(pg)[:200])
     if pg.locator('.dt').count():
-        pg.locator('.dt input[type=search]').first.fill('samito'); check('never answers: so are the people found', until(pg, "document.querySelectorAll('.found li.result').length === 2", 4000), text(pg, '.found'))
-        check('never answers: each row leads to their page, with no Connect', pg.locator('.introacts, .found').locator('button').count() == 0 and [a.get_attribute('href') for a in pg.locator('.introacts, .found').get_by_role('link', name='Open', exact=True).all()] == ['#/m/samito', '#/m/samito', '#/m/leepark'], text(pg, '.found'))
+        check('never answers: the row leads to their page, with no Connect', pg.locator('.introacts button').count() == 0 and [a.get_attribute('href') for a in pg.locator('.introacts').get_by_role('link', name='Open', exact=True).all()] == ['#/m/samito'], text(pg, '.introacts'))
         shot(pg, 'Contacts_blocksslow')
     c.close()
     c, pg = opened(mock(), '#/contacts/everyone', '.boot, main', HANG); check('never answers: Everyone findable is there soon', until(pg, "!!document.querySelector('.dt [data-id]')", 4000), text(pg)[:200]); c.close()
     # they come in after the list is drawn: nothing in it changes, so no button turns into another under a finger
     HELD = "window.__hold = { my_blocks: true };"
-    c, pg = opened(mock(rpc=SAMFOUND, blocks=[blocked()]), '#/contacts', '.boot, main', HELD); until(pg, "!!document.querySelector('.introacts')", 4000)
-    pg.locator('.dt input[type=search]').first.fill('sam'); until(pg, "document.querySelectorAll('.found li.result').length === 2", 4000)
+    c, pg = opened(mock(rpc=INTROS, blocks=[blocked()]), '#/contacts', '.boot, main', HELD); until(pg, "!!document.querySelector('.introacts')", 4000)
     was = pg.inner_html('main'); pg.evaluate("window.__release('my_blocks')"); pg.wait_for_timeout(500)
-    check('they come in late: nothing moves or changes', pg.inner_html('main') == was, text(pg, '.found')); c.close()
+    check('they come in late: nothing moves or changes', pg.inner_html('main') == was, text(pg, '.introacts')); c.close()
     # a little slower than the rest: waited for, so no row shows Open first
     SEEN = "window.__seen = []; (function f() { const e = document.querySelector('.introacts'), x = e && e.innerText.trim(); if (x && x !== __seen[__seen.length - 1]) __seen.push(x); requestAnimationFrame(f); })();"
-    c, pg = opened(mock(rpc=SAMFOUND), '#/contacts', '.dt', SEEN + "window.__rpcSlow = { my_blocks: 400 };"); until(pg, "__seen.length > 0", 4000); pg.wait_for_timeout(300)
+    c, pg = opened(mock(rpc=INTROS), '#/contacts', '.dt', SEEN + "window.__rpcSlow = { my_blocks: 400 };"); until(pg, "__seen.length > 0", 4000); pg.wait_for_timeout(300)
     check('a little slow: Connect from the start', pg.evaluate('__seen') == ['Connect'], pg.evaluate('__seen')); c.close()
     P2 = lambda i, n, h, bl: {'kind': 'member', 'id': i, 'title': n, 'handle': h, 'sub': '@' + h, 'blocked': bl}
     c, pg = opened(mock(blocks=[blocked()], rpc={'search_v2': {'counts': {'people': 2}, 'results': {'people': [P2(SAM, 'Sam Ito', 'samito', True), P2(LEE, 'Lee Park', 'leepark', False)]}}}), '#/search/a', 'main li.result')

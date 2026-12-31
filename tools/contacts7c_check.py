@@ -147,11 +147,9 @@ with sync_playwright() as p:
     pg.click('.dt-chip[data-status="all"]'); pg.wait_for_timeout(300)
     pg.fill('.dt-search', 'xa'); pg.wait_for_timeout(900)
     check('search asks the database', last(pg, 'my_contacts_table')['p_q'] == 'xa')
-    check('other members show under your contacts, with Save to contacts', pg.locator('.found .result').count() == 1 and pg.locator('.found button', has_text='Save to contacts').count() == 1)
-    pg.locator('.found button', has_text='Save to contacts').click(); pg.wait_for_timeout(400)
-    check('saving from search records where', last(pg, 'contact_save') == {'p_member': XAN['id'], 'p_source': 'search', 'p_event': None}, rpcs(pg, 'contact_save'))
+    check('only your own contacts come up: nobody else is asked for', rpcs(pg, 'find_member') == [] and 'Xan' not in pg.locator('main').inner_text(), rpcs(pg, 'find_member'))
     pg.fill('.dt-search', ''); pg.wait_for_timeout(700)
-    only('on_app'); check('the saved member joins On the app', 'Xan Moro' in names(pg) and len(names(pg)) == 3, names(pg)); pg.click('.dt-chip[data-status="all"]'); pg.wait_for_timeout(400)
+    only('on_app'); check('after a search, On the app is as it was', len(names(pg)) == 2, names(pg)); pg.click('.dt-chip[data-status="all"]'); pg.wait_for_timeout(400)
     if PHONE:
         check('phone: no columns menu', not pg.locator('.dt-colsbtn').is_visible())
         check('phone: role · city under the name', 'Radio · LA' in pg.locator('.dt-prow[data-id="%s"] .sub' % sam['id']).inner_text())

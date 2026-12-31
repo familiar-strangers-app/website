@@ -644,7 +644,15 @@ const derived = {
     const f = a.p_filters || {};
     const cities = [...new Set(rows.map(r => r.city).filter(Boolean))].sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()));
     const q = (a.p_q || '').toLowerCase().trim();
-    if (q) rows = rows.filter(r => q.split(/\s+/).every(w => [r.name, r.handle, r.roles, r.city, r.business, r.aka].join(' ').toLowerCase().includes(w)));
+    // anything on their card, or written about them (own_contacts_search): the first word that isn't in the name says which field, and found_text its words
+    const fold = x => String(x || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(), words = fold(q).split(/\s+/).filter(Boolean);
+    const fieldsOf = r => { const pv = (r.kind === 'connected' && priv[r.id]) || {}, ch = pv.channels || {}, n = (T.contact_notes || []).find(k => k.owner === uid && k.contact === r.id) || {}, o = (T.offline_contacts || []).find(k => k.id === r.id) || {};
+      return [['handle', r.handle && '@' + r.handle], ['aka', r.aka], ['email', r.email], ['phone', r.phone], ['instagram', ch.instagram], ['telegram', ch.telegram], ['role', r.roles], ['business', r.business], ['city', r.city],
+        ['ext_id', n.ext_id || o.ext_id], ...r.lists.map(g => ['list', g.name]), ['met', n.how_met], ['note', n.note || o.notes]].filter(x => x[1]); };
+    if (words.length) rows = rows.filter(r => words.every(w => fold(r.name).includes(w) || fieldsOf(r).some(x => fold(x[1]).includes(w)))).map(r => {
+      const w = words.find(x => !fold(r.name).includes(x)), hit = w && fieldsOf(r).find(x => fold(x[1]).includes(w));
+      return Object.assign(r, { found_by: hit ? hit[0] : null }, S.noFoundText ? {} : { found_text: hit ? hit[1] : null });
+    });
     // facets from everyone the search found, before the filters (as the database does)
     const roleMap = {}; rows.forEach(r => r._roles.forEach(t => { roleMap[t.toLowerCase()] = roleMap[t.toLowerCase()] || t; }));
     const roles = Object.keys(roleMap).sort().map(k => roleMap[k]);

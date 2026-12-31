@@ -54,6 +54,7 @@ export function pickFilter(o) {
 
   // ---------- the box ----------
   const body = h('div', { class: 'pickbody' }), head = h('h2', { id: 'pickhead', tabindex: '-1', i18n: 'filter.open' });
+  let quiet = false;   // closed by something typed in the search: the focus stays there
   const shut = () => box.close();
   const clear = h('button', { type: 'button', class: 'link', i18n: 'common.clear', onclick: () => { if (count(kept())) table.set({}); } });
   const box = h('dialog', { class: 'pickbox', 'aria-labelledby': 'pickhead' }, h('div', { class: 'pickin' },
@@ -61,7 +62,7 @@ export function pickFilter(o) {
     body, h('div', { class: 'pickend' }, clear, h('button', { type: 'button', class: 'btn', i18n: 'common.done', onclick: shut }))));
   box.addEventListener('click', e => { if (e.target === box) shut(); });   // the dark part around the sheet
   box.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shut(); } });
-  box.addEventListener('close', () => { opener.setAttribute('aria-expanded', 'false'); table.root.classList.remove('picking'); body.replaceChildren(); land(opener); });
+  box.addEventListener('close', () => { opener.setAttribute('aria-expanded', 'false'); table.root.classList.remove('picking'); body.replaceChildren(); if (!quiet) land(opener); quiet = false; });
   const mq = window.matchMedia(SHEET);
   function open() {
     if (!box.isConnected || box.open) return;
@@ -94,6 +95,7 @@ export function pickFilter(o) {
     // table: { root, state, set(filters), fresh() (the answer it has is for what's picked now) }
     start: x => { table = x; },
     row: [...chips.map(x => x.el), opener],
+    aside: () => { if (box.open) { quiet = true; box.close(); } },
     draw(now, picked) {
       data = now;
       const n = count(kept()), exact = chips.find(x => same(kept(), x.c.picks));

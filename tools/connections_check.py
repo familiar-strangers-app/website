@@ -77,15 +77,12 @@ with sync_playwright() as p:
     check('member page: no direct write', not direct(pg), direct(pg))
     ctx.close()
 
-    # 4. People: Accept a waiting request, Connect on an introduction, Connect on the old search
+    # 4. People: Accept a waiting request, Connect on an introduction
     ctx, pg = open_page(b, mock(), '#/contacts')
     pg.locator('.reqrow button', has_text='Accept').click(); pg.wait_for_timeout(700)
     check('People: Accept sends connection_accept', rpcs(pg, 'connection_accept') == [{'p_connection': 'c3'}], rpcs(pg, 'connection_accept'))
     pg.locator('main .introrow', has_text='Sam Zz').locator('button', has_text='Connect').click(); pg.wait_for_timeout(700)
     check('an introduction: Connect sends connect_request', rpcs(pg, 'connect_request') == [{'p_member': SAM['id'], 'p_message': None, 'p_source': 'app'}], rpcs(pg, 'connect_request'))
-    pg.fill('.dt[data-table="contacts"] .dt-search', 'ana'); pg.wait_for_timeout(1200)
-    pg.locator('.found button', has_text='Connect').first.click(); pg.wait_for_timeout(700)
-    check('the old search: Connect sends connect_request', (rpcs(pg, 'connect_request') or [None])[-1] == {'p_member': ANA['id'], 'p_message': None, 'p_source': 'app'}, rpcs(pg, 'connect_request'))
     check('People: no direct write', not direct(pg), direct(pg))
     ctx.close()
     b.close()

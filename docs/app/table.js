@@ -28,10 +28,12 @@ function savedPrefs(key, cols) {
 }
 
 // opts: { id, user, prefsId (the name column choices are kept under on this device, if not the id), statuses: [{ key, label, still (a count to read, not a button) }], filters: [{ key, label, options: data => [[value, label]] }], searchLabel,
-//   columns: [{ key, label, sort, cell: row => node, hidden, always, width }], sort: { key, dir }, pageSize,
+//   columns: [{ key, label, sort, cell: (row, keys of the columns the row shows) => node, hidden, always, width }], sort: { key, dir }, pageSize,
 //   fetch: async state => ({ counts, total, rows }), rowId, rowName, actions: row => [nodes], phone: row => node,
 //   picker: pickfilter.js's, in place of statuses and filters (what's picked is then arrays, and startFilters: kept => filters has the first word),
-//   none: () => node when there's nobody at all (the chips and columns step aside), or null, panel: (row, ctx) => node, bulk: [{ key, label: n => text, primary, applies: row => bool, run: async (rows, picked) => {} }]
+//   found: (count, q) => text and noneFound: (q, clear) => node (with a picker): what stands over the list while something's typed, and in its
+//   place when nobody comes up. What's picked is set aside then, and is back once the box is empty. phoneShows: the columns a phone's row says,
+//   none: () => node when there's nobody at all (the search, chips and columns step aside), or null, panel: (row, ctx) => node, bulk: [{ key, label: n => text, primary, applies: row => bool, run: async (rows, picked) => {} }]
 //   (run gets the rows it applies to, then everyone ticked;
 //   run answers 'cancel' when nothing was done: the selection is kept; change the array later, then call
 //   table.bulkChanged()),
@@ -41,7 +43,7 @@ export function dataTable(o) {
   const mine = o.id + ' ' + (o.user || '');   // what one member picked or searched for isn't there for the next
   const st = memory[mine] = memory[mine] || { status: o.statuses ? o.statuses[0].key : null, q: '', filters: {}, sort: (o.sort || {}).key || null, dir: (o.sort || {}).dir || 'desc' };
   if (o.status) st.status = o.status;
-  if (o.startFilters) st.filters = o.startFilters(st.filters);
+  if (o.startFilters) st.filters = o.startFilters(st.filters, st);
   if ((o.statuses || []).some(s => s.still && s.key === st.status)) st.status = o.statuses[0].key;   // kept from when it could be pressed
   const colKey = 'fs_cols:' + (o.prefsId || o.id) + ':' + (o.user || '');
   let prefs = o.loadPrefs ? defaultPrefs(o.columns) : savedPrefs(colKey, o.columns);
@@ -57,6 +59,7 @@ export function dataTable(o) {
     if (rows.length) draw();
   }).catch(() => { /* keep the defaults */ });
   let rows = [], total = 0, data = null, offset = 0, busy = false, asked = 0, failed = false, openId = null;
+  let seen = st.q, whole = null;   // what was typed when the last answer was asked for, and the last answer with nothing typed (the picker's counts)
   const picked = new Map();
   const size = o.pageSize || 50;
   const mq = window.matchMedia ? window.matchMedia(PHONE) : { matches: false };
@@ -64,6 +67,7 @@ export function dataTable(o) {
   const root = h('div', { class: 'dt', 'data-table': o.id });
   const chips = h('div', { class: 'dt-chips', role: 'group', 'aria-label': t('table.status') });
   const search = h('input', { type: 'search', class: 'dt-search', placeholder: o.searchLabel || t('table.search'), 'aria-label': o.searchLabel || t('table.search'), value: st.q });
+  const find = h('label', { class: 'dt-searchwrap' }, icon('search', 16), search);
   const colsBtn = h('button', { type: 'button', class: 'btn small ghost dt-colsbtn', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, icon('columns', 14), ' ', o.colsLabel ? h('span', { text: o.colsLabel }) : h('span', { i18n: 'table.columns' }));
   const colsMenu = h('div', { class: 'dt-menu' + (o.colsNote ? ' dt-colsdrop' : ''), hidden: true, role: 'menu' });
   const picks = o.picker ? h('div', { class: 'dt-chips dt-picks', hidden: true }) : null;
@@ -72,6 +76,9 @@ export function dataTable(o) {
   const more = h('p', { class: 'dt-more' });
   const panel = h('aside', { class: 'dt-panel', hidden: true, role: 'dialog', 'aria-modal': 'false', tabindex: '-1' });
   let timer = null;
+  const clearSearch = () => { clearTimeout(timer); search.value = ''; st.q = ''; load(true); search.focus(); };
+  const count = h('b', { role: 'status' });
+  const line = o.found ? h('div', { class: 'dt-found', hidden: true }, count, h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.clear', onclick: clearSearch })) : null;
   search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { st.q = search.value.trim(); load(true); }, 300); });
 
   // menus close on a tap outside
@@ -122,7 +129,16 @@ export function dataTable(o) {
   }
 
   function drawChips() {
-    if (o.picker) return o.picker.draw(data, picks);
+    if (o.picker) {
+      o.picker.draw(whole, picks);
+      chips.hidden = !!seen; if (seen) picks.hidden = true;
+      if (line) {
+        line.hidden = !seen || failed || !data || !total;
+        const says = line.hidden ? '' : o.found(total, seen);
+        if (count.textContent !== says) count.textContent = says;   // said again only when it's new
+      }
+      return;
+    }
     const counts = (data && data.counts) || {};
     const num = s => counts[s.key] != null ? h('span', { class: 'num', text: ' ' + counts[s.key] }) : null;
     const list = (o.statuses || []).map(s => s.still ? h('span', { class: 'chip dt-chip still', 'data-status': s.key }, s.label, num(s)) : h('button', { type: 'button', class: 'chip dt-chip' + (s.key === st.status ? ' on' : ''), 'aria-pressed': s.key === st.status ? 'true' : 'false', 'data-status': s.key,
@@ -187,7 +203,7 @@ export function dataTable(o) {
   function rowActions(r) { const a = o.actions ? o.actions(r, ctxFor(r)) : null; return a && [].concat(a).filter(Boolean).length ? h('div', { class: 'dt-actions' }, a) : null; }
 
   function drawTable() {
-    const cols = visible();
+    const cols = visible(), shows = cols.map(c => c.key);
     const selectable = rows.filter(bulkFor);
     const all = selectable.length > 0 && selectable.every(r => picked.has(idOf(r)));
     const head = h('tr', {},
@@ -197,7 +213,7 @@ export function dataTable(o) {
     const tr = r => h('tr', { 'data-id': idOf(r), class: (picked.has(idOf(r)) ? 'picked ' : '') + (openId === idOf(r) ? 'open' : ''),
       onclick: e => { if (o.panel && !e.target.closest('a,button,input,select,label')) openPanel(r); } },
       o.bulk && o.bulk.length ? h('td', { class: 'dt-tickcol' }, tick(r)) : null,
-      cols.map((c, i) => h('td', { class: 'dt-c-' + c.key }, i === 0 && o.panel ? h('button', { type: 'button', class: 'dt-open', onclick: () => openPanel(r) }, c.cell(r)) : c.cell(r))),
+      cols.map((c, i) => h('td', { class: 'dt-c-' + c.key }, i === 0 && o.panel ? h('button', { type: 'button', class: 'dt-open', onclick: () => openPanel(r) }, c.cell(r, shows)) : c.cell(r, shows))),
       o.actions ? h('td', { class: 'dt-actcol' }, rowActions(r)) : null);
     return h('div', { class: 'tablewrap dt-wrap' }, h('table', { class: 'dt-table' }, h('thead', {}, head), h('tbody', {}, rows.map(tr))));
   }
@@ -211,7 +227,7 @@ export function dataTable(o) {
     const li = r => h('li', { class: 'dt-prow' + (picked.has(idOf(r)) ? ' picked' : ''), 'data-id': idOf(r) },
       tick(r),
       h('div', { class: 'dt-pmain' },
-        o.panel ? h('button', { type: 'button', class: 'dt-open', onclick: () => openPanel(r) }, o.columns[0].cell(r)) : o.columns[0].cell(r),
+        o.panel ? h('button', { type: 'button', class: 'dt-open', onclick: () => openPanel(r) }, o.columns[0].cell(r, o.phoneShows || [])) : o.columns[0].cell(r, o.phoneShows || []),
         o.phone ? o.phone(r) : null,
         rowActions(r)));
     return [sel, h('ul', { class: 'plain dt-phone' }, rows.map(li))];
@@ -247,9 +263,10 @@ export function dataTable(o) {
   function draw() {
     drawChips(); drawColsMenu(); drawBar();
     const nobody = !rows.length && o.none ? o.none() : null;
-    const onChip = !!nobody && chips.contains(document.activeElement);   // the chips go, so the focus moves on
-    root.classList.toggle('dt-nobody', !!nobody);
+    const onChip = !!nobody && [chips, find].some(x => x.contains(document.activeElement));   // they go, so the focus moves on
+    root.classList.toggle('dt-nobody', !!nobody); root.classList.toggle('dt-nonefound', !rows.length && !!seen && !!o.noneFound);
     if (nobody) { body.replaceChildren(nobody); if (onChip) body.querySelector('a[href],button').focus({ preventScroll: true }); }
+    else if (!rows.length && seen && o.noneFound) body.replaceChildren(o.noneFound(seen, clearSearch));
     else if (!rows.length) body.replaceChildren(h('p', { class: 'typed dt-empty', text: o.empty ? o.empty(st) : t('table.empty') }));
     else body.replaceChildren(...[].concat(mq.matches ? drawPhone() : drawTable()));
     more.replaceChildren(rows.length && !(o.picker && rows.length >= total) ? h('span', { class: 'hint', text: t('table.showing', { shown: rows.length, total }) }) : '',
@@ -275,15 +292,17 @@ export function dataTable(o) {
     busy = true; const at = ++asked, still = () => at === asked;
     if (reset) { offset = 0; closePanel(); }
     const limit = append ? size : Math.max(size, reset ? size : rows.length || size);
-    const from = append ? rows.length : 0;
+    const from = append ? rows.length : 0, q = st.q, aside = !!o.picker && !!q;   // aside: what's picked waits while something's typed
+    if (aside) o.picker.aside();
     root.setAttribute('aria-busy', 'true');
     let got = null;
-    try { got = await o.fetch({ status: st.status, q: st.q, filters: st.filters, sort: st.sort, dir: st.dir, limit, offset: from }, still); }
+    try { got = await o.fetch({ status: st.status, q, filters: aside ? {} : st.filters, sort: st.sort, dir: st.dir, limit, offset: from }, still); }
     catch (e) { got = null; }
     if (!still()) return;
     busy = false; failed = !got; root.removeAttribute('aria-busy');
+    seen = q; if (got && !q) whole = got;
     // a screen can say more, with Try again (o.failed gets the retry); a failed load never looks like an empty list
-    if (!got) { drawChips(); if (o.picker) more.replaceChildren(); body.replaceChildren(o.failed ? o.failed(() => load(false)) : h('p', { class: 'typed', i18n: 'common.error' })); return; }
+    if (!got) { drawChips(); if (o.picker) more.replaceChildren(); root.classList.remove('dt-nonefound'); body.replaceChildren(o.failed ? o.failed(() => load(false)) : h('p', { class: 'typed', i18n: 'common.error' })); return; }
     data = got; total = got.total || 0;
     rows = append ? rows.concat(got.rows || []) : (got.rows || []);
     for (const id of [...picked.keys()]) if (!rows.some(r => idOf(r) === id)) picked.delete(id);
@@ -297,8 +316,9 @@ export function dataTable(o) {
     o.picker.start({ root, state: st, fresh: () => !busy && !failed, set: filters => { st.filters = filters; picked.clear(); load(true); drawChips(); } });
     chips.append(...o.picker.row);
   }
-  root.append(...[chips, picks].filter(Boolean),
-    h('div', { class: 'dt-tools' }, h('label', { class: 'dt-searchwrap' }, icon('search', 16), search),
+  // with a picker the search comes first, over the chips
+  root.append(...(o.picker ? [find, chips, picks, line] : [chips]).filter(Boolean),
+    h('div', { class: 'dt-tools' }, o.picker ? null : find,
       o.tools || null, h('span', { class: 'dt-menuwrap' }, colsBtn, colsMenu)),
     bar, body, more, panel, o.picker ? o.picker.box : '');
   root.reload = () => load(false);

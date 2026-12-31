@@ -4,6 +4,8 @@
 #    the top and as chips over the list; counts; Clear, Done, the cross, Escape, the dark part; where the focus goes
 #  - what stands above the list: requests and introductions waiting for you, and one that couldn't be read
 #  - a list that can't be read never looks like an empty one; the last pick wins; one member's picks aren't the next one's
+#  - the search (Contacts_phonesearch, _desktopsearch, _phonesearchnone, 1 Jan): how many, why each came up, Clear, what's picked set
+#    aside while something's typed, nobody found and on to the whole app's search
 # FS_TEST_PORT=<port> python3 tools/contactsfilter_check.py [width] [folder for pictures] [language]
 from chrome import CHROME, BASE, wait_until
 from playwright.sync_api import sync_playwright
@@ -23,7 +25,7 @@ def person(n, first, last, city, roles): return {'id': U(n), 'handle': first.low
 me = dict(person(1, 'Tim', 'Bern', 'Auckland', 'Connector'), id='u1', handle='timbern', locale=LANG, searchable=True, card_photo=False, pass_on=False, avatar_path=None)
 ANA, FRI, JO, LEO, TED, MAR, KIRI = (person(31, 'Ana', 'Ruiz', 'Auckland', 'A&R'), person(32, 'Frieda', 'Bern', 'New Orleans', 'Creative executive'), person(33, 'Jo', 'Marsh', 'Los Angeles', 'Music supervisor'),
     person(34, 'Leo', 'Park', 'Buenos Aires', 'Music director'), person(35, 'Ted', 'Bern', 'Auckland', 'Booker'), person(36, 'Marvis', 'Meng', 'Auckland', None), person(37, 'Kiri', 'Matene', 'Wellington', 'Festival programmer'))
-BEN = {'id': U(41), 'owner': 'u1', 'name': 'Ben Ortiz', 'company': 'The Wine Cellar', 'roles': 'Venue booker', 'email': 'ben@example.com', 'created_at': '2026-11-01T00:00:00Z'}
+BEN = {'id': U(41), 'owner': 'u1', 'name': 'Ben Ortiz', 'company': 'The Wine Cellar', 'roles': 'Venue booker', 'email': 'ben@example.com', 'notes': 'Wants the kick mic back by March.', 'created_at': '2026-11-01T00:00:00Z'}
 L1, L2, EV = U(61), U(62), U(71)
 def mock(**more):
     con = lambda i, p: {'id': 'c%d' % i, 'requester': 'u1', 'addressee': p['id'], 'status': 'accepted', 'accepted_at': '2026-10-01T00:00:00Z'}
@@ -35,6 +37,8 @@ def mock(**more):
          'rsvps': [{'event_id': EV, 'profile_id': TED['id'], 'status': 'going', 'visibility': 'public'}],
          'lists': [{'id': L1, 'owner': 'u1', 'business_id': None, 'name': 'Sync supervisors'}, {'id': L2, 'owner': 'u1', 'business_id': None, 'name': 'Venues and bookers'}],
          'list_members': [{'list_id': L1, 'profile_id': ANA['id']}, {'list_id': L2, 'profile_id': TED['id']}]}
+    T['list_members'].append({'list_id': L2, 'offline_id': BEN['id']})
+    T['profiles'][1]['email'] = 'ana@northside.example'
     m = {'session': {'user': {'id': 'u1', 'email': 'tim@example.com'}}, 'tables': T,
          'rpc': {'am_i_admin': False, 'my_signup': None, 'intros_for_me': [], 'my_contact_tag_names': []}}
     m['rpc'].update(more); return m
@@ -64,12 +68,16 @@ focus = lambda pg: pg.evaluate("(e => (e.dataset.pick || e.dataset.status || e.c
 tick = lambda pg, key: (pg.locator(f'.pickbox [data-pick="{key}"]').click(), pg.wait_for_timeout(500))
 opened = lambda pg: (pg.click('.dt-pickbtn'), pg.wait_for_selector('dialog.pickbox[open]'))
 hash_ = lambda pg: pg.evaluate('location.hash')
+typed = lambda pg, q: (pg.fill('.dt-search', q), pg.wait_for_timeout(800))
+whys = lambda pg: texts(pg, '.dt[data-table="contacts"] .why')
 part = lambda pg, i: texts(pg, f'.pickbox .pickpart:nth-of-type({i}) .pickrow')
 
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
     if LANG != 'en':   # pictures only: the words are i18n's own checks'
         ctx, pg = open_page(b, mock(intros_for_me=INTRO), '#/contacts'); shot(pg, 'waiting', True); check('fits the screen', nowide(pg))
+        for q, state in (('venues', 'search'), ('kick', 'searchnote'), ('kiko', 'searchnone')): typed(pg, q); shot(pg, state); check(f'fits the screen ({state})', nowide(pg))
+        typed(pg, '')
         opened(pg); shot(pg, 'filter'); tick(pg, 'kind|connected'); tick(pg, 'city|auckland'); shot(pg, 'filterpicked'); check('fits the screen (filter)', nowide(pg))
         pg.keyboard.press('Escape'); shot(pg, 'picked', True); ctx.close()
         ctx, pg = open_page(b, nobody()); shot(pg, 'nobody'); ctx.close()
@@ -142,14 +150,6 @@ with sync_playwright() as p:
     check('Done closes it, keeps the picks, and the focus is on Filter', pg.locator('dialog.pickbox[open]').count() == 0 and len(texts(pg, '.pick')) == 2 and 'dt-pickbtn' in pg.evaluate('document.activeElement.className'), focus(pg)); shot(pg, 'picked', True)
     pg.locator('.pick', has_text='Connected').click(); pg.wait_for_timeout(500)
     check('a chip drops its pick', asked(pg) == {'city': ['Auckland'], 'choices': True} and texts(pg, '.pick') == ['Auckland'] and focus(pg).startswith('chip'), [asked(pg), focus(pg)])
-    pg.fill('.dt-search', 'zzz'); pg.wait_for_timeout(1000)
-    opened(pg)
-    check('a pick the search leaves out of the choices is still in the box, to drop', part(pg, 1) == ['Auckland 0'], part(pg, 1)); pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
-    check('nobody matches: says so, and the pick stays, by name', 'None of your contacts match.' in pg.locator('.dt-body').inner_text() and texts(pg, '.pick') == ['Auckland'] and pg.locator('.ct-nobody').count() == 0, pg.locator('.dt').inner_text()); shot(pg, 'nomatch')
-    for q in ('ana@example.com', '+64 21 555 010'):
-        pg.fill('.dt-search', q); pg.wait_for_timeout(1000)
-        check(f'the search passes on what was typed: {q}', rpcs(pg, 'my_contacts_table')[-1]['p_q'] == q, rpcs(pg, 'my_contacts_table')[-1])
-    pg.fill('.dt-search', ''); pg.wait_for_timeout(1000)
     for way in ('cross', 'Escape') + (('dark',) if SHEET else ()):
         opened(pg)
         if way == 'cross': pg.locator('.picktop .iconbtn').click()
@@ -174,6 +174,46 @@ with sync_playwright() as p:
     check('what’s picked isn’t written on the device or in the address', not kept)
     ctx.close()
 
+    # 3b. The search
+    ctx, pg = open_page(b, mock()); last = lambda: rpcs(pg, 'my_contacts_table')[-1]; chips = lambda: pg.locator('.dt-pickbtn').is_visible()
+    at = lambda sel: pg.locator(sel).first.bounding_box()['y']
+    check('the search is under the tabs and what waits for you, over the chips', at('.ctabs') < at('.waitbox') < at('.dt-searchwrap') < at('.dt-pickbtn') and pg.locator('.dt-search').get_attribute('placeholder') == 'Search your contacts')
+    check('no switch to everyone findable', pg.locator('.peoplescope').count() == 0)
+    typed(pg, 'venues')
+    check('a list’s name: everyone on it, and how many', names(pg) == ['Ben Ortiz', 'Ted Bern'] and clean(pg.locator('.dt-found b').inner_text()) == '2 people for “venues”', [names(pg), texts(pg, '.dt-found')])
+    check('the chips and Filter step aside', not chips() and not pg.locator('.dt-picks').is_visible())
+    check('why: the list, unless the Lists column says it', whys(pg) == (['On your list: Venues and bookers'] * 2 if PHONE else []), whys(pg)); shot(pg, 'search')
+    if not PHONE:
+        pg.click('.dt-colsbtn'); pg.locator('.dt-colitem[data-col="groups"] input').click(); pg.keyboard.press('Escape')
+        check('with the Lists column hidden, the row says it', whys(pg) == ['On your list: Venues and bookers'] * 2, whys(pg))
+        pg.click('.dt-colsbtn'); pg.locator('.dt-colitem[data-col="groups"] input').click(); pg.keyboard.press('Escape')
+    for q, who, want in (('ana@north', 'Ana Ruiz', ['Email: ana@northside.example']), ('kick mic', 'Ben Ortiz', ['In your note: Wants the kick mic back by March.']), ('ana auckland', 'Ana Ruiz', []), ('ana ruiz', 'Ana Ruiz', [])):
+        typed(pg, q); check(f'{q}: 1 person, {want or "nothing to say"}', names(pg) == [who] and whys(pg) == want and clean(pg.locator('.dt-found b').inner_text()) == f'1 person for “{q}”', [names(pg), whys(pg), texts(pg, '.dt-found')])
+        if q != 'ana ruiz': shot(pg, 'search' + q.split('@')[0].replace(' ', ''))
+    pg.locator('.dt-found .btn').click(); pg.wait_for_timeout(500)
+    check('Clear: everyone, the chips, and the focus in the box', len(names(pg)) == 7 and chips() and not pg.locator('.dt-found').is_visible() and pg.input_value('.dt-search') == '' and focus(pg) == 'dt-search', [names(pg), focus(pg)])
+    for q in ('ana@example.com', '+64 21 555 010'):
+        typed(pg, q); check(f'the search passes on what was typed: {q}', last()['p_q'] == q, last())
+    typed(pg, ''); opened(pg); tick(pg, 'kind|connected'); tick(pg, 'city|auckland')
+    if SHEET: pg.keyboard.press('Escape')
+    typed(pg, 'venues')
+    check('what’s picked is set aside while something’s typed', last()['p_filters'] == {'choices': True} and names(pg) == ['Ben Ortiz', 'Ted Bern'] and not pg.locator('.dt-picks').is_visible() and pg.locator('dialog.pickbox[open]').count() == 0 and focus(pg) == 'dt-search', [last(), names(pg), focus(pg)])
+    pg.evaluate("location.hash='#/contacts/lists'"); pg.wait_for_selector('.card.lists'); pg.evaluate("location.hash='#/contacts'"); pg.wait_for_selector('.contacts7c'); pg.wait_for_timeout(900)
+    check('back on the page, the words are kept', pg.input_value('.dt-search') == 'venues' and pg.locator('.dt-found').is_visible() and not chips())
+    pg.locator('.dt-found .btn').click(); pg.wait_for_timeout(600)
+    check('and is back after Clear', texts(pg, '.pick') == ['Connected', 'Auckland'] and names(pg) == ['Ana Ruiz', 'Ted Bern'] and texts(pg, '.dt-picks')[0].endswith('2 of 7'), [texts(pg, '.dt-picks'), names(pg)])
+    typed(pg, 'kiko'); none = pg.locator('.ct-nonefound')
+    check('nobody found: the words, and no table, chips or Columns', 'Nobody in your contacts for “kiko”' in none.inner_text() and 'You can search by anything you can see about someone' in none.inner_text() and not chips()
+          and not pg.locator('.dt-found').is_visible() and not pg.locator('.dt-colsbtn').is_visible() and pg.locator('.ct-nobody,.dt-empty').count() == 0, pg.locator('.dt').inner_text())
+    check('fits the screen (search)', nowide(pg)); shot(pg, 'searchnone')
+    none.get_by_role('button', name='Clear').click(); pg.wait_for_timeout(500); check('its Clear works too', len(texts(pg, '.pick')) == 2 and focus(pg) == 'dt-search')
+    typed(pg, 'ki/ko & co'); none.get_by_role('link', name='Search the whole app').click(); pg.wait_for_timeout(900)
+    check('Search the whole app: the menu’s search, with the same words', hash_(pg).startswith('#/search/') and pg.input_value('main input[type=search]') == 'ki/ko & co', hash_(pg)); ctx.close()
+    ctx, pg = open_page(b, dict(mock(), noFoundText=True)); typed(pg, 'kick mic')
+    check('without the words that matched, no line', names(pg) == ['Ben Ortiz'] and whys(pg) == [], whys(pg))
+    pg.evaluate("location.hash='#/contacts/connected'"); pg.wait_for_timeout(1200)
+    check('an address with a kind isn’t held back by words typed before', pg.input_value('.dt-search') == '' and len(names(pg)) == 4, names(pg)); ctx.close()
+
     # 4. The last pick wins, whichever answers last
     ctx, pg = open_page(b, mock(), extra="window.__late=0;")
     opened(pg)
@@ -185,7 +225,7 @@ with sync_playwright() as p:
     # 5. Nobody yet, and what couldn't be read
     ctx, pg = open_page(b, nobody())
     check('nobody yet: the words, and Add someone once', [clean(x) for x in pg.locator('.ct-nobody p').all_inner_texts()] == ['Nobody here yet.', 'People you connect with show up here. You can add people who aren’t on the app too.']
-          and pg.locator('.ct-nobody a.btn[href="#/person/new"]').is_visible() and not pg.locator('.addone').is_visible() and not pg.locator('.dt-chips').first.is_visible() and pg.locator('.dt-search').is_visible())
+          and pg.locator('.ct-nobody a.btn[href="#/person/new"]').is_visible() and not pg.locator('.addone').is_visible() and not pg.locator('.dt-chips').first.is_visible() and not pg.locator('.dt-search').is_visible())
     shot(pg, 'nobody'); ctx.close()
     ctx, pg = open_page(b, mock(), extra='window.__rpcFailIf=f=>["my_contacts_table","my_requests"].includes(f);')
     wait_until(pg, "document.querySelector('.dt-body .couldnt')", 30000)

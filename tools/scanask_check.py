@@ -632,8 +632,6 @@ with sync_playwright() as p:
         c, pg = page_for(mock(**more)); pg.goto(BASE + '/app/#/contacts/everyone'); pg.wait_for_timeout(1500)
         pg.locator('.dt [data-id=u2] [data-act=connect]').click(); pg.wait_for_selector('dialog[open]'); pg.locator('dialog[open] button[type=submit]').click(); pg.wait_for_timeout(500)
         said('the directory', pg, '.dt [data-id=u2]', '[data-act=connect]'); c.close()
-        c, pg = contacts(mock(rpc={'find_member': [{'id': SAM, 'handle': 'samito', 'first_name': 'Sam', 'last_name': 'Ito'}]}, **more)); pg.locator('.dt-searchwrap input').fill('sam'); pg.wait_for_selector('.found button:text-is("Connect")', timeout=8000)
-        pg.locator('.found button:text-is("Connect")').click(); pg.wait_for_timeout(700); said('contacts search', pg, '.found', 'button:text-is("Connect")'); c.close()
         x = mock(**more); x['tables']['introductions'] = [{'id': 'i1', 'introducer': LEE, 'person_a': ME, 'person_b': SAM, 'note': None}]
         c, pg = contacts(x); pg.locator('li:has-text("introduced you to") button:text-is("Connect")').click(); pg.wait_for_timeout(700)
         if what == 'the limit': said('an introduction', pg, 'li:has-text("introduced you to")', 'button:text-is("Connect")')
