@@ -226,6 +226,6 @@ with sync_playwright() as p:
         ctx, pg = open_page(W, path='#/profile/edit'); check(W, pg.url.endswith('#/profile') and pg.locator('#ways').count() == 1, 'the old address', pg.url)
         pg.locator('.mypage-foot a').click(); wait(pg, 700)
         y = pg.locator('#privacy').evaluate('e => e.getBoundingClientRect().top')
-        check(W, pg.url.endswith('#/settings/privacy') and 0 <= y < 400, 'Settings at Privacy', y); ctx.close()
+        check(W, pg.url.endswith('#/settings/privacy') and 0 <= y < 400, 'Settings at Privacy', y); shot(pg, W, 'Settings-privacy'); ctx.close()
     b.close()
 print('errors:', errs)
