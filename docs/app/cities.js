@@ -55,6 +55,7 @@ export function cityPicker({ value: start, onPick, onClose }) {
   const was = h('div', { class: 'citywas' });
   const el = h('div', { class: 'citypick' + (page ? ' open' : '') }, h('div', { class: 'citybox' }, icon('search', 16), input, x), panel, was);
 
+  const wrong = words => fieldError(input, words, panel);   // straight under the box: the list floats, and the typed city comes after
   const drawWas = () => {
     was.hidden = !kept || !!picked;
     if (was.hidden) return was.replaceChildren();
@@ -63,13 +64,16 @@ export function cityPicker({ value: start, onPick, onClose }) {
       list === null ? '' : h('p', { class: 'hint', i18n: 'cities.not_ours_pick' }));
   };
   // the form this is in hears of a pick as it hears of any other change; the list stays shut while the box is given the focus
-  const changed = () => { touched = true; fieldError(input); input.dispatchEvent(new Event('change', { bubbles: true })); };
+  const changed = () => { touched = true; wrong(); input.dispatchEvent(new Event('change', { bubbles: true })); };
   const quietly = () => { quiet = true; input.focus(); quiet = false; };
+  // a sign-up has the city and its link but no country: the list has it. Typing or another pick leaves nothing to fill in
+  const country = () => { const c = !page && picked && !picked.country_code && (list || []).find(k => k.id === picked.id); if (c) { picked = c; input.value = cityLine(c); } };
   const from = v => {
     picked = v && v.city && v.city_id ? { id: v.city_id, name: v.city, country_code: v.country_code } : null;
     kept = v && v.city && !v.city_id ? v.city : null;
     input.value = picked && !page ? cityLine(picked) : '';
     if (page) picked = null;
+    country();
     drawWas();
   };
   const highlight = line => {
@@ -82,7 +86,7 @@ export function cityPicker({ value: start, onPick, onClose }) {
     const words = typing ? foldPlace(input.value) : '';
     const fits = (list || []).filter(c => !words || hasPlace(c, words)), none = !!list && !fits.length;
     note.hidden = !!list && !none;
-    note.replaceChildren(...none ? [page ? h('strong', { i18n: 'cities.not_ours' }) : h('span', { i18n: 'cities.not_ours_pick' })]
+    note.replaceChildren(...none ? [page ? h('strong', { i18n: 'cities.not_ours' }) : h('strong', { i18n: 'cities.not_ours_pick' })]
       : list ? [] : [h('span', { class: 'hint', i18n: 'common.loading' })]);
     lines = (none ? list : fits).map((c, i) => {
       const line = cityLine(c), more = line === c.name ? null : line.slice(c.name.length + 2);
@@ -103,7 +107,7 @@ export function cityPicker({ value: start, onPick, onClose }) {
     return hits.length === 1 ? hits[0] : null;
   };
 
-  input.addEventListener('input', () => { typing = touched = true; picked = null; fieldError(input); drawWas(); open(); });
+  input.addEventListener('input', () => { typing = touched = true; picked = null; wrong(); drawWas(); open(); });
   input.addEventListener('focus', () => { if (!page && !quiet && !input.value && !shown()) open(); });
   input.addEventListener('click', () => { if (page || shown()) return; if (picked) { typing = false; input.select(); } open(); });
   input.addEventListener('blur', shut);
@@ -136,13 +140,13 @@ export function cityPicker({ value: start, onPick, onClose }) {
     return c ? { city: c.name, city_id: c.id } : { city: text || kept, city_id: null };
   };
   el.check = () => {
-    fieldError(input);
+    wrong();
     if (!input.value.trim() || picked || named() || !list) return true;
-    fieldError(input, t('cities.pick_one')); shut(); quietly();
+    wrong(t('cities.pick_one')); shut(); quietly();
     return false;
   };
   from(start);
   if (page) { input.setAttribute('aria-expanded', 'true'); draw(); }
-  loadCities().catch(() => null).then(got => { list = got; drawWas(); if (!list) shut(); if (!list && !page) panel.hidden = true; else if (shown()) draw(); });
+  loadCities().catch(() => null).then(got => { list = got; country(); drawWas(); if (!list) shut(); if (!list && !page) panel.hidden = true; else if (shown()) draw(); });
   return el;
 }

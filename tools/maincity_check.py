@@ -39,6 +39,7 @@ with sync_playwright() as p:
     def row(pg): return pg.evaluate("(({ city, city_id, country_code }) => ({ city, city_id, country_code }))(window.__MOCK.tables.profiles.find(x => x.id === 'u1'))")
     def save(pg, wait=700): pg.locator('main form button[type=submit]').last.click(); pg.wait_for_timeout(wait)
     def box(pg): return pg.locator('main input[name=city]')
+    def BOLD(pg): return pg.locator('.citypick .fielderr').evaluate('e => [getComputedStyle(e).fontWeight, getComputedStyle(e).fontSize]')
     ALL = ['Adelaide', 'Auckland', 'Bogotá', 'Buenos Aires', 'Hong Kong', 'Lima', 'London', 'Los Angeles', 'Melbourne', 'Mexico City', 'New York City', 'Osaka', 'São Paulo', 'Seoul', 'Singapore', 'Tokyo', 'Washington DC', 'Wellington']
 
     for W in widths:
@@ -80,6 +81,7 @@ with sync_playwright() as p:
         # 3. a save that fails, one that loses its answer, a list or a row that can't be read
         ctx, pg = start('profile/cities'); pg.locator('.maincity button').click(); pg.evaluate('window.__refuse = { profiles: true }')
         pg.locator('.cityopt', has_text='Wellington').click(); pg.wait_for_timeout(700)
+        check(pg.evaluate("(() => { const [b, s, l] = ['.citybox', '.notsaved', '.citypanel'].map(k => document.querySelector(k).getBoundingClientRect()); return b.bottom <= s.top && s.bottom <= l.top })()"), 'what went wrong is between the box and the list')
         check(text(pg.locator('.notsaved')) == EN['settings.not_saved'] and names(pg) == ALL and not pg.locator('.flash', has_text='Saved').count(), 'a failed save says so and stays open'); shot(pg, 'Cityfind-notsaved')
         pg.evaluate("window.__refuse = null; Object.assign(window.__MOCK.tables.profiles[0], { city: 'Lima', city_id: 'city-Lima', country_code: 'PE' })")   # another device, meanwhile
         pg.get_by_role('button', name=EN['cities.close_list']).click(); pg.wait_for_timeout(500); check(text(pg.locator('.maincity')) == 'Lima, Peru Change', 'closing after it reads what is there', text(pg.locator('.maincity')))
@@ -122,6 +124,9 @@ with sync_playwright() as p:
         # a city that was only ever typed: kept unless another is picked or it's taken away
         ctx, pg = start('profile/name', city='Napier')
         check(box(pg).input_value() == '' and text(pg.locator('.citywas')) == 'Napier ' + EN['cities.not_ours_pick'], 'typed words beside an empty box', text(pg.locator('.citywas'))); shot(pg, 'Profilename-typed')
+        box(pg).fill('Auck'); check(pg.evaluate("document.querySelector('.citypanel').getBoundingClientRect().top - document.querySelector('.citybox').getBoundingClientRect().bottom") <= 0, 'the list is against the box'); save(pg, 300)
+        check(BOLD(pg) == ['700', '13px'] and pg.evaluate("(() => { const [b, e, w] = ['.citybox', '.citypick .fielderr', '.citywas'].map(k => document.querySelector(k).getBoundingClientRect()); return b.bottom <= e.top && e.top - b.bottom < 10 && e.bottom <= w.top })()"), 'the error is bold, and straight under its box'); shot(pg, 'Profilename-typed-notpicked')
+        box(pg).fill('')
         pg.locator('input[name=aka]').fill('T'); save(pg); check(sent(pg) == [{'aka': 'T'}] and row(pg)['city'] == 'Napier', 'saving without a pick keeps them', sent(pg))
         pg.goto(BASE + '/app/#/profile/name'); pg.wait_for_timeout(600); pg.get_by_role('button', name='Remove Napier').click(); check(not pg.locator('.citytag').count(), 'taken away'); save(pg); check(sent(pg)[-1] == {'city': None, 'city_id': None}, 'and saved', sent(pg)); ctx.close()
         # the list can't be read: free typing, no error, and the database links a main city's name
@@ -132,14 +137,19 @@ with sync_playwright() as p:
         su = {'first_name': 'Tim', 'last_name': 'Bern', 'city': 'Auckland', 'city_id': AKL}
         def first(signup, before=''):
             c, g = start('', signup=signup, before=before, new=True); g.locator('main input[name=handle]').fill('timbern'); return c, g
-        ctx, pg = first(su); check(box(pg).input_value() in ('Auckland', 'Auckland, New Zealand'), 'filled in from the join form', box(pg).input_value()); shot(pg, 'Firsttime'); save(pg, 1200)
+        ctx, pg = first(su); check(box(pg).input_value() == 'Auckland, New Zealand', 'filled in from the join form', box(pg).input_value()); shot(pg, 'Firsttime'); save(pg, 1200)
         got = sent(pg, 'insert'); check(len(got) == 1 and (got[0]['city'], got[0]['city_id']) == ('Auckland', AKL) and 'country_code' not in got[0], 'saved with its link', got); ctx.close()
         for what, signup, act, want in [('typed on the join form', {'first_name': 'Tim', 'city': 'Napier', 'city_id': None}, None, ('Napier', None)), ('left empty', {'first_name': 'Tim'}, None, (None, None)),
                                         ('picked', {'first_name': 'Tim'}, 'Tokyo', ('Tokyo', 'city-Tokyo'))]:
             ctx, pg = first(signup)
             if act: box(pg).fill(act[:3]); pg.locator('.cityopt').click()
             save(pg, 1200); got = sent(pg, 'insert'); check(len(got) == 1 and (got[0]['city'], got[0]['city_id']) == want, what, got); ctx.close()
-        ctx, pg = first({'first_name': 'Tim'}); box(pg).fill('Auck'); save(pg, 300); check(not sent(pg, 'insert') and text(pg.locator('.fielderr:not(:empty)')) == EN['cities.pick_one'], 'typed and not picked, first time'); shot(pg, 'Firsttime-notpicked'); ctx.close()
+        ctx, pg = first({'first_name': 'Tim'}); box(pg).fill('Auck'); save(pg, 300); check(not sent(pg, 'insert') and text(pg.locator('.fielderr:not(:empty)')) == EN['cities.pick_one'], 'typed and not picked, first time'); check(BOLD(pg) == ['700', '13px'], 'bold there too'); shot(pg, 'Firsttime-notpicked'); ctx.close()
+        # the list comes late: the country goes in only while the box is as it was filled
+        for act, want in [(None, 'Auckland, New Zealand'), ('typed', 'Wel'), ('cleared', '')]:
+            ctx, pg = first(su, 'window.__dbTiming.limitMs = 9000; window.__hold = { cities: 1 };'); check(box(pg).input_value() == 'Auckland', 'before the list', box(pg).input_value())
+            if act: box(pg).fill('Wel' if act == 'typed' else '')
+            pg.evaluate("window.__release('cities')"); pg.wait_for_timeout(400); check(box(pg).input_value() == want, f'the list comes late, {act}', box(pg).input_value()); ctx.close()
         for what, before in [('fails', 'window.__tableFail = { cities: true };'), ('never answers', 'window.__tableHang = { cities: true };')]:
             ctx, pg = first({'first_name': 'Tim'}, before); box(pg).fill('Napi'); save(pg, 1200); got = sent(pg, 'insert')
             check(len(got) == 1 and (got[0]['city'], got[0]['city_id']) == ('Napi', None) and pg.locator('a', has_text='See my card').count() == 1, f'the list {what}: the form still saves', got); ctx.close()

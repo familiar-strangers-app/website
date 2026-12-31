@@ -1087,6 +1087,7 @@ async function profileCitiesView() {
   const open = land => {
     const picker = cityPicker({ value: me, onPick: save, onClose: () => shut(true) });
     spot.replaceChildren(picker);
+    picker.input.parentNode.after(said);   // between the box and the list, where a phone's keyboard doesn't cover it
     if (land) picker.input.focus();
   };
   const save = async c => {
@@ -1112,7 +1113,7 @@ async function profileCitiesView() {
   };
   if (me.city_id) shut(); else open();
   page(back, h('section', { class: 'card pinned readpage' }, h('h1', { i18n: 'cities.heading' }),
-    h('div', { class: 'citysec' }, h('p', { class: 'label', i18n: 'cities.main_label' }), h('p', { class: 'hint', i18n: 'cities.main_hint' }), spot, said)));
+    h('div', { class: 'citysec' }, h('p', { class: 'label', i18n: 'cities.main_label' }), h('p', { class: 'hint', i18n: 'cities.main_hint' }), spot)));
 }
 
 // ---------- editing in place (new-look 04) ----------
