@@ -4,7 +4,7 @@
 -- businesses. Off is a contact Val typed in. The word zzmix is in something of every kind.
 -- found is read as one line, in this order: people, businesses, events, boards, notes, wires.
 --   1. nobody is found who hasn't chosen it, or is held or blocked; a connection is
---   2. an email address finds nobody and is in no answer, but for the caller's own typed-in contact
+--   2. an email address finds nobody but the caller's own contacts, and is in no answer
 --   3. which wires are found, for whom, and what comes back of one
 --   4. the filter sheet with every kind showing; a private event in no row, count or choice
 --   5. the sorts, and what each row brings
@@ -128,10 +128,16 @@
   end loop;
 
   -- 2. email addresses
-  for r in select * from (values ('a sign-in address, listed', 'zz111.any@example.test'), ('a work address, listed', 'zz111.any@work.example.test'), ('a connection''s sign-in address', 'zz111.con@example.test'),
-      ('a connection''s work address', 'zz111.con@work.example.test'), ('the middle choice', 'zz111.mid@example.test'), ('a wire''s sender', 'zzmailer'), ('nobody''s address', 'zz111.none@example.test')) v(label, q) loop
+  for r in select * from (values ('a sign-in address, listed', 'zz111.any@example.test'), ('a work address, listed', 'zz111.any@work.example.test'),
+      ('the middle choice', 'zz111.mid@example.test'), ('a wire''s sender', 'zzmailer'), ('nobody''s address', 'zz111.none@example.test')) v(label, q) loop
     j := pg_temp.sw(val, r.q); j2 := pg_temp.sw(val, r.q, 'people');
     if pg_temp.sw_line(j -> 'found') = '0 0 0 0 0 0' and j2 ->> 'total' = '0' and (position('@' in r.q) = 0 or (j -> 'near' = '[]' and j2 -> 'near' = '[]')) then ok := ok + 1; else problems := problems || format('2 %s: %s, %s', r.label, j -> 'found', j2 ->> 'total'); end if;
+  end loop;
+  -- a connection's addresses find them once own_contacts_search is in (its own checks say who else and when); they still come back in no answer
+  foreach x in array array['zz111.con@example.test', 'zz111.con@work.example.test'] loop
+    j := pg_temp.sw(val, x, 'people'); j2 := pg_temp.sw(any_, x, 'people');
+    if j ->> 'total' = case when to_regprocedure('private.contact_hay()') is null then '0' else '1' end and j2 ->> 'total' = '0' and position('@' in j::text) = 0 then ok := ok + 1;
+    else problems := problems || format('2 a connection''s address: %s for the one connected, %s for another', j ->> 'total', j2 ->> 'total'); end if;
   end loop;
   j := pg_temp.sw(val, 'zztyped@example.test', 'people'); j2 := pg_temp.sw(any_, 'zztyped@example.test', 'people');
   if j ->> 'total' = '1' and pg_temp.sw_rows(j, 'people', 'id') = off_::text and j2 ->> 'total' = '0' then ok := ok + 1; else problems := problems || format('2 a typed-in contact: %s for its keeper, %s for another', j ->> 'total', j2 ->> 'total'); end if;

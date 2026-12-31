@@ -144,6 +144,7 @@ LATER = {
     'search_wires': '20261231210143',
     'contacts_filter': '20270101030000',
     'person_page': '20270101040000',
+    'own_contacts_search': '20270101050000',
 }
 
 MIG = 'supabase/migrations'

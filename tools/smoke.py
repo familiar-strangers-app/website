@@ -689,6 +689,13 @@ w_insert('contact_notes', 'cl_m', kind='upsert', conflict='owner, contact', vals
 step('Ext ID of a member', f"""{as_('cl_m')}
 insert into public.contact_notes (owner, contact, ext_id) values (m, c, 'Zzsmoke 0417') on conflict (owner, contact) do update set owner = excluded.owner, contact = excluded.contact, ext_id = excluded.ext_id;
 if exists (select 1 from public.contact_notes where owner = m and contact = c and ext_id = 'Zzsmoke 0417' and how_met = 'Smoke test') then ok := ok + 1; else bad := bad || ' | Ext ID of a member: not saved, or the line beside it went'; end if;""")
+# new-look 111 part 1b: a connection comes up by the address they sign in with, in the menu's search and in Contacts, and for nobody else
+step('a connection by their email', f"""{as_('cl_m')}
+n := (public.search_v2('zzsmoke.cal@example.test', 'people') ->> 'total')::int * 10 + (public.my_contacts_table(p_q => 'zzsmoke.cal@example.test') ->> 'total')::int;
+if n = 11 then ok := ok + 1; else bad := bad || ' | a connection by their email: not found, or not once'; end if;
+{as_('cl_u')}
+n := (public.search_v2('zzsmoke.cal@example.test') -> 'found' ->> 'people')::int + (public.my_contacts_table(p_q => 'zzsmoke.cal@example.test') ->> 'total')::int;
+if n = 0 then ok := ok + 1; else bad := bad || ' | a connection by their email: found by someone not connected'; end if;""")
 # new-look 58: a disconnect puts each in the other's contacts, and is recorded
 step('connection_remove', f"""{as_('cl_m')}
 j := public.connection_remove(p_connection => cn);
