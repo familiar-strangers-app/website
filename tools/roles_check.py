@@ -156,23 +156,74 @@ with sync_playwright() as p:
         form(pg, 'w2'); check(W, under(pg) == t['work.role_card'], 'the line with only a work email', under(pg))
         biz(pg).fill('Northside'); wait(pg, 100); check(W, under(pg) == t['work.role_card'], 'a name with no page: the line for a card', under(pg)); pg.locator('.bizopt').first.click(); wait(pg, 100)
         check(W, role(pg).input_value() == 'A&R' and 'Northside Records' in under(pg), 'another page: the role they have there', [role(pg).input_value(), under(pg)])
-        save(pg); check(W, writes(pg, 'work_emails') == [{'business_id': 'b2', 'business_typed': 'Northside Records'}] and len(calls(pg)) == 1 and stored(pg, 'work_emails')[1]['role_id'] == 'ir1' and 'Northside Records · A&R' in main(pg), 'moved, and it took that role', [writes(pg, 'work_emails'), main(pg)])
+        save(pg); check(W, writes(pg, 'work_emails') == [{'business_id': 'b2', 'business_typed': 'Northside Records', 'title': 'A&R'}] and calls(pg)[1:] == [['role_business_set', {'p_business': 'b2', 'p_role': 'ir1'}]] and stored(pg, 'work_emails')[1]['role_id'] == 'ir1' and 'Northside Records · A&R' in main(pg), 'moved, and it took that role', [writes(pg, 'work_emails'), main(pg)])
         form(pg, 'w3'); shot(pg, W, 'work-role-typed'); check(W, under(pg) == t['work.role_card'], 'the line for a typed business', under(pg))
         biz(pg).fill(''); wait(pg, 100); check(W, under(pg) == '', 'no business, no line', under(pg)); biz(pg).fill('Tiny Label')
         role(pg).fill('booking AGENT'); save(pg)
-        check(W, writes(pg, 'work_emails')[-1] == {'title': 'Booking agent'} and len(calls(pg)) == 1, 'with no page: the list’s own words, on the row', writes(pg, 'work_emails')); 
+        check(W, writes(pg, 'work_emails')[-1] == {'title': 'Booking agent'} and len(calls(pg)) == 2, 'with no page: the list’s own words, on the row', writes(pg, 'work_emails')); 
         form(pg, 'w3'); biz(pg).fill('Koze'); wait(pg, 100); pg.locator('.bizopt').first.click(); role(pg).fill('Fixer'); save(pg)
-        check(W, calls(pg)[-1] == ['role_business_set', {'p_business': 'b3', 'p_words': 'Fixer'}] and writes(pg, 'work_emails')[-1] == {'business_id': 'b3', 'business_typed': 'Koze Music'}, 'a page and typed words together', [calls(pg), writes(pg, 'work_emails')[-1]])
+        check(W, len(calls(pg)) == 2 and writes(pg, 'work_emails')[-1] == {'business_id': 'b3', 'business_typed': 'Koze Music', 'title': 'Fixer'}, 'a page and typed words together', [calls(pg), writes(pg, 'work_emails')[-1]])
         # the database gives up one of two saves at the same rows: sent once more
         before = len(calls(pg)); form(pg, 'w1')
         pg.evaluate("window.__n = 0; window.__rpcError = { get role_business_set() { return window.__n++ < 2 ? { code: '40P01', message: 'deadlock detected' } : undefined; } }")
         role(pg).fill('Fixer'); save(pg); check(W, len(calls(pg)) - before == 2 and stored(pg, 'work_emails')[0]['title'] == 'Fixer' and pg.locator('.editp').count() == 0, 'two at once: tried again', calls(pg)[before:])
         pg.evaluate("window.__rpcError = { role_business_set: { code: '42501', message: 'not at that business' } }"); before = len(calls(pg)); form(pg, 'w1'); role(pg).fill('Other'); save(pg)
         check(W, len(calls(pg)) - before == 1 and t['common.error'] in pg.locator('.editp').inner_text(), 'any other answer isn’t sent again', calls(pg)[before:]); ctx.close()
-        # a new address at a page where they have a role: a different one is set there first
-        ctx, pg = open_page(W, '#/profile/work'); pg.locator('#work-add-btn').click(); wait(pg, 400)
-        pg.locator('.editp input[name=work_email]').fill('tim@box.nz'); biz(pg).fill('Box'); wait(pg, 100); pg.locator('.bizopt').first.click(); check(W, role(pg).input_value() == 'Biz builder', 'the role they have there is in the box', role(pg).input_value())
-        role(pg).fill('Publicist'); save(pg); check(W, calls(pg) == [['role_business_set', {'p_business': 'b1', 'p_role': 'ir16'}]] and stored(pg, 'work_email_requests')[0]['title'] == 'Publicist', 'a new address', calls(pg)); ctx.close()
+        # linking a page where they have a role keeps it, whether they set it or it came with an invite, unless another is typed with it
+        live = lambda pg, biz: [(x.get('title'), x.get('role_id')) for t in ('work_emails', 'business_members') for x in stored(pg, t) if x['business_id'] == biz]
+        north = lambda name, rid, own: [TEAM[0], {**TEAM[1], 'title': name, 'role_id': rid, **({} if own is None else {'title_own': own})}]
+        def link(pg, how):
+            if how == 'yes': pg.locator('.workask button').first.click(); wait(pg, 600); return
+            form(pg, 'w3'); biz(pg).fill('Northside'); wait(pg, 100); pg.locator('.bizopt').first.click(); wait(pg, 100)
+            if how != 'box': role(pg).fill(how)
+            save(pg)
+        for own in (None, False, True):
+            for how in ('box', 'yes'):
+                for name, rid in (('Director', None), ('Music supervisor', 'ir13')):
+                    ctx, pg = open_page(W, '#/profile/work', team=north(name, rid, own), work=WORK + [{**LOOSE, 'business_typed': 'Northside Records'}]); link(pg, how)
+                    check(W, live(pg, 'b2') == [(name, rid)] * 2 and f'Northside Records · {name}' in main(pg), f'linked ({how}, title_own {own}): the role there', [live(pg, 'b2'), main(pg)]); ctx.close()
+            ctx, pg = open_page(W, '#/profile/work', team=north('Director', None, own), work=WORK + [{**LOOSE, 'business_typed': 'Northside Records'}]); link(pg, 'Booker')
+            check(W, live(pg, 'b2') == [('Booker', None)] * 2, f'linked with another typed (title_own {own})', live(pg, 'b2')); ctx.close()
+        for how in ('box', 'yes'):
+            ctx, pg = open_page(W, '#/profile/work', work=WORK + [{**LOOSE, 'business_typed': 'Northside Records'}]); link(pg, how)
+            check(W, live(pg, 'b2') == [('Booker', None)] * 2, f'linked ({how}), no role there: the email’s own goes with it', live(pg, 'b2')); ctx.close()
+            # changed elsewhere since the page was opened; and the roles can't be read: nothing is saved
+            ctx, pg = open_page(W, '#/profile/work', team=north('Director', None, False), work=WORK + [{**LOOSE, 'business_typed': 'Northside Records'}])
+            if how == 'box': form(pg, 'w3'); biz(pg).fill('Northside'); wait(pg, 100); pg.locator('.bizopt').first.click(); wait(pg, 100)
+            press = (lambda: save(pg)) if how == 'box' else (lambda: link(pg, 'yes'))
+            pg.evaluate("window.__MOCK.tables.business_members[1].title = 'Head of A&R'; window.__rpcFailIf = n => n === 'my_roles'"); press(); wait(pg, 500)
+            check(W, not writes(pg, 'work_emails') and pg.locator('.notsaved:visible').count() == 1, f'linked ({how}), roles not read: nothing is saved', writes(pg, 'work_emails'))
+            pg.evaluate("window.__rpcFailIf = null")
+            if pg.locator('.editp button[type=submit]' if how == 'box' else '.workask').count(): press(); wait(pg, 300)
+            check(W, live(pg, 'b2') == [('Head of A&R', None)] * 2, f'linked ({how}): a role changed elsewhere stays', live(pg, 'b2')); ctx.close()
+
+        # a new address changes no role until it's confirmed
+        KEPT = [('Biz builder', None)] * 2; LINK = BASE + '/app/#/work-email/11111111-1111-4111-8111-111111111111'
+        def adding(typed, team=TEAM, lang='en', fails=False):
+            ctx, pg = open_page(W, '#/profile/work', team=team, lang=lang); pg.locator('#work-add-btn').click(); wait(pg, 400)
+            pg.locator('.editp input[name=work_email]').fill('tim@box.nz'); biz(pg).fill('Box'); wait(pg, 100); pg.locator('.bizopt').first.click(); check(W, role(pg).input_value() == 'Biz builder', 'the role they have there is in the box', role(pg).input_value())
+            if typed: role(pg).fill(typed)
+            if fails: pg.evaluate("window.__rpcFailIf = n => n === 'work_email_add'")
+            save(pg); wait(pg, 300); check(W, not calls(pg) and live(pg, 'b1') == KEPT, 'adding an address changed a role', [calls(pg), live(pg, 'b1')])
+            return ctx, pg
+        ctx, pg = adding('Publicist', fails=True); check(W, not stored(pg, 'work_email_requests') and pg.locator('.editp .notsaved').is_visible(), 'a failed add'); ctx.close()
+        ctx, pg = adding('Publicist'); check(W, 'Box Brats · Publicist' in main(pg) and stored(pg, 'work_email_requests')[0]['title'] == 'Publicist', 'a waiting address and the role typed for it', main(pg))
+        pg.locator('.workwait button', has_text='Undo').click(); wait(pg, 500); check(W, live(pg, 'b1') == KEPT and not calls(pg), 'Undo', live(pg, 'b1')); ctx.close()
+        for typed, rid in (('Publicist', 'ir16'), ('Fixer', None)):
+            ctx, pg = adding(typed); pg.evaluate("window.__MOCK.tables.work_emails[0].title = window.__MOCK.tables.business_members[0].title = 'Director'"); pg.goto(LINK); wait(pg, 900)
+            check(W, live(pg, 'b1') == [(typed, rid)] * 3 and 'Work email confirmed' in main(pg) and not pg.locator('.notsaved:visible').count(), f'confirmed: {typed} is set there', [live(pg, 'b1'), main(pg)]); ctx.close()
+        for own in (True, False):   # left as shown: no role goes with it, so one changed elsewhere meanwhile stays
+            ctx, pg = adding(None); check(W, stored(pg, 'work_email_requests')[0]['title'] is None and main(pg).count('Box Brats · Biz builder') == 2, 'left as it was: the waiting row shows the role there', main(pg))
+            pg.evaluate("own => { const T = window.__MOCK.tables; T.work_emails = own ? T.work_emails : []; T.business_members[0].title_own = own; [...T.work_emails, T.business_members[0]].forEach(x => { x.title = 'Director'; }); }", own)
+            pg.goto(BASE + '/app/#/profile'); wait(pg, 400); pg.goto(BASE + '/app/#/profile/work'); wait(pg, 700); check(W, 'tim@box.nz\nBox Brats · Director' in main(pg), 'the waiting row follows', main(pg)); shot(pg, W, 'work-waiting-role')
+            pg.goto(LINK); wait(pg, 900); check(W, live(pg, 'b1') == [('Director', None)] * (3 if own else 2), f'confirmed (title_own {own}): one changed elsewhere stays', [calls(pg), live(pg, 'b1')]); ctx.close()
+        ctx, pg = adding('Publicist'); pg.evaluate("window.__rpcFailIf = n => n === 'role_business_set'"); pg.goto(LINK); wait(pg, 1200); shot(pg, W, 'work-confirm-role-failed')
+        check(W, 'Work email confirmed' in main(pg) and pg.locator('.notsaved:visible').all_inner_texts() == [t['settings.not_saved']] and live(pg, 'b1') == [('Biz builder', None)] * 3, 'confirmed, and its role didn’t save', [main(pg), live(pg, 'b1')]); ctx.close()
+        # an address that takes another's place carries no role from a page, so one changed since stays
+        ctx, pg = open_page(W, '#/profile/work'); form(pg, 'w1'); pg.locator('.workmove button').click(); pg.locator('.editp input[name=work_email]').fill('tim@new.nz'); save(pg); wait(pg, 300)
+        check(W, stored(pg, 'work_email_requests')[0]['title'] is None and 'tim@new.nz\nBox Brats · Biz builder' in main(pg), 'a changed address', [stored(pg, 'work_email_requests'), main(pg)])
+        pg.evaluate("window.__MOCK.tables.work_emails[0].title = window.__MOCK.tables.business_members[0].title = 'Director'; window.__MOCK.tables.work_email_requests[0].title = 'Old words'"); pg.goto(LINK); wait(pg, 900)
+        check(W, not calls(pg) and live(pg, 'b1') == [('Director', None)] * 2 and stored(pg, 'work_emails')[0]['email'] == 'tim@new.nz', 'a changed address, confirmed', [calls(pg), live(pg, 'b1')]); ctx.close()
 
         # ---- 8. in their language
         for lang, sup, eng in (('ja', 'ミュージックスーパーバイザー', 'エンジニア'), ('es-419', 'Supervisión musical', 'ingenier')):

@@ -1225,6 +1225,15 @@ async function saveWork(still, id, patch, now) {
   if (row) [now, myWork.find(w => w.id === id)].forEach(w => { if (w) Object.assign(w, { title: row.title || null, role_id: row.role_id || null }); });
   return r.state !== 'answered' ? r.error : r.data && r.data.length ? null : new Error('that work email is gone');
 }
+// A work email linked or moved to a page. They have one role at a business: where they have one it stays, unless they picked or
+// typed another (pick) in the same save. Its words go in with the page, or the database would put this email's own over a role
+// that came with an invite. The roles are read right before, so one changed elsewhere stays too; if they can't be, nothing is saved.
+async function linkWork(still, id, patch, pick, now) {
+  const r = still() ? await readRoles() : { error: new Error(GONE) };
+  if (r.state !== 'answered') return r.error || new Error('roles not read');
+  const there = roleAt(patch.business_id), title = (pick && pick.words) || (there && there.at && there.at.name);
+  return saveWork(still, id, title ? { ...patch, title } : patch, now);
+}
 // A new address waits for the link sent to it (ticket 51): work_email_add, then the business's name as typed goes on the
 // waiting request (new-look 93). A picked page's name is saved as the typed one too, so there are words if the page goes.
 // replaces: the confirmed work email whose address this changes. Its card, link and code stay, and it keeps its address until
@@ -1361,7 +1370,7 @@ function roleBox(biz, w = {}) {
     line.textContent = !page && !biz.named() ? '' : b && b.on_team ? t('work.role_everywhere', { business: b.name }) : t('work.role_card');
   };
   ['input', 'change'].forEach(on => biz.addEventListener(on, draw)); draw();
-  el.line = line; el.now = now;
+  el.line = line;
   el.value = () => {
     const typed = box.value.trim(), is = listed(typed);
     return !touched ? null : pick || (is ? listRole(is) : { id: null, words: typed || null });
@@ -1400,9 +1409,11 @@ async function profileWorkView() {
   const said = () => h('p', { class: 'notsaved', role: 'alert', hidden: true });
   const say = (line, error) => { notKept(error); line.textContent = t('common.error'); line.hidden = false; };
 
+  // a waiting address with no role of its own shows the one at its business
+  const waitingRoles = () => { if (myWaiting.some(w => w.business_id && !w.title && !w.replaces)) readRoles(); };
   // drawn from what this page knows at once, then again from the database, unless something is open by then
   const redraw = focus => {
-    undrawn = false; draw(); myCards = null;
+    undrawn = false; draw(); myCards = null; waitingRoles();
     const el = focus && document.getElementById(focus); if (el) el.focus();
     loadMyWork().then(fresh => {
       if (!fresh || !edit.ours() || !rows.isConnected || rows.querySelector('form') || document.querySelector('dialog[open]')) return;
@@ -1478,10 +1489,10 @@ async function profileWorkView() {
             const patch = {}, at = biz.value(), pick = role.value();
             if (at && (at.id !== (now.business_id || null) || (!at.id && at.name !== (now.business_typed || null)))) { patch.business_id = at.id; patch.business_typed = at.name; }
             const page = 'business_id' in patch ? patch.business_id : now.business_id;
-            // With a page the role is the business's, and goes on its own below. Without one, or emptied, it's this row's words
+            // At a page it's at already the role goes on its own below. Without a page, or emptied, it's this row's words
             if (pick && !(page && pick.words) && pick.words !== (now.title || null)) patch.title = pick.words;
             if (Object.keys(patch).length) {
-              const error = await saveWork(still, w.id, patch, now);
+              const error = await (patch.business_id ? linkWork(still, w.id, patch, pick, now) : saveWork(still, w.id, patch, now));
               if (error || !still()) return { error };
               const { title, ...moved } = patch;   // the role as the database has it is in both already
               Object.assign(now, moved); know(w.id, moved); undrawn = true;
@@ -1493,7 +1504,8 @@ async function profileWorkView() {
             } else if (patch.business_id && !pick) await pickAgain(now, still);
             const address = moved();
             if (address === null) return true;
-            const own = { business_id: now.business_id || null, title: now.title || null, position: w.position || 0 }, name = b && now.business_id === b.id ? b.name.trim() : now.business_typed || null;
+            // at a page the role is the business's, saved above, so the waiting address carries none: one changed elsewhere meanwhile stays
+            const own = { business_id: now.business_id || null, title: now.business_id ? null : now.title || null, position: w.position || 0 }, name = b && now.business_id === b.id ? b.name.trim() : now.business_typed || null;
             const r = await addWorkEmail({ still, email: address, business: own.business_id, title: own.title, position: own.position, name, replaces: w.id, got: half && half.address === address ? half.got : null });
             half = r.got ? { address, got: r.got } : null;
             if (!still()) return { error: r.error };
@@ -1532,7 +1544,7 @@ async function profileWorkView() {
       flash(t('common.saved')); if (!rows.querySelector('form')) redraw(key + '-edit');
     };
     yes.onclick = answer(async () => {
-      const patch = { business_id: b.id, business_typed: b.name.trim() }, error = await saveWork(still, w.id, patch);
+      const patch = { business_id: b.id, business_typed: b.name.trim() }, error = await linkWork(still, w.id, patch);
       if (!error) { know(w.id, patch); track('work_email_link'); await pickAgain(myWork.find(x => x.id === w.id), still); }
       return error;
     });
@@ -1599,13 +1611,9 @@ async function profileWorkView() {
             return myWork.some(w => sameAddress(w.email, email.value)) ? taken : true;
           },
           save: async () => {
-            const at = biz.value() || { id: null, name: null }, pick = role.value(), there = role.now(), title = (pick || there).words, address = email.value.trim().toLowerCase();
+            const at = biz.value() || { id: null, name: null }, pick = role.value(), title = pick && pick.words, address = email.value.trim().toLowerCase();
             const what = JSON.stringify([address, at.id, title]);
-            // Where they have a role already, the address takes that one when it's confirmed: a different one is set there first
-            if (pick && pick.words && there.words && (pick.id !== there.id || pick.words !== there.words)) {
-              const error = await saveRoleAt(at.id, pick, still);
-              if (error || !still()) return { error };
-            }
+            // Only a role picked or typed here goes with it, and it's set once the address is confirmed (typedRole). Nothing changes until then
             const r = await addWorkEmail({ still, email: address, business: at.id, name: at.name, title, position: 1 + Math.max(-1, ...[...myWork, ...myWaiting].map(w => w.position || 0)), got: half && half.what === what ? half.got : null });
             half = r.got ? { what, got: r.got } : null;
             if (!still()) return { error: r.error };
@@ -1623,7 +1631,7 @@ async function profileWorkView() {
     edit = editInPlace(nav); add = addSection();
     rows.replaceChildren(...myWork.flatMap(w => [rowOf(w), askOf(w)]), ...myWaiting.flatMap(waitOf), add.el);
   };
-  draw();
+  draw(); waitingRoles();
   if (!myWork.length && !myWaiting.length) add.open();   // nothing here yet: the box to add the first is open
 }
 
@@ -2164,8 +2172,9 @@ const toggle = p => () => { p.hidden = !p.hidden; if (!p.hidden) { const i = p.q
 // ones waiting for the link in their inbox (ticket 51) are in work_email_requests, shown as waiting and nowhere else.
 // loadMyWork answers true once both reads have answered. When one doesn't, the last answers for the same member stay.
 let myWork = [], myWaiting = [], workOf = null;   // workOf: whose they are
-// The role on a work email, in the member's own language. One with no page, or still waiting for its link, keeps only words
-const workRole = w => ownRole(w.role_id, w.title, !w.business_id || w.role_id === undefined);
+// The role on a work email, in the member's own language. One with no page, or still waiting for its link, keeps only words.
+// One waiting with no words was left as it stood in Add: the role they have at that business
+const workRole = w => !w.title && w.business_id && w.role_id === undefined ? sayRole((roleAt(w.business_id) || {}).at) : ownRole(w.role_id, w.title, !w.business_id || w.role_id === undefined);
 async function loadMyWork() {
   const uid = session && session.user.id, saves = roleSaves();
   const [a, b] = await Promise.all([
@@ -7008,6 +7017,26 @@ async function yourFeedbackView(justSent) {
 // ---------- a work email's confirmation link (ticket 51) ----------
 // Opened signed in (signed out, the sign-in comes first and brings you back here). Confirms at once; a link that
 // doesn't work for any reason says only that. A connection that fails is tried again and never looks like a dead link.
+// The role picked or typed when the address was added, set at its business now that it's confirmed: until then it changed
+// nothing. One left as it stood has no words on the request: the address takes the role they have there now, as its waiting row
+// showed. A changed address keeps its own. Answers null, or the error.
+async function typedRole(still, res) {
+  const r = await read(s => sb.from('work_email_requests').select('title,business_id,replaces,confirmed_at').eq('email', res.email).abortSignal(s), null, still);
+  if (!still()) return null;
+  if (r.state !== 'answered') return r.error || new Error('request not read');
+  const q = (r.data || []).filter(x => x.confirmed_at).sort((a, b) => Date.parse(b.confirmed_at) - Date.parse(a.confirmed_at))[0], w = myWork.find(x => x.id === res.id);
+  if (q && !q.replaces && w && w.business_id && !w.title) {
+    const all = await readRoles();
+    if (all.state !== 'answered') return all.error || new Error('roles not read');
+    const at = (roleAt(w.business_id) || {}).at;
+    return at ? saveRoleAt(w.business_id, at.role ? { id: at.role } : { words: at.name }, still) : null;
+  }
+  if (!q || q.replaces || !q.title || !q.business_id || (w && (w.business_id !== q.business_id || w.title === q.title))) { await pickAgain(w, still); return null; }
+  const all = await loadRoles();
+  if (all.state !== 'answered') return all.error || new Error('roles not read');
+  const i = listed(q.title);
+  return saveRoleAt(q.business_id, i ? { id: i.role } : { words: q.title }, still);
+}
 async function workEmailConfirmView(token) {
   const nav = here(), { page } = nav, still = sameMember();   // still: opened as this member, never tried again as another
   page(h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'work_confirm.checking' })));
@@ -7022,10 +7051,16 @@ async function workEmailConfirmView(token) {
     h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => workEmailConfirmView(token)) }))));
   if (res.status === 'confirmed') {
     track('work_email_confirmed'); myCards = null; await loadMyWork();
-    pickAgain(still() && myWork.find(w => w.id === res.id), still);   // nothing waits for it
-    return page(h('section', { class: 'card pinned workconfirm' }, h('h1', { i18n: 'work_confirm.done_heading' }),
-      h('p', { class: 'typed', text: t('work_confirm.done_body', { email: res.email || '' }) }),
+    if (!still()) return;
+    const said = h('p', { class: 'notsaved', role: 'alert', hidden: true, i18n: 'settings.not_saved' });
+    page(h('section', { class: 'card pinned workconfirm' }, h('h1', { i18n: 'work_confirm.done_heading' }),
+      h('p', { class: 'typed', text: t('work_confirm.done_body', { email: res.email || '' }) }), said,
       h('p', { class: 'btns' }, h('a', { class: 'btn small', href: '#/profile', i18n: 'work_confirm.to_profile' }))));
+    const error = await typedRole(still, res);   // the address is confirmed whatever comes of its role
+    if (!error || !still()) return;
+    notKept(error);
+    if (nav.live()) said.hidden = false; else flash(t('settings.not_saved'), 'bad');
+    return;
   }
   page(h('section', { class: 'card pinned workconfirm' }, h('h1', { i18n: 'work_confirm.dead_heading' }),
     h('p', { class: 'typed', i18n: 'work_confirm.dead_body' }),

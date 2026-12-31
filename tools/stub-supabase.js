@@ -415,16 +415,25 @@ const roleKey = v => String(v || '').normalize('NFKC').toLowerCase().trim().repl
 const roleJson = (id, words) => { const i = id && roleRows().find(x => x.id === id);
   return String(words || '').trim() ? { role: i ? i.id : null, name: words, names: i ? { en: i.name_en, ja: i.name_ja, 'es-419': i.name_es } : null } : null; };
 const rowsAt = (table, uid, biz) => (S.tables[table] || []).filter(x => x.profile_id === uid && x.business_id === biz);
-const roleAt = (uid, biz, but) => { const x = [...rowsAt('work_emails', uid, biz).filter(w => w !== but), ...rowsAt('business_members', uid, biz)].find(w => String(w.title || '').trim());
-  return x && { title: x.title, role_id: x.role_id || null, own: x.title_own !== false }; };
+// private.role_at: a work email there first, by position, then the team's. own: the member set it (a missing title_own is false, as the column's default)
+const roleAt = (uid, biz, but) => {
+  const mail = rowsAt('work_emails', uid, biz).filter(w => w !== but).sort((a, b) => (a.position || 0) - (b.position || 0)).map(w => ({ title: w.title, role_id: w.role_id || null, own: true }));
+  return [...mail, ...rowsAt('business_members', uid, biz).map(m => ({ title: m.title, role_id: m.role_id || null, own: m.title_own === true }))].find(x => String(x.title || '').trim()) || null;
+};
 const pickKept = (x, words) => { if (x.role_id && !roleRows().some(i => i.id === x.role_id && i.name_en === x[words])) x.role_id = null; };
-const roleSpread = w => { [...rowsAt('work_emails', w.profile_id, w.business_id), ...rowsAt('business_members', w.profile_id, w.business_id)].forEach(x => { if (x !== w) Object.assign(x, { title: w.title, role_id: w.role_id || null }); }); };
-// a work email saved: it takes the role at the business it arrives at, unless a new one came in the same save; then the rest there follow
+// A work email saved (was: the row before, null for a new one), as the database's two triggers do it.
+// work_email_role: arriving at a business it takes a role the member set there, unless other words came in the same save.
+// work_email_role_spread: then its words go to the rest of that business, a title from an invite included.
 function workRoleKept(w, was) {
-  const arrives = w.business_id && (!was || w.business_id !== was.business_id), r = arrives && roleAt(w.profile_id, w.business_id, w);
-  if (r && r.own && (!was || w.title === was.title || !w.title)) Object.assign(w, { title: r.title, role_id: r.role_id });
+  const some = v => !!String(v || '').trim(), same = !was || (w.title ?? null) === (was.title ?? null), arrives = !!w.business_id && (!was || w.business_id !== was.business_id);
+  let r = arrives ? roleAt(w.profile_id, w.business_id, w) : null;
+  if (r && r.own && (same || !some(w.title))) Object.assign(w, { title: r.title, role_id: r.role_id });
   pickKept(w, 'title');
-  if (w.business_id && (arrives ? w.title && !(r && r.title === w.title) : w.title !== was.title || (w.role_id || null) !== (was.role_id || null))) roleSpread(w);
+  if (!w.business_id) return;
+  if (arrives) { if (!some(w.title) || (r && r.own && r.title === w.title)) return; }
+  else if (same && (w.role_id || null) === (was.role_id || null)) return;
+  rowsAt('work_emails', w.profile_id, w.business_id).forEach(x => { if (x !== w) Object.assign(x, { title: w.title, role_id: w.role_id || null }); });
+  rowsAt('business_members', w.profile_id, w.business_id).forEach(x => Object.assign(x, { title: w.title, role_id: w.role_id || null, title_own: true }));
 }
 function roleGiven(a) {
   const words = String(a.p_words || '').trim() || null;
