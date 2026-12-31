@@ -59,7 +59,7 @@ def menu_close(pg):
     if PHONE: pg.locator('#side .side-close').click(); pg.wait_for_timeout(300)
 # The whole menu, top to bottom, as a person reads it: "# People" a heading, "[Search]" the box, "---" the line
 READ = """() => { const out = [], seen = e => e.getClientRects().length > 0, own = e => [...e.querySelectorAll('span,strong')].filter(s => !s.matches('.logo,.navcount,.navdot')).map(s => s.textContent).join('') || e.textContent;
-  const walk = n => { for (const e of n.children) { if (!seen(e) || e.matches('.side-top')) continue;
+  const walk = n => { for (const e of n.children) { if (!seen(e) || e.matches('.side-top, .speaker')) continue;   // the speaker beside "Back to …": sounds_check.py
     if (e.matches('.navgroup')) out.push('# ' + e.textContent);
     else if (e.matches('form.side-search')) out.push('[' + e.querySelector('input').placeholder + ']');
     else if (e.matches('select')) out.push('<' + e.selectedOptions[0].textContent + '>');
@@ -82,11 +82,11 @@ def middle(pg):
     return pg.evaluate("(() => { const a = document.querySelector('.mbar').children[1]; return [a.textContent.trim(), a.getAttribute('href'), a.className]; })()")
 searchbtn = lambda pg: pg.locator('.mbar a[href="#/search"]').count()
 def top_says(pg, who):
-    """With the menu open on a phone: the close button and Familiar Strangers, on top of whatever page is behind"""
+    """With the menu open on a phone: the close button, Familiar Strangers and the speaker, on top of whatever page is behind"""
     if not PHONE: return
     top = pg.evaluate("""(() => { const at = (x, y) => document.elementFromPoint(x, y), t = document.querySelector('#side .side-top');
-      return [[...t.children].map(e => e.getAttribute('aria-label') || e.textContent), !!at(34, 30).closest('.side-close'), !!at(innerWidth / 2, 30).closest('#side .dymo')]; })()""")
-    check(who + ': the open menu starts with Close and Familiar Strangers', top == [['Close', 'Familiar Strangers'], True, True], top)
+      return [[...t.children].map(e => e.getAttribute('aria-label') || e.textContent), !!at(34, 30).closest('.side-close'), !!at(innerWidth / 2, 30).closest('#side .dymo'), !!at(document.querySelector('#side .side-top .speaker').getBoundingClientRect().x + 20, 30).closest('.speaker')]; })()""")
+    check(who + ': the open menu starts with Close, Familiar Strangers and the speaker', top == [['Close', 'Familiar Strangers', 'Turn sound on'], True, True, True], top)
 
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)

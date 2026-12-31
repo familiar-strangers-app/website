@@ -138,7 +138,7 @@ with sync_playwright() as p:
     check('settings opens from the side menu', 'card links' in txt.lower() and 'tim@example.com' in pg.locator('main .settings').inner_text(), txt[:120])
     # the sections, in the drawn order; the intro line is gone (new-look 05)
     heads = [x.strip().lower() for x in pg.locator('main h1, main h2').all_inner_texts()]
-    check('settings: the sections in order, no intro line', heads == ['settings', 'account', 'privacy', 'emails', 'card links', 'delete my account'] and 'Who sees what' not in txt, heads)
+    check('settings: the sections in order, no intro line', heads == ['settings', 'account', 'privacy', 'emails', 'sounds', 'card links', 'delete my account'] and 'Who sees what' not in txt, heads)
     profupd = lambda: [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'profiles' and w['op'] == 'update']
     # the two card switches and auto-accept are here and not on the profile
     THREE = ('Accept requests from other members automatically', 'Contacts can pass my card on', 'Photo on my card for non-members')

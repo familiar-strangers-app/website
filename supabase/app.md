@@ -85,6 +85,10 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     - It's only about who opens a card link. People you're connected to see every way to reach you and every email
       through `contact_emails()`, which doesn't read it; `my_contacts_table()` and a business's contacts table read
       `email` only. Rolled-back test `tools/rollback_tests/card_way_switches_checks.sql`.
+- member_prefs: how a member likes the app, one row a member, no grants and no policies: functions only, each for the
+  member signed in. `table_prefs` is their tables' columns (`my_table_prefs`, `set_table_prefs`). `sound_on` and
+  `sound_kind` (new-look 104 part 3, migration `sounds`) are the speaker and "Play sounds", and which kind; empty reads
+  as off and jazzy. Read by `my_sounds()`, saved by `my_sounds_save(p_on, p_kind)`, which leaves what it isn't given.
 - work_emails: a member's confirmed work emails, each with its own card. `business_id` is its page, if any. Since new-look
   93 (migration `work_email_typed_name`):
   - `business_typed` is the business's name as typed, 1 to 120 characters with nothing blank at either end (what the
