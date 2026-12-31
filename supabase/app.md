@@ -452,7 +452,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   `osm_type` / `osm_id` (the map service's id, one row each) and `main` (true for a main city, empty for any other). The same
   name, region and country is one row, whatever the capitals. The join form's 125 cities are the main ones, all with a map id.
   Anyone signed in reads it; strangers read `id`, `name` and `country_code` of main cities only, never a city that isn't
-  one (it can say where a member is or a private event is held). Nobody writes it through the API.
+  one (it can say where a member is or a private event is held). Nobody writes it straight through the API; it grows only
+  through `other_city_add_searched` (next entry), never by a main city.
   - `city_id` (a link to the list; a city in use can't be deleted) and `country_code` are on profiles, businesses,
     event_series, events and signups, both nullable. `city` stays on all five and is what everything reads.
   - One trigger on each of the five (`private.city_link`) keeps the three in step. A link given sets `city` and
@@ -470,6 +471,20 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     businesses; strangers may send it on a sign-up. Nobody writes `country_code`. `my_signup()` returns `city_id`. No
     screen, search or filter uses them yet. Deleting an account empties both with the city, on the profile
     (`private.make_former_member`) and the sign-up (`private.former_member_signup`).
+- Other cities (new-look 104 part 4, migration `other_cities`): a member's cities besides the main one, links to `cities`. No
+  screen uses them yet (103 part 1). Only the member reads or changes them, through the calls; no business and no app owner does.
+  - `private.member_other_cities`: `profile_id`, `city_id`, `place` (the order added). At most 200 each. A main city can be
+    one, the member's own main city included.
+  - `private.member_city_adds`: when a member put a new city on the shared list, for the day's limit only, not which city.
+    Rows over a day old go when the member next adds one. Both tables are emptied for a deleted account.
+  - Calls, each answering `{state, cities}` with the whole list (`id`, `name`, `region`, `country_code`, `main`), in the order
+    added: `my_other_cities()`, `other_city_add(city)`, `other_city_remove(city)`, and `other_city_add_searched(name, region,
+    country, osm_type, osm_id, kind)` for one the city search found. `state` is `ok`, `limit` (ten new to the shared list in
+    the last 24 hours) or `full` (200); the last two add nothing.
+  - A searched city is matched on its map id, then on name, region and country, so it is on the shared list once. A row that
+    is there is never changed. Only `city` and `town` are taken. What the map service said comes through the browser, so the
+    kind, name, region, country and map id are the browser's word, checked for shape only.
+  - Rolled-back test `tools/rollback_tests/other_cities_checks.sql`.
 
 ## Letting someone in
 1. They join the list on the website.
