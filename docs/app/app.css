@@ -1842,7 +1842,8 @@ dialog.setdlg.persondlg.holddlg.workgone{margin-top:120px}@media (max-width:699p
 .citysec{max-width:520px;margin-top:18px}
 .citysec>.label{margin:0;font-size:var(--text-label);font-weight:400}
 .citysec>.hint{margin:2px 0 0;font-size:var(--text-small)}
-.citysec .notsaved{margin:10px 0 0}
+.citysec .notsaved{margin:8px 0}.citysec .notsaved:not([hidden])+.citypanel{border-top:var(--line) solid var(--ink)}
+.citypick>.fielderr:not(:empty){display:block;margin-top:6px;font-size:var(--text-note);font-weight:700}
 .cityrow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;margin-top:6px;padding:6px 8px 6px 12px;border:var(--line) solid var(--ink);background:var(--white)}
 .cityrow strong{min-width:0;overflow-wrap:anywhere}.cityrow .btn{flex:none}
 .citypick{position:relative}
@@ -1857,7 +1858,7 @@ dialog.setdlg.persondlg.holddlg.workgone{margin-top:120px}@media (max-width:699p
 .cityopt strong{display:block}.citypick .cityopt .hint{display:block;margin:0;font-size:var(--text-small)}
 .cityopt:hover,.cityopt[aria-selected=true]{background:var(--pale)}
 /* in a form: the list floats, so nothing under it moves, and the glass and the X are there while the box is in use */
-.citypick:not(.open)>.citypanel{position:absolute;left:0;right:0;top:100%;margin-top:-2px;z-index:15}
+.citypick:not(.open)>.citypanel{position:absolute;left:0;right:0;margin-top:-2px;z-index:15}
 .citypick:not(.open)>.citypanel:not([hidden])~.citywas{visibility:hidden}
 .citypick:not(.open) .citybox{position:relative}
 .citypick:not(.open) .citybox>.icon{position:absolute;left:8px;pointer-events:none}
@@ -1875,7 +1876,7 @@ dialog.setdlg.persondlg.holddlg.workgone{margin-top:120px}@media (max-width:699p
 .citytag{display:inline-flex;align-items:center;min-height:40px;padding:0 10px;border:var(--line) solid var(--ink);background:var(--white);font-weight:700;overflow-wrap:anywhere}
 .citytag:has(.cityx){padding-right:0}
 .citywas{margin-top:8px}.citywas:empty{display:none}
-.citywas .hint{margin:4px 0 0;font-size:var(--text-small)}
+.citywas .hint{margin:4px 0 0;font-size:var(--text-small);font-weight:700}
 /* other cities (new-look 103): the tags, on the profile and the cities page, and what stands under the search's rows */
 .citynote p{margin:4px 0 0;font-size:var(--text-note)}
 .citynote.under{border-bottom:0}.citynote.under .hint{font-size:var(--text-small)}.citynote.plain{background:var(--white)}

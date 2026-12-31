@@ -36,6 +36,25 @@ export function cityLine({ name, region, country_code: code }, withRegion) {
 }
 export const hasPlace = (city, words) => (' ' + foldPlace(cityLine(city))).includes(' ' + foldPlace(words));
 
+// "Napier" from "Napier, New Zealand": a line that ends in a country's name is never a city's name
+const ENDS = {};
+function countryEnds() {
+  const at = locale();
+  if (ENDS[at]) return ENDS[at];
+  const all = new Set(), AZ = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+  try {
+    for (const lang of [at, 'en']) for (const style of ['long', 'short']) {
+      const names = new Intl.DisplayNames([lang], { type: 'region', fallback: 'none', style });
+      for (const a of AZ) for (const b of AZ) { const name = names.of(a + b); if (name) all.add(foldPlace(name)); }
+    }
+  } catch (e) { /* a browser with no country names: we show none either */ }
+  return ENDS[at] = all;
+}
+function bareName(words) {
+  const [, name, end] = /^(.*\S)\s*[,，、]\s*([^,，、]+)$/.exec(words) || [];
+  return name && countryEnds().has(foldPlace(end)) ? name : words;
+}
+
 // The picker: a box, and our main cities under it. Typing narrows them; words that fit none say so, over the whole list.
 //   value    the city to start from, as a row has it: { city, city_id, country_code }. One with a link is in the box. One
 //            that was only ever typed is shown beside an empty box, and stays unless another is picked or it's taken away.
@@ -45,12 +64,15 @@ export const hasPlace = (city, words) => (' ' + foldPlace(cityLine(city))).inclu
 //   .input     the box
 //   .set(v)    starts from another value, unless something is typed, picked or taken away here already
 //   .value()   { city, city_id } to save together; both null for none. Until the list has been read, and when it can't
-//              be, it's whatever is typed with no link, and the database links it when it's a main city's name (city_link).
+//              be, the city they had (its name or its line) is still that city with its link; other words go with no link and
+//              without a country, and the database links them when they're a main city's name (city_link).
+//   .settled() a promise: at once when the box says a city or nothing, else when the list has come or failed. For a form
+//              that can wait before check() and value(); the first-time form never does
 //   .check()   true, or false once it has said under the box that letters left in it aren't a pick
 let seq = 0;
 export function cityPicker({ value: start, onPick, onClose }) {
   const id = 'cities-' + (++seq), page = !!onPick;
-  let list, picked = null, kept = null, typing = false, touched = false, quiet = false, lines = [], active = null;   // list: undefined while it's read, null when it can't be
+  let list, picked = null, kept = null, had = null, typing = false, touched = false, quiet = false, lines = [], active = null;   // list: undefined while it's read, null when it can't be
   const input = h('input', { type: 'text', name: 'city', role: 'combobox', autocomplete: 'off', spellcheck: 'false', maxlength: 120, placeholder: t('cities.find'),
     'aria-autocomplete': 'list', 'aria-controls': id, 'aria-expanded': 'false', 'aria-label': page ? t('cities.main_label') : null });
   const x = h('button', { type: 'button', class: 'cityx', 'aria-label': t(page ? 'cities.close_list' : 'common.clear') }, icon('x', 16));
@@ -60,6 +82,7 @@ export function cityPicker({ value: start, onPick, onClose }) {
   const was = h('div', { class: 'citywas' });
   const el = h('div', { class: 'citypick' + (page ? ' open' : '') }, h('div', { class: 'citybox' }, icon('search', 16), input, x), panel, was);
 
+  const wrong = words => fieldError(input, words, panel);   // straight under the box: the list floats, and the typed city comes after
   const drawWas = () => {
     was.hidden = !kept || !!picked;
     if (was.hidden) return was.replaceChildren();
@@ -68,13 +91,21 @@ export function cityPicker({ value: start, onPick, onClose }) {
       list === null ? '' : h('p', { class: 'hint', i18n: 'cities.not_ours_pick' }));
   };
   // the form this is in hears of a pick as it hears of any other change; the list stays shut while the box is given the focus
-  const changed = () => { touched = true; fieldError(input); input.dispatchEvent(new Event('change', { bubbles: true })); };
+  const changed = () => { touched = true; wrong(); input.dispatchEvent(new Event('change', { bubbles: true })); };
   const quietly = () => { quiet = true; input.focus(); quiet = false; };
+  // a sign-up has the city and its link but no country: the list has it. Typing or another pick leaves nothing to fill in
+  const country = () => {
+    const c = !page && had && !had.country_code && (list || []).find(k => k.id === had.id);
+    if (c && picked === had) { picked = c; input.value = cityLine(c); }
+    if (c) had = c;
+  };
+  const linked = v => v && v.city && v.city_id ? { id: v.city_id, name: v.city, country_code: v.country_code } : null;
   const from = v => {
-    picked = v && v.city && v.city_id ? { id: v.city_id, name: v.city, country_code: v.country_code } : null;
+    picked = had = linked(v);   // had: the city they came with, which stays theirs with its link until they pick, type or clear something else
     kept = v && v.city && !v.city_id ? v.city : null;
     input.value = picked && !page ? cityLine(picked) : '';
     if (page) picked = null;
+    country();
     drawWas();
   };
   const highlight = line => {
@@ -87,7 +118,7 @@ export function cityPicker({ value: start, onPick, onClose }) {
     const words = typing ? foldPlace(input.value) : '';
     const fits = (list || []).filter(c => !words || hasPlace(c, words)), none = !!list && !fits.length;
     note.hidden = !!list && !none;
-    note.replaceChildren(...none ? page ? [h('strong', { i18n: 'cities.not_ours' }), h('p', { i18n: 'cities.not_ours_add' })] : [h('span', { i18n: 'cities.not_ours_pick' })]
+    note.replaceChildren(...none ? page ? [h('strong', { i18n: 'cities.not_ours' }), h('p', { i18n: 'cities.not_ours_add' })] : [h('strong', { i18n: 'cities.not_ours_pick' })]
       : list ? [] : [h('span', { class: 'hint', i18n: 'common.loading' })]);
     lines = (none ? list : fits).map((c, i) => {
       const line = cityLine(c), more = line === c.name ? null : line.slice(c.name.length + 2);
@@ -102,13 +133,16 @@ export function cityPicker({ value: start, onPick, onClose }) {
     if (page) return onPick(c);
     picked = c; typing = false; input.value = cityLine(c); shut(); drawWas(); changed();
   };
-  // The city the box names when it was typed and not pressed: its whole name, or the whole line
+  // The city the box names when it was typed and not pressed: its whole name, or the whole line. The one they had needs no list
   const named = () => {
     const words = foldPlace(input.value), hits = words && list ? list.filter(c => foldPlace(c.name) === words || foldPlace(cityLine(c)) === words) : [];
-    return hits.length === 1 ? hits[0] : null;
+    if (hits.length === 1) return hits[0];
+    if (!words || !had) return null;
+    const line = had.country_code ? foldPlace(cityLine(had)) : foldPlace(had.name);   // from a sign-up there's no country to compare
+    return words === foldPlace(had.name) || words === line || (!had.country_code && foldPlace(bareName(input.value.trim())) === line) ? had : null;
   };
 
-  input.addEventListener('input', () => { typing = touched = true; picked = null; fieldError(input); drawWas(); open(); });
+  input.addEventListener('input', () => { typing = touched = true; picked = null; wrong(); drawWas(); open(); });
   input.addEventListener('focus', () => { if (!page && !quiet && !input.value && !shown()) open(); });
   input.addEventListener('click', () => { if (page || shown()) return; if (picked) { typing = false; input.select(); } open(); });
   input.addEventListener('blur', shut);
@@ -135,20 +169,21 @@ export function cityPicker({ value: start, onPick, onClose }) {
   });
 
   el.input = input;
-  el.set = v => { if (!touched) from(v); };
+  el.set = v => { if (touched) had = linked(v); else from(v && v.city && !v.city_id ? { ...v, city: bareName(v.city) } : v); };
   el.value = () => {
     const text = input.value.trim(), c = text && (picked || named());
-    return c ? { city: c.name, city_id: c.id } : { city: text || kept, city_id: null };
+    return c ? { city: c.name, city_id: c.id } : { city: text ? bareName(text) : kept, city_id: null };
   };
+  el.settled = async () => { if (list === undefined && input.value.trim() && !picked && !named()) await came; };
   el.check = () => {
-    fieldError(input);
+    wrong();
     if (!input.value.trim() || picked || named() || !list) return true;
-    fieldError(input, t('cities.pick_one')); shut(); quietly();
+    wrong(t('cities.pick_one')); shut(); quietly();
     return false;
   };
   from(start);
   if (page) { input.setAttribute('aria-expanded', 'true'); draw(); }
-  loadCities().catch(() => null).then(got => { list = got; drawWas(); if (!list) shut(); if (!list && !page) panel.hidden = true; else if (shown()) draw(); });
+  const came = loadCities().catch(() => null).then(got => { list = got; country(); drawWas(); if (!list) shut(); if (!list && !page) panel.hidden = true; else if (shown()) draw(); });
   return el;
 }
 

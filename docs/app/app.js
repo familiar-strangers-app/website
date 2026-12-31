@@ -1060,11 +1060,15 @@ async function profileNameView() {
     if (saving) return;
     fieldError(f.handle); said.hidden = true;
     if (!/^[A-Za-z0-9_]{2,30}$/.test(typed('handle'))) return wrong('profile.handle_invalid');
-    if (!city.check()) return;
     if (!me || me.id !== uid) return fail(new Error('another member is signed in'));
     saving = true;
+    const still = sameMember();
+    await whileLocked(form, city.settled);   // letters that aren't a city yet wait for a list that's on its way
+    if (!still()) return;
+    if (!city.check()) { saving = false; return form.isConnected ? undefined : fail(new Error('the city was not a pick')); }   // nothing was saved: said even if they've gone on
     const { error, row, old } = await whileLocked(form, save).catch(x => ({ error: x }));
     if (error) {
+      if (!still()) return;   // they've gone: whoever is here now hears nothing of it
       saving = false;
       if (!form.isConnected) return fail(error);
       if (error.code === '23505') return wrong('profile.handle_taken');
@@ -1123,6 +1127,7 @@ async function profileCitiesView(adding) {
   const open = land => {
     const picker = cityPicker({ value: me, onPick: save, onClose: () => shut(true) });
     spot.replaceChildren(picker);
+    picker.input.parentNode.after(said);   // between the box and the list, where a phone's keyboard doesn't cover it
     if (land) picker.input.focus();
   };
   const save = async c => {
@@ -1137,6 +1142,7 @@ async function profileCitiesView(adding) {
       Object.assign(me, row); myCards = null; unsure = false;
       flash(t('common.saved'));
       if (nav.live()) shut(true);
+      else if (/^#\/profile\/?$/.test(location.hash) && !document.querySelector('.mypage .editp')) render();   // back on the profile already, drawn with the city from before
       return;
     }
     const error = r.error || new Error('the city was not saved');
@@ -1160,7 +1166,7 @@ async function profileCitiesView(adding) {
     others.said.replaceChildren(); add.hidden = true; found.replaceChildren(finder); finder.input.focus();
   };
   page(back, h('section', { class: 'card pinned readpage' }, h('h1', { i18n: 'cities.heading' }),
-    h('div', { class: 'citysec' }, h('p', { class: 'label', i18n: 'cities.main_label' }), h('p', { class: 'hint', i18n: 'cities.main_hint' }), spot, said),
+    h('div', { class: 'citysec' }, h('p', { class: 'label', i18n: 'cities.main_label' }), h('p', { class: 'hint', i18n: 'cities.main_hint' }), spot),
     h('section', { class: 'citysec', 'aria-labelledby': 'others-h' }, h('h2', { class: 'label', id: 'others-h', i18n: 'cities.other_heading' }), h('p', { class: 'hint', i18n: 'cities.other_hint' }), others.el, found, others.said)));
   if (adding) find();
 }
