@@ -1745,6 +1745,7 @@ dialog.setdlg.persondlg.holddlg .btns .btn{min-height:44px;font-size:var(--text)
 .worklist:has(.workitem>.editp) #work-add,.workitem:has(>.editp)+.workask{display:none}
 .worklist .workadd{display:inline-flex;align-items:center;white-space:pre;min-height:44px;margin-top:16px}
 dialog.setdlg.persondlg.holddlg.workgone{margin-top:120px}@media (max-width:699px){dialog.setdlg.persondlg.holddlg.workgone{margin-top:150px}}
+.workmove .link{font-size:var(--text-small);padding:4px 0;color:var(--muted)}
 .workoff{border-top:var(--line-thin) solid var(--grey-line);margin-top:16px;padding-top:14px}
 .editp .workoff .hint{margin-top:8px}
 .workbox{border:var(--line) solid var(--ink);background:var(--pale);padding:14px 16px;margin-top:16px}

@@ -406,7 +406,8 @@ const derived = {
     if ((T.work_emails || []).some(w => w.profile_id === uid && w.email.toLowerCase() === String(a.p_email).toLowerCase())) return { status: 'confirmed' };
     let r = list.find(x => x.profile_id === uid && x.email === String(a.p_email).toLowerCase() && !x.confirmed_at && !x.withdrawn_at);
     if (!r) list.push(r = { id: 'req-' + list.length, profile_id: uid, email: String(a.p_email).toLowerCase(), business_id: a.p_business, title: a.p_title,
-      position: a.p_position, replaces: a.p_replaces, business_typed: null, confirmed_at: null, withdrawn_at: null });
+      position: a.p_position, replaces: a.p_replaces || null, business_typed: null, confirmed_at: null, withdrawn_at: null });
+    else Object.assign(r, { business_id: a.p_business, title: a.p_title, position: a.p_position, replaces: a.p_replaces || r.replaces });
     return { id: r.id, status: S.workLimit ? 'limit' : 'sent' };
   },
   // the business's name as typed, on a waiting address (new-look 93); confirming a new address carries it over
@@ -424,6 +425,8 @@ const derived = {
     const r = (S.tables.work_email_requests || []).find(x => !x.confirmed_at && !x.withdrawn_at);
     if (!r) return { status: 'dead' };
     r.confirmed_at = new Date().toISOString();
+    const old = r.replaces && (S.tables.work_emails || []).find(w => w.id === r.replaces);   // a changed address: the row, and so its card, stays
+    if (old) { old.email = r.email; return { status: 'confirmed', email: r.email, id: old.id }; }
     (S.tables.work_emails = S.tables.work_emails || []).push({ id: 'w-' + r.id, profile_id: r.profile_id, email: r.email, title: r.title, business_id: r.business_id, business_typed: r.business_typed || null, position: r.position });
     return { status: 'confirmed', email: r.email, id: 'w-' + r.id };
   },

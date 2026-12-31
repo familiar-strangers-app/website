@@ -12,6 +12,7 @@ stub = open('tools/stub-supabase.js').read()
 me = {'id': 'u1', 'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern', 'about': {}, 'locale': 'en', 'interests': [], 'city': 'Auckland'}
 biz = {'id': 'b1', 'name': 'Old Label', 'handle': 'old_label'}
 studios = {'id': 'b2', 'name': 'Harbour Sound Studios', 'handle': 'studios', 'city': 'Auckland'}
+SENT = 'We’ve sent a link'
 TOKEN = '66666666-6666-4666-8666-666666666666'
 def mock(signed_in=True, **extra):
     m = {'session': {'user': {'id': 'u1', 'email': 'tim@example.com'}} if signed_in else None,
@@ -77,15 +78,20 @@ with sync_playwright() as p:
         txt = text(pg)
         check(W, 'Work emails Add one for each work address. Each gets its own card. ' in txt, f'page: the heading and its line: {txt[:300]!r}')
         check(W, row(pg, 'tim@old.com').inner_text().split('\n')[-3:] == ['tim@old.com', 'Old Label · Head of sync', 'Edit'], f"page: the row: {row(pg, 'tim@old.com').inner_text()!r}")
-        check(W, 'tim@waiting.com Old Label · Booker Waiting for you to confirm Check that inbox. We’ve sent a link to tim@waiting.com. It gets its own card once you press it. Send it again Undo + Add a work email' in txt, f'page: the waiting one: {txt!r}')
+        check(W, 'tim@waiting.com Old Label · Booker Waiting for you to confirm It’s waiting to be confirmed. It gets its own card once it is. Send it again Undo + Add a work email' in txt, f'page: the waiting one: {txt!r}')
         check(W, pg.locator('.workitem:not(.editsec) button').count() == 0, 'page: a waiting address can be edited')
         shot(pg, W, 'wait')
         pg.locator('.workwait button', has_text='Send it again').click(); pg.wait_for_timeout(400)
         check(W, rpcs(pg, 'work_email_send') == [{'p_request': 'req-a'}], f'send again: {rpcs(pg, "work_email_send")}')
         check(W, 'Sent. Check that inbox for the link.' in text(pg), 'send again: no "sent" line')
+        check(W, 'Check that inbox. We’ve sent a link to tim@waiting.com. It gets its own card once you press it.' in text(pg), 'send again: the box does not say a link went')
+        shot(pg, W, 'waitsent')
+        pg.reload(); pg.wait_for_timeout(900)
+        check(W, SENT not in text(pg) and 'inbox' not in text(pg), f'after a reload it says a link was sent: {text(pg)!r}')
         pg.evaluate('window.__MOCK.workLimit = true')
         pg.locator('.workwait button', has_text='Send it again').click(); pg.wait_for_timeout(400)
         check(W, "That's enough emails for today. Try again tomorrow." in text(pg), 'send again over the limit: no limit line')
+        check(W, SENT not in text(pg) and 'inbox' not in text(pg), 'send again over the limit: it says a link was sent')
         pg.evaluate("window.__rpcFailIf = n => n === 'work_email_withdraw'")
         pg.locator('.workwait button', has_text='Undo').click(); pg.wait_for_timeout(600)
         check(W, 'tim@waiting.com' in text(pg) and pg.locator('.workwait .notsaved').is_visible(), 'undo that failed: the row went, or nothing is said')
@@ -129,6 +135,11 @@ with sync_playwright() as p:
         pg.locator('#work-add button[type=submit]').click(); pg.wait_for_timeout(700)
         check(W, rpcs(pg, 'work_email_add')[-1]['p_business'] == 'b2' and rpcs(pg, 'work_email_name_set')[-1]['p_name'] == 'Harbour Sound Studios', f'picking: {rpcs(pg, "work_email_add")[-1]} {rpcs(pg, "work_email_name_set")[-1]}')
         check(W, 'We’ve sent a link to tim@studios.com' not in text(pg) and "That's enough emails for today" in text(pg), 'over the limit: it says a link was sent')
+        check(W, 'tim@studios.com Harbour Sound Studios Waiting for you to confirm It’s waiting to be confirmed.' in text(pg), f'over the limit: {text(pg)!r}')
+        # the stub starts afresh on a reload, so the page is told what the database has by then
+        left = pg.evaluate('window.__MOCK.tables.work_email_requests'); ctx.close()
+        m = mock(); m['tables']['work_email_requests'] = left; ctx, pg, dialogs = open_ctx(W, m); go(pg)
+        check(W, 'tim@studios.com' in text(pg) and SENT not in text(pg) and 'inbox' not in text(pg) and pg.locator('.workwait button:enabled', has_text='Send it again').count() == 3, f'over the limit, after a reload: {text(pg)!r}')
         ctx.close()
 
         # 3. Editing: only what changed is sent, for that address alone; the add box is away and the card's words are there
@@ -136,7 +147,7 @@ with sync_playwright() as p:
         go(pg); edit(pg, 'tim@old.com')
         check(W, not pg.locator('#work-add').is_visible() and row(pg, 'bookings@old.com').locator('button').is_disabled(), 'editing: something else can be opened')
         body = ' '.join(pg.locator('.worklist form').inner_text().split())
-        check(W, body.startswith('tim@old.com BUSINESS (OPTIONAL)') and body.endswith('Your card, its link and its code stay the same. Cancel Save Remove this email This card goes. Anyone with its link or code sees your personal card instead.'), f'editing: {body!r}')
+        check(W, body.startswith('tim@old.com Change the address BUSINESS (OPTIONAL)') and body.endswith('Your card’s link and code stay the same. Cancel Save Remove this email This card goes. Anyone with its link or code sees your personal card instead.'), f'editing: {body!r}')
         shot(pg, W, 'edit')
         save(pg); check(W, not writes(pg, 'work_emails', 'update') and not pg.locator('.worklist form').count(), f"nothing changed: {writes(pg, 'work_emails', 'update')}")
         # its role was changed on another page meanwhile: the form reads it as it is now
@@ -160,6 +171,63 @@ with sync_playwright() as p:
         check(W, len(dialogs) == 1 and pg.url.endswith('#/profile/work'), f'leaving with something typed: {dialogs}')
         pg.evaluate("window.__tableFail = {}"); save(pg)
         check(W, 'Old Label · Bookings' in text(pg), 'saving again after a failure')
+        ctx.close()
+
+        # 3b. Changing an address: the card, its link and its code stay, and so does the old address until the new one is confirmed
+        m = two(); m['tables']['work_emails'][0].update(business_id=None, business_typed='Old Label')
+        ctx, pg, dialogs = open_ctx(W, m)
+        go(pg); edit(pg, 'tim@old.com'); form = pg.locator('.worklist form')
+        check(W, form.locator('input[name=work_email]').count() == 0, 'changing: the address is a box before it is asked for')
+        form.locator('button', has_text='Change the address').click(); box = form.locator('input[name=work_email]')
+        check(W, box.input_value() == 'tim@old.com' and pg.evaluate('document.activeElement.name') == 'work_email' and form.locator('button', has_text='Change the address').count() == 0, 'changing: the box is not ready to type in')
+        words = ' '.join(form.inner_text().split())
+        check(W, 'tim@old.com stays on your card until you confirm the new one.' in words and words.count('Your card’s link and code stay the same.') == 1, f'changing: the words {words!r}')
+        shot(pg, W, 'change')
+        save(pg); check(W, not rpcs(pg, 'work_email_add') and not form.count(), 'the same address: something was sent')
+        def move(address, frm='tim@old.com'):
+            edit(pg, frm); form.locator('button', has_text='Change the address').click(); box.fill(address)
+        move('nonsense'); save(pg)
+        check(W, form.locator('.fielderr').all_inner_texts() == ['That email doesn’t look right.'], 'a bad address was not stopped')
+        box.fill('Bookings@old.com'); save(pg)
+        check(W, form.locator('.fielderr').all_inner_texts() == ['That’s already one of your work emails.'] and not rpcs(pg, 'work_email_add'), 'an address that is on another card was not stopped')
+        pg.evaluate("location.hash = '#/contacts'"); pg.wait_for_timeout(300)
+        check(W, len(dialogs) == 1 and pg.url.endswith('#/profile/work'), f'leaving with a new address typed: {dialogs}')
+        # its role changes too: that saves now, for that row alone, and the address waits; no answer to the first press sends one email
+        box.fill(' Tim@New-Old.com '); pg.locator('input[name=role]').fill('Director')
+        pg.evaluate("window.__rpcFailIf = n => n === 'work_email_name_set'"); save(pg); pg.wait_for_timeout(300)
+        check(W, form.locator('.notsaved').is_visible() and box.input_value().strip() == 'Tim@New-Old.com', 'a change that failed: closed or silent')
+        pg.evaluate('window.__rpcFailIf = null'); save(pg); pg.wait_for_timeout(300)
+        check(W, rpcs(pg, 'work_email_add') == [{'p_email': 'tim@new-old.com', 'p_business': None, 'p_title': 'Director', 'p_position': 0, 'p_replaces': 'w1'}], f"changing: {rpcs(pg, 'work_email_add')}")
+        check(W, writes(pg, 'work_emails', 'update') == [{'title': 'Director'}], f"changing: also wrote {writes(pg, 'work_emails', 'update')}")
+        nothing_else(W, pg, 'changing', updates=1)
+        check(W, not writes(pg, 'work_emails', 'delete') and row(pg, 'bookings@old.com').inner_text().split('\n')[-2] == 'Old Label · Head of sync', 'changing: another email was touched')
+        waiting = 'tim@new-old.com Old Label · Director Waiting for you to confirm '
+        check(W, waiting + 'Check that inbox. We’ve sent a link to tim@new-old.com. It takes the place of tim@old.com once you press it. Your card’s link and code stay the same.' in text(pg)
+              and row(pg, 'tim@old.com').inner_text().split('\n')[-3:] == ['tim@old.com', 'Old Label · Director', 'Edit'] and 'own card once' not in text(pg), f'changing: {text(pg)!r}')
+        check(W, (pg.evaluate('document.activeElement.id') or '').endswith('-wait'), 'changing: the focus is not on what happens next')
+        shot(pg, W, 'changewait')
+        left = pg.evaluate('window.__MOCK.tables'); ctx.close()
+        # found waiting, as one made before today is: what it does, and nothing about an email. Undo leaves the old address
+        ctx, pg, dialogs = open_ctx(W, dict(mock(), tables=left)); go(pg)
+        check(W, waiting + 'It’s waiting to be confirmed. Once it is, it takes the place of tim@old.com. Your card’s link and code stay the same. Send it again Undo' in text(pg) and SENT not in text(pg), f'a change found waiting: {text(pg)!r}')
+        shot(pg, W, 'changefound')
+        pg.evaluate("window.__rpcFailIf = n => n === 'work_email_add'"); form = pg.locator('.worklist form'); box = form.locator('input[name=work_email]')
+        move('third@old.com', 'bookings@old.com'); pg.locator('input[name=role]').fill('Booker'); save(pg); pg.wait_for_timeout(900)
+        form.locator('button', has_text='Cancel').click(); pg.wait_for_timeout(400)
+        check(W, 'bookings@old.com Old Label · Booker' in text(pg), f'the role saved but the address not, then Cancel: {text(pg)!r}')
+        pg.evaluate('window.__rpcFailIf = null'); pg.locator('.workwait button', has_text='Undo').click(); pg.wait_for_timeout(500)
+        check(W, 'tim@new-old.com' not in text(pg) and 'tim@old.com' in text(pg) and not writes(pg, 'work_emails', 'delete'), 'undo a change: the work email went too')
+        ctx.close()
+        # confirmed: the same row, so the same card, with the new address
+        ctx, pg, dialogs = open_ctx(W, dict(mock(), tables=left)); pg.goto(BASE + '/app/#/work-email/' + TOKEN); pg.wait_for_timeout(1000)
+        pg.evaluate("location.hash = '#/profile/work'"); pg.wait_for_timeout(900)
+        check(W, [(w['id'], w['email']) for w in pg.evaluate('window.__MOCK.tables.work_emails')][0] == ('w1', 'tim@new-old.com') and 'tim@old.com' not in text(pg) and not pg.locator('.workwait').count(), f'a change confirmed: {text(pg)!r}')
+        ctx.close()
+        # the work email it would replace is removed first: it gets its own card then, and says so
+        ctx, pg, dialogs = open_ctx(W, dict(mock(), tables=left)); go(pg); edit(pg, 'tim@old.com')
+        pg.evaluate("window.__MOCK.tables.work_email_requests.forEach(r => { r.replaces = null; })")
+        pg.locator('button', has_text='Remove this email').click(); pg.locator('dialog[open] .danger').click(); pg.wait_for_timeout(700)
+        check(W, waiting + 'It’s waiting to be confirmed. It gets its own card once it is.' in text(pg), f'its old one removed: {text(pg)!r}')
         ctx.close()
 
         # 4. Removing: asked once, by name, the safe button first and only the last one red
@@ -211,7 +279,7 @@ with sync_playwright() as p:
             pg.locator('input[name=work_email]').fill(address); pg.locator('input[name=business]').fill(name)
             pg.locator('#work-add button[type=submit]').click()
         pg.evaluate("window.__hold = { work_email_add: 1 }"); add('tim@lost.com', 'Lost'); pg.wait_for_timeout(2000)
-        check(W, len(rpcs(pg, 'work_email_add')) == 1 and 'We’ve sent a link to tim@lost.com' in text(pg) and rpcs(pg, 'work_email_name_set')[-1]['p_name'] == 'Lost', f'a lost answer: {rpcs(pg, "work_email_add")}')
+        check(W, len(rpcs(pg, 'work_email_add')) == 1 and 'tim@lost.com Lost Waiting for you to confirm It’s waiting to be confirmed.' in text(pg) and SENT not in text(pg) and rpcs(pg, 'work_email_name_set')[-1]['p_name'] == 'Lost', f'a lost answer: {rpcs(pg, "work_email_add")}')
         pg.evaluate("window.__rpcFailIf = n => n === 'work_email_name_set'"); add('tim@half.com', 'Half'); pg.wait_for_timeout(700)
         check(W, pg.locator('#work-add .notsaved').is_visible() and pg.locator('input[name=business]').input_value() == 'Half', 'a name that failed: closed or silent')
         pg.evaluate("""window.__rpcFailIf = null; const T = window.__MOCK.tables, r = T.work_email_requests.find(x => x.email === 'tim@half.com');
@@ -229,6 +297,7 @@ with sync_playwright() as p:
             m = two(); m['tables']['profiles'] = [dict(me, locale=lang)]
             ctx, pg, dialogs = open_ctx(W, m); pg.add_init_script(f"localStorage.setItem('fs_lang', '{lang}')"); go(pg)
             pg.locator('.worktop + button').first.click(); pg.wait_for_timeout(300)
+            pg.locator('.workmove button').click()
             check(W, pg.evaluate('document.documentElement.scrollWidth - innerWidth') <= 0, f'{lang}: runs off the side'); shot(pg, W, 'edit-' + lang)
             ctx.close()
 

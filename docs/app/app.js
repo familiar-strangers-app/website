@@ -1098,29 +1098,36 @@ async function saveWork(id, patch) {
 }
 // A new address waits for the link sent to it (ticket 51): work_email_add, then the business's name as typed goes on the
 // waiting request (new-look 93). A picked page's name is saved as the typed one too, so there are words if the page goes.
-// Answers { status: 'sent' | 'limit' | 'confirmed', id }, or { error, got }: hand `got` back when the same is sent again, and
-// no second email goes out.
-async function addWorkEmail({ email, business, name, title, position, got }) {
+// replaces: the confirmed work email whose address this changes. Its card, link and code stay, and it keeps its address until
+// the new one is confirmed; nothing else on it is written here.
+// Answers { status: 'sent' | 'limit' | 'waiting' (nobody knows if an email went) | 'confirmed', id }, or { error, got }: hand
+// `got` back when the same is sent again, and no second email goes out.
+const linkSent = new Set();   // waiting addresses an email went to since the app was opened: the database doesn't say it later
+async function addWorkEmail({ email, business, name, title, position, replaces = null, got }) {
   const mine = w => sameAddress(w.email, email), had = myWaiting.find(mine);
   let error = null;
   for (let i = 0; i < 3 && !got; i++) {
-    const r = await read(s => sb.rpc('work_email_add', { p_email: email, p_business: business, p_title: title, p_position: position, p_replaces: null }).abortSignal(s), { tries: 1 });
+    const r = await read(s => sb.rpc('work_email_add', { p_email: email, p_business: business, p_title: title, p_position: position, p_replaces: replaces }).abortSignal(s), { tries: 1 });
     if (r.state === 'answered') got = r.data || {};
     else if (r.state === 'refused') return { error: r.error };
     else {   // no answer: it may have gone through, so look before another email is sent
       error = r.error;
       const there = !had && await loadMyWork() && myWaiting.find(mine);
-      if (there) got = { id: there.id, status: 'sent' };
+      if (there) got = { id: there.id, status: 'waiting' };
     }
   }
   if (!got) return { error };
-  if (got.status === 'sent') track('work_email_add');
+  if (got.status === 'sent') { linkSent.add(got.id); track('work_email_add'); }
   let late = null;   // confirmed already: what was typed goes on the work email itself
+  if (!got.id && replaces) return { status: 'confirmed' };   // one of theirs already, so nothing was typed for that one
   if (!got.id) late = Object.assign({}, name ? { business_id: business, business_typed: name } : null, title ? { title } : null);
   else if (name || (had && had.business_typed)) {
     const r = await sendSame(s => sb.rpc('work_email_name_set', { p_request: got.id, p_name: name }).abortSignal(s));
     if (r.state !== 'answered') return { error: r.error, got };
-    if ((r.data || {}).status === 'gone') late = { business_typed: name };   // its link was opened first
+    if ((r.data || {}).status === 'gone') {   // its link was opened first
+      if (replaces) return { status: 'confirmed' };
+      late = { business_typed: name };
+    }
   }
   if (late) {
     if (!(await loadMyWork())) return { error: new Error('work emails not loaded'), got };
@@ -1201,7 +1208,7 @@ async function profileWorkView() {
   if (!ok) return card(h('div', { role: 'alert' }, h('p', { i18n: 'app.load_failed' }), h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(profileWorkView) })));
   let list = got.state === 'answered' ? got.data || [] : null;
   const pageOf = id => (id && (list || []).find(b => b.id === id)) || null;
-  const rows = h('div', { class: 'worklist' }), noEmail = new Set();   // noEmail: added, but over the day's limit, so nothing was sent
+  const rows = h('div', { class: 'worklist' }), noEmail = new Set();   // noEmail: over the day's limit, so the last press sent nothing
   card(h('p', { class: 'hint', i18n: 'work.hint' }), rows);
 
   // what a form needs besides its own row: the businesses, read again if they couldn't be
@@ -1240,14 +1247,25 @@ async function profileWorkView() {
     if (!yes) return;
     track('work_email_remove');
     myWork = myWork.filter(x => x.id !== w.id); myCards = null;
+    myWaiting.forEach(x => { if (x.replaces === w.id) x.replaces = null; });   // as in the database: it gets its own card now
     if (!nav.live()) return;
     if (dropOpen) dropOpen();
     flash(t('common.saved')); redraw('work-add-btn');
   });
 
+  const isEmail = v => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
+  // what this page knows of an address that now waits; answers where the focus goes
+  const waits = (r, row) => {
+    if (r.status === 'limit') noEmail.add(r.id); else noEmail.delete(r.id);
+    const old = myWaiting.find(w => w.id === r.id);
+    if (old) Object.assign(old, row); else myWaiting = [...myWaiting, { id: r.id, ...row }];
+    return `work-${r.id}-wait`;
+  };
   const rowOf = w => {
     const key = 'work-' + w.id;
-    const row = edit.section({ id: key, title: top(w, key), saved: () => redraw(key + '-edit'),
+    let focus = null, half = null, partly = false;   // half: as in addSection. partly: the business or role was saved, the address wasn't
+    const row = edit.section({ id: key, title: top(w, key), saved: () => redraw(focus || key + '-edit'),
+      view: () => { if (partly) { partly = false; queueMicrotask(() => { if (edit.ours()) redraw(key + '-edit'); }); } return []; },
       button: h('button', { type: 'button', class: 'btn small ghost', id: key + '-edit', 'aria-labelledby': `${key}-edit ${key}-addr`, i18n: 'common.edit' }),
       read: async () => {
         const r = await withList(() => read(s => sb.from('work_emails').select('id,email,title,business_id,business_typed').eq('id', w.id).maybeSingle().abortSignal(s)));
@@ -1259,16 +1277,46 @@ async function profileWorkView() {
         const b = pageOf(now.business_id) || (now.business_id && w.business_id === now.business_id ? w.biz : null);
         const biz = businessBox(() => list, { id: now.business_id, name: b ? b.name : now.business_typed });
         const role = h('input', { name: 'role', maxlength: 120, value: now.title || '', placeholder: t('work.title_ph') });
-        return { kids: [h('b', { text: now.email }), biz, field('work.title', role), h('p', { class: 'hint', i18n: 'work.card_stays' })],
+        // The address is words, as drawn. The link under it opens a box to change it: the new one waits for its link, as an
+        // added one does, and this work email keeps its address, card, link and code meanwhile.
+        const email = h('input', { type: 'email', name: 'work_email', maxlength: 200, autocomplete: 'off', value: now.email });
+        const change = h('div', { class: 'workmove' }, h('button', { type: 'button', class: 'link', i18n: 'work.change', onclick: () => {
+          const f = field('work.email', email, 'work.change_hint'), hint = f.querySelector('.hint');
+          hint.removeAttribute('data-i18n'); hint.textContent = t('work.change_hint', { email: now.email });
+          change.replaceChildren(f); email.focus();
+        } }));
+        const moved = () => { const v = email.value.trim().toLowerCase(); return email.isConnected && !sameAddress(v, now.email) ? v : null; };
+        const taken = { show: () => { fieldError(email, t('work.already')); email.focus(); } };
+        return { kids: [h('b', { text: now.email }), change, biz, field('work.title', role), h('p', { class: 'hint', i18n: 'work.card_stays' })],
           after: h('div', { class: 'workoff' }, h('button', { type: 'button', class: 'btn small ghost', i18n: 'work.remove', onclick: () => removeAsk(now) }), h('p', { class: 'hint', i18n: 'work.remove_what' })),
+          check: () => {
+            fieldError(email);
+            const v = moved();
+            if (v === null) return true;
+            if (!isEmail(v)) return { show: () => { fieldError(email, t('work.bad_email')); email.focus(); } };
+            return myWork.some(x => sameAddress(x.email, v)) ? taken : true;
+          },
           save: async () => {
+            focus = null;
             const patch = {}, at = biz.value(), title = role.value.trim() || null;
             if (at && (at.id !== (now.business_id || null) || (!at.id && at.name !== (now.business_typed || null)))) { patch.business_id = at.id; patch.business_typed = at.name; }
             if (title !== (now.title || null)) patch.title = title;
-            if (!Object.keys(patch).length) return true;
-            const error = await saveWork(w.id, patch);
-            if (error) return { error };
-            know(w.id, patch); return true;
+            if (Object.keys(patch).length) {
+              const error = await saveWork(w.id, patch);
+              if (error) return { error };
+              Object.assign(now, patch); know(w.id, patch); partly = true;
+            }
+            const address = moved();
+            if (address === null) { partly = false; return true; }
+            const own = { business_id: now.business_id || null, title: now.title || null, position: w.position || 0 }, name = b && now.business_id === b.id ? b.name.trim() : now.business_typed || null;
+            const r = await addWorkEmail({ email: address, business: own.business_id, title: own.title, position: own.position, name, replaces: w.id, got: half && half.address === address ? half.got : null });
+            half = r.got ? { address, got: r.got } : null;
+            if (r.error) return { error: r.error };
+            if (r.status !== 'confirmed') { focus = waits(r, { email: address, ...own, business_typed: name, replaces: w.id, biz: pageOf(own.business_id) }); partly = false; return true; }
+            // Confirmed already: this work email's own new address if its link was just pressed, else another of theirs
+            if (!(await loadMyWork())) return { error: new Error('work emails not loaded') };
+            if (!myWork.some(x => x.id === w.id && sameAddress(x.email, address))) return taken;
+            partly = false; return true;
           } };
       } });
     row.el.classList.add('workitem');
@@ -1310,9 +1358,17 @@ async function profileWorkView() {
       h('p', { class: 'hint', text: b.city ? t('work.same_at', { place: b.city }) : t('work.same_where') }), line, h('div', { class: 'btns' }, yes, nope));
   };
 
-  // an address waiting for its link: when it was sent, and nothing to edit until it's confirmed
+  // An address waiting for its link: what it will do, and nothing to edit until it's confirmed. It says a link was sent only
+  // when the database answered so since the app was opened. One that takes another's place shows that one's business and
+  // role, which it keeps.
   const waitOf = w => {
-    const key = 'work-' + w.id, line = said(), note = h('p', { class: 'hint', role: 'status' });
+    const key = 'work-' + w.id, line = said(), note = h('p', { class: 'hint', role: 'status', text: noEmail.has(w.id) ? t('work.limit') : '' });
+    const old = w.replaces && myWork.find(x => x.id === w.replaces), about = h('div', { class: 'waitsays' });
+    const tell = () => {
+      const sent = linkSent.has(w.id), told = { email: w.email, old: old && old.email };
+      about.replaceChildren(...[sent ? h('b', { i18n: 'work.inbox' }) : null, h('p', { text: t(sent ? (old ? 'work.inbox_change' : 'work.inbox_sent') : old ? 'work.waits_change' : 'work.waits', told) })].filter(Boolean));
+    };
+    tell();
     const press = (label, run) => { const b = edit.opener(h('button', { type: 'button', class: 'btn small ghost', i18n: label, onclick: async () => {
       if (!edit.ours()) return fail(new Error('another member is signed in'));
       b.disabled = true; line.hidden = true; note.textContent = '';
@@ -1325,8 +1381,8 @@ async function profileWorkView() {
       if (error) return error;
       track('work_email_resend');
       if (data && data.status === 'gone') { redraw(); return; }   // confirmed or undone from somewhere else
-      if (data && data.status === 'limit') note.textContent = t('work.limit');
-      else { if (noEmail.delete(w.id)) words.textContent = t('work.inbox_sent', { email: w.email }); note.textContent = t('work.sent_again'); }
+      if (data && data.status === 'limit') { noEmail.add(w.id); note.textContent = t('work.limit'); }
+      else { noEmail.delete(w.id); linkSent.add(w.id); tell(); note.textContent = t('work.sent_again'); }
     });
     const undo = press('block.undo', async () => {
       const r = await sendSame(s => sb.rpc('work_email_withdraw', { p_request: w.id }).abortSignal(s));
@@ -1334,9 +1390,8 @@ async function profileWorkView() {
       myWaiting = myWaiting.filter(x => x.id !== w.id);
       if (nav.live() && !rows.querySelector('form')) redraw('work-add-btn');
     });
-    const words = h('p', { text: noEmail.has(w.id) ? t('work.limit') : t('work.inbox_sent', { email: w.email }) });
-    return [h('div', { class: 'workitem' }, top(w, key, h('span', { class: 'pill', i18n: 'profile.work_waiting' }))),
-      h('div', { class: 'workbox workwait', id: key + '-wait', tabindex: '-1', role: 'group', 'aria-labelledby': key + '-addr' }, noEmail.has(w.id) ? null : h('b', { i18n: 'work.inbox' }), words, line, h('div', { class: 'btns' }, again, undo), note)];
+    return [h('div', { class: 'workitem' }, top(old ? { ...old, email: w.email } : w, key, h('span', { class: 'pill', i18n: 'profile.work_waiting' }))),
+      h('div', { class: 'workbox workwait', id: key + '-wait', tabindex: '-1', role: 'group', 'aria-labelledby': key + '-addr' }, about, line, h('div', { class: 'btns' }, again, undo), note)];
   };
 
   const addSection = () => {
@@ -1349,7 +1404,7 @@ async function profileWorkView() {
         return { ok: 'work.add_it', quiet: true, kids: [h('b', { id: 'work-add-h', i18n: 'work.add' }), field('work.email', email), biz, field('work.title', role)],
           check: () => {
             fieldError(email);
-            return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.value.trim()) || { show: () => { fieldError(email, t('work.bad_email')); email.focus(); } };
+            return isEmail(email.value.trim()) || { show: () => { fieldError(email, t('work.bad_email')); email.focus(); } };
           },
           save: async () => {
             const at = biz.value() || { id: null, name: null }, title = role.value.trim() || null, address = email.value.trim().toLowerCase();
@@ -1359,10 +1414,7 @@ async function profileWorkView() {
             if (r.error) return { error: r.error };
             if (r.status === 'confirmed') after = { said: true, focus: r.id ? `work-${r.id}-edit` : 'work-add-btn' };
             else {
-              if (r.status === 'limit') noEmail.add(r.id); else noEmail.delete(r.id);
-              const row = { id: r.id, email: address, title, business_id: at.id, business_typed: at.name, biz: pageOf(at.id) }, old = myWaiting.find(w => w.id === r.id);
-              if (old) Object.assign(old, row); else myWaiting = [...myWaiting, row];
-              after = { focus: `work-${r.id}-wait` };
+              after = { focus: waits(r, { email: address, title, business_id: at.id, business_typed: at.name, biz: pageOf(at.id) }) };
             }
             return true;
           } };
