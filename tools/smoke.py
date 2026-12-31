@@ -1517,6 +1517,32 @@ for fn, rows in SEARCHES:   # these also match every event of a business whose n
          f"select count(*) into n from {rows.format(q=q('Zzsmoke Bea Records'))} x where x ->> 'id' in (ev_h::text, hn1::text, hn2::text, hn3::text);")
 cant('learn from a search\'s counts that a hidden event matches', 'cl_c',
      "j := public.search_v2('Zzsmoke private dinner', 'all');\nn := (j -> 'counts' ->> 'events')::int + jsonb_array_length(j -> 'results' -> 'events');")
+# new-look 111 part 1: a search finds an open wire, under All and by itself, and never a limited one (Una is on its list), a draft,
+# or one taken down
+step('wires for a search to find', f"""{BACK}
+insert into public.wire_promos (business_id, state, title, audience, published_at) values (bb, 'published', 'Zzsmoke winterwire open', 'open', now()),
+  (bb, 'published', 'Zzsmoke winterwire limited', 'limited', now()), (bb, 'draft', 'Zzsmoke winterwire draft', 'open', null), (bb, 'taken_down', 'Zzsmoke winterwire down', 'open', now());
+with l as (insert into public.lists (business_id, name, created_by) values (bb, 'Zzsmoke wire list', b) returning id),
+     m as (insert into public.list_members (list_id, profile_id, added_by) select l.id, u, b from l)
+insert into public.wire_promo_lists (promo_id, list_id) select p.id, l.id from l, public.wire_promos p where p.business_id = bb and p.title = 'Zzsmoke winterwire limited';
+if (select count(*) from public.wire_promos p, lateral private.wire_route(p.id, u) x where p.business_id = bb and p.title like 'Zzsmoke winterwire%' and x.via is not null) = 2
+then ok := ok + 1; else bad := bad || ' | wires for a search to find: Una should have a way to two of them'; end if;""")
+step('search_v2 finds an open wire', f"""{as_('cl_u')}
+j := public.search_v2('Zzsmoke winterwire open', 'all');
+if j -> 'found' ->> 'wires' = '1' and j -> 'results' -> 'wires' -> 0 ->> 'title' = 'Zzsmoke winterwire open' and public.search_v2('Zzsmoke winterwire', 'wires') ->> 'total' = '1'
+then ok := ok + 1; else bad := bad || ' | search_v2 finds an open wire: it doesn''t, or not once'; end if;""")
+for who, whom in (('cl_u', 'on its list'), ('cl_c', 'not on it'), ('cl_b', 'its business\'s admin')):
+    cant(f'find or count a limited wire by search ({whom})', who, "j := public.search_v2('Zzsmoke winterwire limited', 'all', '{\"when\": \"month\"}');\n"
+         "n := (j -> 'counts' ->> 'wires')::int + (j -> 'found' ->> 'wires')::int + jsonb_array_length(j -> 'results' -> 'wires');")
+cant('find a draft wire, or one taken down, by search', 'cl_b', "n := (public.search_v2('Zzsmoke winterwire draft', 'wires') ->> 'total')::int + (public.search_v2('Zzsmoke winterwire down', 'wires') ->> 'total')::int;")
+cant('learn a limited wire\'s words from the near spellings', 'cl_u',
+     "j := public.search_v2('winterwirx limitad', 'all');\nif not j -> 'near' ? 'winterwire' then raise exception using errcode = '22000', message = 'the open wire gives no word'; end if;\n"
+     "n := case when j -> 'near' ? 'limited' then 1 else 0 end;")
+cant('ask for a search\'s wires past the call', 'cl_c', "select count(*) into n from private.sv_wires(u, '{}', '{}', null);\nn := 1;")
+cant('learn from a filtered search, its counts or its cities that a hidden event matches', 'cl_c',
+     "j := public.search_v2('Zzsmoke private dinner', 'all', '{\"when\": \"month\", \"city\": \"Lima\"}');\n"
+     "n := (j -> 'found' ->> 'events')::int + jsonb_array_length(j -> 'results' -> 'events') + case when j -> 'cities' ? 'Lima' then 1 else 0 end;")
+cant('search as a stranger', 'anon', "perform public.search_v2('Zzsmoke', 'wires');\nn := 1;")
 # a stranger: the rows and the calls (most are refused outright: no grant)
 for what, sql in (('events', "public.events where id in (ev_h, hn1, hn2, hn3)"), ('RSVPs', "public.rsvps where event_id in (ev_h, hn1, hn2)"),
                   ('invites', "public.event_invites where event_id in (ev_h, hn3)"), ('organizers', "public.event_organizers where event_id = ev_h"),
