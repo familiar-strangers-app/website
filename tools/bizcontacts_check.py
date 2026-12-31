@@ -126,6 +126,16 @@ with sync_playwright() as p:
     r = rowtext(pg, 'p4')
     check('added by someone who has gone: a former member', 'Added by a former member' in r, r)
     check('someone who took themselves out is marked, quietly', 'Took themselves out' in r and pg.locator(f'{TBL} [data-id="p4"] .bizc-left').count() == 1, r)
+    # someone on hold (new-look 58 part 4): their initials, never the photo, and the rest of the row as it was
+    mh = mock(); mh['heldMembers'] = ['p1']
+    for r_ in mh['bizContacts'][BIZ]:
+        if r_['id'] in ('p1', 'p2'): r_['avatar_path'] = f"u/{U(7)}/{r_['id']}.jpg"
+    c2, p2 = open_page(b, mh, '#/b/northside/contacts')
+    pic = lambda i: p2.locator(f'{TBL} [data-id="{i}"] .avatar')
+    asked = p2.evaluate("performance.getEntriesByType('resource').map(x => x.name).filter(x => x.includes('/media/'))")
+    check('on hold: initials, and the photo isn’t asked for', pic('p1').locator('img').count() == 0 and len(pic('p1').inner_text()) in (1, 2) and not any('p1.jpg' in x for x in asked) and any('p2.jpg' in x for x in asked), [pic('p1').inner_html(), asked])
+    check('on hold: the row says nothing else', rowtext(p2, 'p1') == rowtext(pg, 'p1'), [rowtext(p2, 'p1'), rowtext(pg, 'p1')])
+    c2.close()
     check('nobody else is marked', pg.locator(f'{TBL} .bizc-left').count() == 1)
     r = rowtext(pg, OLA)
     check('not on the app, added by a teammate: both', 'Added by Sam Rivera' in r and 'Not on the app' in r, r)

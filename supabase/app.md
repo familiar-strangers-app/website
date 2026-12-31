@@ -195,7 +195,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   - Deleting an account: the reports about them go; the ones they sent stay, pointing at the emptied profile
     (`private.former_member_rules`, the one place to change it).
   - Rolled-back test `tools/rollback_tests/person_reports_checks.sql`.
-- **An account on hold** (`20261231120000_account_holds.sql`, whose header has every answer; new-look 58 part 4). The app owner
+- **An account on hold** (`20261230225317_account_holds.sql`, whose header has every answer; new-look 58 part 4). The app owner
   puts it on and takes it off. The person can sign in and sees only that; everyone else sees their name. Nothing of theirs is
   ended or changed: connections, posts, RSVPs, events, businesses, and what others wrote about them.
   - private.account_holds: a row for each hold (`member`, the sign-in's id, since there may be no profile; `started_at`,
@@ -211,7 +211,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   - `my_hold()`: `on_hold` and `deleting_at`. In App admin, `admin_can('reports')`: `admin_hold_put(member, report, message)` and
     `admin_hold_end(member)`, never on an app owner or the office account. Each queues its email in the same transaction, once
     for a press that changed something, none when a hold with no message starts, and none at
-    all for a hold that ends before its first email was tried (`20261231121000_hold_tells.sql`). `admin_hold_put` adds
+    all for a hold that ends before its first email was tried (`20261230225324_hold_tells.sql`). `admin_hold_put` adds
     `already: true` when they were on hold with another message: the new one is neither kept nor sent. `admin_reports_page` takes the
     status `hold` and gives `on_hold`, `hold_message` (what was written to them for the hold they're on) and `counts.hold`; `admin_report_open` gives `hold_since`, `hold_email` (what became of that hold's email:
     `waiting`, `sent`, `not_sent`, or null when it had none), and `deleting_at`, the day they asked for the account to be deleted, only while they're on hold.
@@ -219,13 +219,24 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     connected to, hasn't saved, and has no block with either way; false for everything else, with no reason. By handle, only
     one the caller would find were there no hold (`private.found_by_handle_off_hold`, the rule itself; `private.found_by_handle`
     is that and not on hold).
+  - `member_away(member, handle)`, members only, one of the two (`20261230225344_hold_answers.sql`, whose header has every answer): what the
+    app asks for the page of someone it can't read. null unless they're on hold; else `state`: `details` (connected or saved), `request`
+    (they asked the caller), `asked` (the caller asked them), or `card`, never why. `member_unavailable` stays for an app opened before it.
+  - **A function that gives other members a photo beside a name asks `private.photo_of(member, path)`**, null while they're on hold,
+    or leaves out `private.held_ids()` for a long list. That takes in a business's own contacts and network. What only App admin reads shows it.
+  - Meanwhile a request they sent is in nobody's list or count and `connection_accept` answers P0002 `away`; an introduction to them waits;
+    `connect_request` answers `unavailable` and `contact_save` false, as for a block. No row changes, so all of it is there when the hold ends.
+  - Signed in, they may look at a card, an event and a business's page: `open_card`, `public_event` and `public_business` add `on_hold`
+    (and `my_rsvp`) for them alone, and `guest_rsvp` refuses them with `FS001`. An RSVP from before stays, and `check_in` takes it.
+  - `my_hold` adds `email_failed`, and `admin_hold_put` `email: not_sent`, when the email couldn't be sent. `admin_report_open` has
+    `reporters` (how many people) and `only_admin` (businesses with no other admin).
   - The gate, `api_request_gate`, asks `private.hold_lets_through(path)`. It refuses their calls with
     `FS001`, but for what a signed-out visitor may run and `my_hold`, `set_account_deleting`, `my_delete_check` and `am_i_approved`. **A function anyone signed out may run is open to someone on hold too.** Storage
     doesn't pass the gate: `private.can_write_media` and `private.is_admin` ask for themselves.
   - Their cards are shut (`private.resolve_card`); `open_card` raises `FS002`. `private.card_by_link` says whose card it is all the
     same. Someone who joins through one is connected to nobody, and who brought them in is recorded.
   - `private.profile_view` answers `name`. `business_contacts_table` alone asks `private.profile_view_off_hold`: a business's
-    contacts show as they did.
+    contacts show as they did, but for the photo (`hold_answers`).
   - `private.send_verdict` answers `on_hold` for every kind but sign-in and class `account`. A wire they email waits for a yes, always.
   - What lists people leaves them out, or gives the name only: the directory, `search_v2`, `find_member`, contacts, dates, emails,
     `member_work`, `pass_on_card`, `common_connections`, `intro_stories`, `board_mention_search` and `private.list_pool`. The live
@@ -234,14 +245,25 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     date: the deletion carries on as an ordinary one, they can keep the account, and a new hold finds the same date.
     `accounts_due_for_delete` has those with no profile too. `private.delete_waits` stops anything sooner in the trigger on
     auth.users, and such a refusal isn't recorded as a failure.
-  - Rolled-back tests `tools/rollback_tests/account_holds_checks.sql` and `hold_tells_checks.sql`.
-- **The app owner's reply to a report, and the emails about a hold or a closed account** (`20261231110000_hold_emails.sql`, whose
+  - Rolled-back tests `tools/rollback_tests/account_holds_checks.sql`, `hold_tells_checks.sql` and `hold_answers_checks.sql`.
+- **Closing an account that is on hold, for good** (`20261230233501_account_closing.sql`, whose header has every answer; new-look 58
+  part 4). `admin_account_close(member, name)`, `admin_can('reports')`: the name is checked here too. It queues the email, writes one
+  line in the admin log and deletes the sign-in, in one transaction, with the hold still open.
+  - Answers: `closed` (with `already` for one closed before) and `only_admin`, with `count` and `businesses`, by name, that have no
+    other admin: nothing is changed then. `private.only_admin_names` says which, here and in `admin_report_open` (an admin who
+    is on hold doesn't count). In Reports: `askClose` in `areports.js`.
+  - `account_holds.closing` holds the transaction doing it, and `private.delete_waits` lets only that one past. Nothing else sets it.
+  - It asks `account-delete` for its run, which takes the pictures, and any account already past its 30 days.
+  - `private.account_was_closed(id)` reads the line in the admin log: nothing else says an account was closed. The gate adds the detail
+    `closed` to `this account was deleted` for one, and the app shows its page (`closedView`) while that phone's sign-in lasts, an hour at most.
+  - Rolled-back test `tools/rollback_tests/account_closing_checks.sql`.
+- **The app owner's reply to a report, and the emails about a hold or a closed account** (`20261230213716_hold_emails.sql`, whose
   header has every answer; new-look 58 part 4). No grants on either table.
   - private.person_report_replies: `send_id` (made by the app, one for each send), `report`, `message` (1 to 2,000
     characters), `member` (who it was written to), `sent_by`, `sent_at`. It goes with the report, and with the account of
     whoever it was written to: their report stays without their name, and the reply may hold it (Tim, 31 Dec).
   - private.account_emails: the queue. `kind`, and what it's about: `member` (the sign-in) with `hold` or `reply`, or for a
-    closed account an `address` and `locale`, cleared once it's sent or given up. What was typed is never in it. What became
+    closed account an `address`, `first_name` and `locale`; the address and the name are cleared together, once it's sent or given up. What was typed is never in it. What became
     of it: `sent_at`, `resend_id`, `bounced_at`, `stopped`.
   - The five kinds are class `account` in private.message_kinds: `private.send_verdict` stops them only for an address that
     bounced, complained or isn't there, or a sign-in that has gone. Nothing the person turned off, a hold or a delete stops them.
@@ -253,21 +275,21 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     it, and the `emails` function's answer says nothing about it.
   - `admin_report_reply(p_id, p_report, p_message)`, app owner only. `admin_report_open` gives `can_reply` and `replies`.
   - The `emails` function takes them from `account_emails_due` (ledger kind `account`, ref the row's id), replies to
-    support@. The words are all in `supabase/functions/emails/account_template.ts`; while it says EMAIL WORDS NOT FINAL
-    `tools/deploy_functions.py` won't deploy it.
+    support@. Each row has `first_name`, who the email greets (`private.account_first_name`: the profile's, or the one they
+    joined the list with; null greets nobody by name). The words are all in `supabase/functions/emails/account_template.ts`.
   - Rolled-back test `tools/rollback_tests/hold_emails_checks.sql`.
 - **A hold kept after the account is deleted** (`20261231130000_kept_holds.sql`, whose header has every answer; new-look 58 part 4).
   **Switched off:** private.kept_hold_settings, one row, `is_on` (false) and `months` (12). Only Tim's own yes turns it on.
   - private.kept_holds (`email`, `started_at`, `why`, `deleted_at`, `ends_at`) and private.kept_hold_reports (`reporter` is an id).
     No grants. Written by `private.hold_keep` inside the deletion, only for someone on hold then; if it can't be, the deletion fails.
     `ends_at` is worked out that day, so new `months` move nobody's date. **Every deletion of a held account has to pass there with
-    the hold still open** (closing an account too).
+    the hold still open**, as `admin_account_close` does: closing keeps the same.
   - Joining with that email: two triggers on auth.users, at the first confirmation only (`private.kept_hold_joins`; a fault never
     stops a sign-in). The new account's row in private.account_holds has `kept` and `until`; `private.on_hold` asks the time, so it
-    ends at its date without the nightly job (`kept-holds-end`), which deletes what was kept. Deleting the new account keeps nothing new.
+    ends at its date without the nightly job (`kept-holds-end`), which deletes what was kept. Switched off with nothing kept, the job does nothing and leaves no record. Deleting the new account keeps nothing new.
   - Emails: none when an account starts on hold this way. Taken off is `account_off_hold`; ended by the night's job is `account_hold_ended`.
   - `my_hold` gives `until` and `kept_months`, and `admin_report_open` has `kept_months` for an account on hold that's being deleted. Reports has rows of `kind` `kept` (by email) and `joined`; `admin_hold_end` on the new
-    account, or `admin_kept_hold_end(id)`, deletes everything kept on that email. The address is in those two reads only, never in the log.
+    account, or `admin_kept_hold_end(id)`, deletes everything kept on that email, and takes off hold whoever joined with it (`joined`, their names, in a kept one's `admin_report_open`). The address is in those two reads only, never in the log.
   - Rolled-back test `tools/rollback_tests/kept_holds_checks.sql`.
 - private.connection_endings: one row each time an accepted connection ends (`20261229204007_connection_endings.sql`), written
   by the trigger `private.connection_ended()` on the delete, whoever or whatever deletes it: the pair, `ended_by` (null

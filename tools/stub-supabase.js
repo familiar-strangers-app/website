@@ -1,23 +1,29 @@
 const S = window.__MOCK || { session: null, tables: {}, rpc: {} };
 // what the database's request gate answers a sign-in left from a deleted account (ticket 27)
 const GONE = { code: '42501', message: 'this account was deleted' };
+// S.closed: with S.gone or __goneFor, the app owner closed it (20261230233501_account_closing.sql)
+Object.defineProperty(GONE, 'details', { enumerable: true, get: () => S.closed ? 'closed' : undefined });
 // window.__goneFor(fn) is true for the calls a dead sign-in is refused on (the token died after the app opened): the
 // gate's answer for those only, so the screen's own 42501 handling would see it if nothing caught it first
 const goneFor = name => S.session && (S.gone || (window.__goneFor && window.__goneFor(name)));
-// New-look 58 part 4, as 20261231120000_account_holds.sql answers.
+// New-look 58 part 4, as 20261230225317_account_holds.sql answers.
 //  S.onHold = { deleting_at } (null when no date): the signed-in member's account is on hold. The gate refuses every table and
 //    function with FS001 but those below; a test can set it on window.__MOCK while the app is open, and take it away.
+//    S.onHold.rsvp is what they'd answered the event a test gives as S.rpc.public_event; S.onHold.email_failed, that the email why didn't go.
 //  S.cardHeld = true: the card a link opens is somebody's on hold. S.heldMembers = [ids]: people on hold, for everyone else.
 //  S.holds = { member id: { started_at, message, report, email } }: the holds the Reports page put on (email: what became of it). S.noHolds: a database without any of it.
+//    S.deadEmail = true: the next hold's email is known not to be going. A report's `reporters` and `only_admin` are the test's own.
 //  Holds kept after the account is deleted, as 20261231130000_kept_holds.sql answers; none of it set is that switched off.
 //  S.onHold.until and .kept_months: my_hold's. S.keptMonths: how long one would be kept. S.holds[id].until: a hold with an end.
 //  S.kept = [{ kind: 'kept' or 'joined', id, email, about, about_first, about_id, sent_at, hold_since, hold_until, deleted_at, why, reports, opened, done }]
+//  A kept one's `joined`: the names of accounts on hold through it.
 const HOLD = { code: 'FS001', message: 'account on hold' };
 const HOLD_CALLS = new Set(['my_hold', 'set_account_deleting', 'my_delete_check', 'am_i_approved',   // and whatever a signed-out visitor may run:
   'email_confirm', 'email_choices', 'email_choice_set', 'email_stop', 'invite_clicked', 'guest_invite_view', 'guest_rsvp', 'help_anon_read', 'help_missed',
   'open_card', 'public_card', 'public_business', 'public_event', 'signup_repeat_doors', 'wire_claim_confirm', 'wire_claim_not_us', 'wire_claim_preview']);
 const holdRefuses = name => !!S.session && !!S.onHold && !S.noHolds && !HOLD_CALLS.has(name);
-const HOLD_FNS = ['my_hold', 'admin_hold_put', 'admin_hold_end', 'admin_kept_hold_end', 'member_unavailable'];
+const HOLD_FNS = ['my_hold', 'admin_hold_put', 'admin_hold_end', 'admin_account_close', 'admin_kept_hold_end', 'member_unavailable', 'member_away'];
+const isHeldMember = id => !S.noHolds && (S.heldMembers || []).includes(id);
 // Like supabase-js, every query and rpc answers through one builder prototype that owns then(), so onGoneRefusal()
 // (lib.js) finds it and hooks every answer, as it does in the app
 // .abortSignal(signal), as supabase-js has it: once the signal aborts, the call answers at once the way the real client
@@ -386,7 +392,7 @@ const holdOn = id => (S.holds || {})[id] || null;
 const derived = {
   // Ticket 32: people whose profile row a member can't read (S.names: [{ id, first_name, last_name, avatar_path }]) by
   // name and picture; and the exact @handle, from the fake profiles (a test that gives S.rpc.find_member wins)
-  member_names(a) { return (S.names || []).filter(p => (a.p_ids || []).includes(p.id)); },
+  member_names(a) { return (S.names || []).filter(p => (a.p_ids || []).includes(p.id)).map(p => isHeldMember(p.id) ? Object.assign({}, p, { avatar_path: null }) : p); },
   find_member(a) {
     const uid = S.session && S.session.user.id, s = String(a.q || '').trim().toLowerCase().replace(/^@/, '');
     return (S.tables.profiles || []).filter(p => p.id !== uid && !(S.heldMembers || []).includes(p.id) && (p.handle || '').toLowerCase() === s).map(p => Object.assign({}, p, { matched: 'handle' }));
@@ -458,7 +464,7 @@ const derived = {
       .concat((T.met_at || []).filter(m => m.owner === uid && (m.member_id === id || m.offline_id === id) && m.event_id).map(m => m.event_id)))].filter(id => !ev[id] || readsEvent(ev[id]));   // and only events you can see (hidden events 08)
     const m = {};
     for (const c of T.connections || []) {
-      if ((c.requester !== uid && c.addressee !== uid) || putOff(c, uid)) continue;
+      if ((c.requester !== uid && c.addressee !== uid) || putOff(c, uid) || (c.status === 'pending' && c.addressee === uid && isHeldMember(c.requester))) continue;
       const pid = c.requester === uid ? c.addressee : c.requester, x = m[pid] = m[pid] || { pid, connected: false, pending: false, sent: false, since: c.accepted_at || c.created_at };
       if (c.status === 'accepted') x.connected = true; else { x.pending = true; x.sent = c.requester === uid; }
     }
@@ -615,7 +621,7 @@ const derived = {
     // test-only fields start with _ and never go out
     const counted = !!(S.bizNotes || {})[a.p_business];   // notes counted from S.bizNotes when a test keeps notes there
     const admin = bizRole(a.p_business) === 'admin';
-    let rows = ((S.bizContacts || {})[a.p_business] || []).filter(r => r.id !== uid && (admin || !r._guest_id)).map(r => Object.assign(Object.fromEntries(Object.entries(r).filter(([k]) => k[0] !== '_')), { lists: r.kind === 'member' ? listsOf(r.id) : null },
+    let rows = ((S.bizContacts || {})[a.p_business] || []).filter(r => r.id !== uid && (admin || !r._guest_id)).map(r => Object.assign(Object.fromEntries(Object.entries(r).filter(([k]) => k[0] !== '_')), { lists: r.kind === 'member' ? listsOf(r.id) : null }, isHeldMember(r.id) ? { avatar_path: null } : {},
       counted ? { notes: bizNotes(a.p_business).filter(n => n.person === r.id).length } : {}));
     const stoppedAll = rows.filter(r => r.stopped && r.kind === 'member' && (r.links || []).some(l => !(l.type === 'added' && l.by_id === uid))).length;
     if (!admin) rows = rows.map(r => {
@@ -709,7 +715,7 @@ const derived = {
     if (bizRole(a.p_business) !== 'admin') return { __error: { code: '42501', message: 'not allowed' } };
     return (S.bizImports || []).filter(x => x.business_id === a.p_business).slice().reverse().slice(0, 100).map(x => { const y = Object.assign({}, x); delete y.business_id; return y; });
   },
-  contact_save(a) { if (shutOut(a.p_member)) return false; const uid = S.session.user.id, T = S.tables; const s = (T.saved_contacts = T.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member);
+  contact_save(a) { if (shutOut(a.p_member) || isHeldMember(a.p_member)) return false; const uid = S.session.user.id, T = S.tables; const s = (T.saved_contacts = T.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member);
     if (s) s.removed_at = null; else T.saved_contacts.push({ owner: uid, member: a.p_member, source: a.p_source, created_at: new Date().toISOString(), removed_at: null }); return true; },
   contact_unsave(a) { const uid = S.session.user.id, s = (S.tables.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member && !x.removed_at); if (s) s.removed_at = new Date().toISOString(); return !!s; },
   // Invites that say who was skipped (tickets 17 and 19; contract: the header of 20261209153442_directory_no_spam.sql). A test gives
@@ -761,7 +767,7 @@ const derived = {
     const uid = S.session && S.session.user.id, T = S.tables, prof = Object.fromEntries((T.profiles || []).map(p => [p.id, p]));
     const linked = new Set((T.connections || []).filter(c => !putOff(c, uid)).flatMap(c => c.requester === uid ? [c.addressee] : c.addressee === uid ? [c.requester] : []));
     return (T.introductions || []).filter(i => [i.person_a, i.person_b].includes(uid)).map(i => ({ i, other: i.person_a === uid ? i.person_b : i.person_a }))
-      .filter(x => !linked.has(x.other) && prof[x.other]).map(({ i, other }) => ({ id: i.id, note: i.note, by: prof[i.introducer] || {}, other: prof[other] }));
+      .filter(x => !linked.has(x.other) && prof[x.other] && !isHeldMember(x.other)).map(({ i, other }) => ({ id: i.id, note: i.note, by: prof[i.introducer] || {}, other: prof[other] }));
   },
   find_events() { return []; },
   // Hidden events 06: the public event page's answer for an event held in the tables (a test's own S.rpc.public_event,
@@ -903,16 +909,17 @@ const derived = {
     if (!readsReports()) return raised('admins only');
     const k = (S.kept || []).find(r => r.id === a.p_id);
     if (k) { k.opened = true; return { ...keptRow(k), email: k.email, about_first: k.about_first || null, about_id: k.about_id || null, avatar_path: null, hold_since: k.hold_since, hold_until: k.hold_until, kept_months: null,
-      deleting_at: k.deleting_at || null, deleted_at: k.deleted_at, why: k.why || null, reports: k.reports || [] }; }
+      deleting_at: k.deleting_at || null, deleted_at: k.deleted_at, why: k.why || null, reports: k.reports || [], ...(k.kind === 'kept' ? { joined: k.joined || [] } : {}) }; }
     const x = (S.reports || []).find(r => r.id === a.p_id); if (!x) return raised('no such report', 'P0002');
     x.opened = true;
     return Object.assign(reportRow(x), { note: x.note || null, about_id: x.about_id, about_line: x.about_line || '', avatar_path: x.avatar_path || null,
       from_first: x.from_first ?? '', about_first: x.about_first ?? '', reported: x.reported, blocked_by: x.blocked_by },
       S.noHolds ? {} : { hold_since: (holdOn(x.about_id) || {}).started_at || null, deleting_at: holdOn(x.about_id) ? x.deleting_at || null : null, hold_email: (holdOn(x.about_id) || {}).email || null, hold_until: (holdOn(x.about_id) || {}).until || null,
         kept_months: holdOn(x.about_id) && x.deleting_at && !holdOn(x.about_id).until && S.keptMonths || null },   // deleting_at: only while on hold
+      'reporters' in x ? { reporters: x.reporters } : {}, 'only_admin' in x ? { only_admin: x.only_admin } : {},
       'can_reply' in x ? { can_reply: x.can_reply, replies: x.replies || [] } : {});   // neither: a database from before replies
   },
-  // As 20261231110000_hold_emails.sql answers
+  // As 20261230213716_hold_emails.sql answers
   admin_report_reply(a) {
     if (!readsReports()) return raised('admins only');
     const words = String(a.p_message || '').trim(), x = (S.reports || []).find(r => r.id === a.p_report);
@@ -939,8 +946,9 @@ const derived = {
     if (a.p_message && [...a.p_message].length > 2000) return raised('message too long', '22023');
     if (a.p_report && !(S.reports || []).some(r => r.id === a.p_report && r.about_id === a.p_member)) return raised('no such report', 'P0002');
     S.holds = S.holds || {};
-    const was = S.holds[a.p_member];   // as 20261231121000_hold_tells.sql answers: other words on someone on hold are left out
-    if (!was) S.holds[a.p_member] = { started_at: new Date().toISOString(), message: a.p_message || null, report: a.p_report || null, email: a.p_message ? 'waiting' : null };
+    const was = S.holds[a.p_member];   // as 20261230225324_hold_tells.sql answers: other words on someone on hold are left out
+    if (!was) S.holds[a.p_member] = { started_at: new Date().toISOString(), message: a.p_message || null, report: a.p_report || null, email: !a.p_message ? null : S.deadEmail ? 'not_sent' : 'waiting' };
+    if (!was && S.deadEmail && a.p_message) return { state: 'on_hold', email: 'not_sent' };
     return was && a.p_message && was.message !== a.p_message ? { state: 'on_hold', already: true } : { state: 'on_hold' };
   },
   admin_hold_end(a) {
@@ -955,7 +963,21 @@ const derived = {
     if (S.kept) S.kept = S.kept.filter(x => x.id !== a.p_kept);
     return { state: 'off_hold' };
   },
-  my_hold() { const p = (S.tables.profiles || []).find(x => S.session && x.id === S.session.user.id); return { on_hold: !!S.onHold, deleting_at: (S.onHold ? S.onHold.deleting_at : p && p.deleting_at) || null, until: (S.onHold || {}).until || null, kept_months: (S.onHold || {}).kept_months || null }; },
+  // As 20261230233501_account_closing.sql answers. The reports about them go with the account. S.accountsClosed: the ids
+  admin_account_close(a) {
+    if (!readsReports()) return raised('admins only');
+    if ((S.accountsClosed = S.accountsClosed || []).includes(a.p_member)) return { state: 'closed', already: true };
+    const again = joinedNow(a.p_member), x = again || (S.reports || []).find(r => r.about_id === a.p_member); if (!x) return raised('no such member', 'P0002');
+    if (!again && !holdOn(a.p_member)) return raised('not on hold', '22023');
+    if ((x.only_admin || []).length) return { state: 'only_admin', count: x.only_admin.length, businesses: x.only_admin };
+    const plain = s => String(s || '').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim().normalize('NFC');
+    if (plain(a.p_name) !== plain(x.about)) return raised('wrong name', '22023');
+    S.accountsClosed.push(a.p_member); if (S.holds) delete S.holds[a.p_member];
+    if (again) Object.assign(again, { kind: 'kept', id: 'kept-' + again.id, about: null, about_first: null, about_id: null, sent_at: again.deleted_at });   // the kept row is back
+    S.reports = S.reports.filter(r => r.about_id !== a.p_member);
+    return { state: 'closed' };
+  },
+  my_hold() { if (S.onHold && S.onHold.email_failed) return { on_hold: true, email_failed: true, deleting_at: S.onHold.deleting_at || null, until: null, kept_months: S.onHold.kept_months || null }; const p = (S.tables.profiles || []).find(x => S.session && x.id === S.session.user.id); return { on_hold: !!S.onHold, deleting_at: (S.onHold ? S.onHold.deleting_at : p && p.deleting_at) || null, until: (S.onHold || {}).until || null, kept_months: (S.onHold || {}).kept_months || null }; },
   // true only for someone on hold you have nothing to do with; by handle, only where the handle would find them
   member_unavailable(a) {
     const uid = S.session && S.session.user.id, T = S.tables;
@@ -963,6 +985,16 @@ const derived = {
     if (!p || !(S.heldMembers || []).includes(p.id) || blockOf(p.id) || shutOut(p.id)) return false;
     return !(T.connections || []).some(c => [c.requester, c.addressee].includes(uid) && [c.requester, c.addressee].includes(p.id))
       && !(T.saved_contacts || []).some(s => s.owner === uid && s.member === p.id && !s.removed_at);
+  },
+  // As 20261230225344_hold_answers.sql answers: null for anyone not on hold, and with a block either way
+  member_away(a) {
+    const uid = S.session && S.session.user.id, T = S.tables, two = x => [x.requester, x.addressee];
+    const p = (T.profiles || []).concat(S.names || []).find(x => a.p_member ? x.id === a.p_member : (x.handle || '').toLowerCase() === String(a.p_handle || '').toLowerCase() && x.find_level !== 'nobody' && x.find_by_handle !== false);
+    if (!p || !isHeldMember(p.id) || blockOf(p.id) || shutOut(p.id)) return null;
+    const c = (T.connections || []).find(x => two(x).includes(uid) && two(x).includes(p.id)), live = c && c.status === 'pending' && askLive(c) && !(S.notNows || []).includes(c.id);
+    const state = (c && c.status === 'accepted') || (T.saved_contacts || []).some(s => s.owner === uid && s.member === p.id && !s.removed_at) ? 'details'
+      : live ? c.requester === uid ? 'asked' : 'request' : 'card';
+    return state === 'card' ? { state } : { state, id: p.id, first_name: p.first_name, last_name: p.last_name };
   },
   admin_reports_open_count() { return readsReports() ? [...(S.reports || []), ...(S.kept || []).filter(r => r.kind === 'joined')].filter(r => !r.done).length : null; },
   // Cards: personal plus one per work email, each with its own code
@@ -984,7 +1016,7 @@ const derived = {
     S.cards.forEach(c => { if ((a.p_cards || []).includes(c.id)) { c.code = '00000000-0000-4000-8000-' + String(Math.floor(Math.random() * 1e12)).padStart(12, '0'); c.code_changed_at = new Date().toISOString(); } });
     return S.cards;
   },
-  open_card() { return S.cardHeld && !S.noHolds ? raised('card on hold', 'FS002') : S.rpc.public_card ?? null; },
+  open_card() { return S.cardHeld && !S.noHolds ? raised('card not available', 'FS002') : S.rpc.public_card ?? null; },
   my_delete_check() { return { only_admin: [], events_lost: 0 }; },
   set_account_deleting(a) { if (!S.onHold) return a.p_on ? new Date().toISOString() : null;
     return S.onHold.deleting_at = a.p_on ? S.onHold.deleting_at || new Date().toISOString() : null; },   // on hold, the first date stays
@@ -1061,6 +1093,7 @@ const derived = {
     let c = cs.find(x => (x.requester === uid && x.addressee === p.id) || (x.addressee === uid && x.requester === p.id));
     if (c && c.status === 'pending' && !askLive(c)) { cs.splice(cs.indexOf(c), 1); c = null; }   // run out: it holds nobody
     if (shutOut(p.id) && !(c && c.status === 'pending' && c.requester === uid)) return { state: 'unavailable' };
+    if (isHeldMember(p.id) && (!c || (c.status === 'pending' && c.requester !== uid))) return { state: 'unavailable' };
     if (c && c.status !== 'accepted' && c.requester === p.id) { c.status = 'accepted'; c.accepted_at = new Date().toISOString(); return { state: 'connected', connection_id: c.id, new: false, requests: requestsNow() }; }
     if (c) return { state: c.status === 'accepted' ? 'connected' : 'request_sent', connection_id: c.id, new: false, requests: requestsNow() };
     if (waitFor(p.id)) return { state: 'wait', connection_id: null, new: false, until: waitFor(p.id), requests: requestsNow(), ...waitWhy(p.id) };
@@ -1075,6 +1108,7 @@ const derived = {
   // Ticket 43 (20261213110425_first_link_kept.sql): accept, decline and remove go through functions, on the database's clock
   connection_accept(a) {
     const uid = S.session && S.session.user.id, c = (S.tables.connections || []).find(x => x.id === a.p_connection && (x.requester === uid || x.addressee === uid));
+    if (c && c.status === 'pending' && c.addressee === uid && askLive(c) && isHeldMember(c.requester) && !blockOf(c.requester) && !shutOut(c.requester)) return { __error: { code: 'P0002', message: 'not available', details: 'away' } };
     if (!c || (c.status === 'pending' && (c.addressee !== uid || !askLive(c) || blockOf(c.requester) || shutOut(c.requester)))) return { __error: { code: 'P0002', message: 'no such request', details: 'gone' } };
     if (c.status === 'pending') { c.status = 'accepted'; c.accepted_at = new Date().toISOString(); }
     return { state: 'connected', connection_id: c.id };
@@ -1194,7 +1228,7 @@ const derived = {
     if (!uid) return null;
     return (T.connections || []).filter(c => c.status === 'pending' && c.addressee === uid && askLive(c) && !(S.notNows || []).includes(c.id) && (!a.p_connection || c.id === a.p_connection))
       .sort((x, y) => String(x.created_at || '').localeCompare(String(y.created_at || ''))).map(c => {
-        const p = (T.profiles || []).find(x => x.id === c.requester && !x.deleting_at), k = (S.asks || {})[c.id] || {}, full = p && p.find_level !== 'exact' && p.find_level !== 'nobody';
+        const p = (T.profiles || []).find(x => x.id === c.requester && !x.deleting_at && !isHeldMember(x.id)), k = (S.asks || {})[c.id] || {}, full = p && p.find_level !== 'exact' && p.find_level !== 'nobody';
         return p && { connection_id: c.id, person: { id: p.id, handle: full ? p.handle : null, first_name: p.first_name || null, last_name: p.last_name || null,
           aka: full && p.aka || null, roles: full && p.roles || null, city: full && p.city || null, avatar_path: p.avatar_path || null },
           source: c.source || 'app', in_person: !!k.in_person, card: c.source === 'scan' ? k.card || { kind: 'personal' } : null, event: k.event || null,
@@ -1213,12 +1247,12 @@ const derived = {
   my_requests() {
     const uid = S.session && S.session.user.id, T = S.tables, prof = Object.fromEntries((T.profiles || []).map(p => [p.id, p]));
     const shape = (c, pid) => { const p = prof[pid]; return p && !p.deleting_at ? { connection_id: c.id, id: p.id, handle: p.handle, first_name: p.first_name || null, last_name: p.last_name || null,
-      name: [p.first_name, p.last_name].filter(Boolean).join(' '), aka: p.aka || null, roles: p.roles || null, city: p.city || null, avatar_path: p.avatar_path || null,
+      name: [p.first_name, p.last_name].filter(Boolean).join(' '), aka: p.aka || null, roles: p.roles || null, city: p.city || null, avatar_path: !isHeldMember(p.id) && p.avatar_path || null,
       business: null, business_handle: null, message: c.message || null, source: c.source || 'app', sent_at: c.created_at || null,
       // ticket 53: name and picture only from someone not on "Anyone on the app" (find_level set to exact or nobody here)
       ...(p.find_level === 'exact' || p.find_level === 'nobody' ? { handle: null, aka: null, roles: null, city: null } : {}) } : null; };
     const pend = (T.connections || []).filter(c => c.status === 'pending' && askLive(c) && !(c.addressee === uid && (S.notNows || []).includes(c.id))).sort((x, y) => String(y.created_at || '').localeCompare(String(x.created_at || '')));
-    return { received: pend.filter(c => c.addressee === uid).map(c => shape(c, c.requester)).filter(Boolean),
+    return { received: pend.filter(c => c.addressee === uid && !isHeldMember(c.requester)).map(c => shape(c, c.requester)).filter(Boolean),
       sent: pend.filter(c => c.requester === uid).map(c => { const x = shape(c, c.addressee); return x && Object.assign(x, { ask_again_from: againFrom(c) }); }).filter(Boolean), requests: requestsNow() };
   },
   // Batch 3, tickets 18 and 19 (Settings: businesses that have you; holiday and stop; what you missed). S.bizLinks is
@@ -1448,6 +1482,14 @@ function hiddenEvent(name, data) {
   if ((name === 'guest_invite_view' || name === 'guest_rsvp') && data.event_id === e.id) return Object.assign({}, data, { event: Object.assign(full, { address: null }) });
   return data;
 }
+// What someone on hold gets from the calls a signed-out visitor may make (20261230225344_hold_answers.sql): on_hold beside what
+// a visitor sees, and no answer to an event
+function lookOnly(name, data) {
+  if (!S.session || !S.onHold || S.noHolds) return data;
+  if (name === 'guest_rsvp') return raised(HOLD.message, HOLD.code);
+  if (!data || data.__error || !['open_card', 'public_business', 'public_event'].includes(name)) return data;
+  return Object.assign({}, data, { on_hold: true }, name !== 'public_event' ? {} : { my_rsvp: S.onHold.rsvp || data.my_rsvp || null }, name !== 'public_event' || data.private ? {} : { member: false, address: (S.onHold.rsvp || data.my_rsvp) === 'going' ? data.address || null : null });
+}
 function rpcAnswer(name, args) {
   { (window.__rpcs = window.__rpcs || []).push({ fn: name, args });
       if (goneFor(name)) return Promise.resolve({ data: null, error: GONE });   // the gate, as in q()
@@ -1461,7 +1503,7 @@ function rpcAnswer(name, args) {
       if (counted || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (counted) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
       if (S.oldDb || (window.__oldInvites && /^(invite_people_to_event|board_invite_people)$/.test(name))) { const o = beforeBatch3(name, args || {});
         if (o) return Promise.resolve(o); }
-      const data = connectTo(name, hiddenEvent(name, S.rpc[name] ?? (derived[name] ? derived[name](args || {}) : null)));
+      const data = lookOnly(name, connectTo(name, hiddenEvent(name, S.rpc[name] ?? (derived[name] ? derived[name](args || {}) : null))));
       if (data && data.__error) return Promise.resolve({ data: null, error: data.__error });   // a derived function refusing, with its SQLSTATE
       // window.__rpcSlow = { fn: ms } holds that function's answer back, like a slow connection
       const res = { data: JSON.parse(JSON.stringify(data)), error: null }, ms = (window.__rpcSlow || {})[name];

@@ -10,6 +10,8 @@
 #  - a hold kept after its account was deleted, and an account that joined with that email: the rows, the pop-ups, taking them
 #    off; the months are the setting's; with neither, nothing on the page changes
 #  - the reply to whoever sent it (new-look 58 part 4): as drawn, once however often it's pressed, no answer, refused, late
+#  - closing an account on hold (new-look 58 part 4): the name typed, once however often it's pressed, the refusal with one, two and
+#    three businesses, no answer (saved or not), refused, closed or taken off hold elsewhere
 #  - keyboard and focus; the idle lock over an open report; a staff admin has no line, no page and sends no call
 # python3 tools/adminreports_check.py [width]     SHOTS=<folder> keeps a picture of each state
 from chrome import CHROME, BASE
@@ -82,6 +84,12 @@ def write(pg, text):   # press Reply, and type
     if text: pg.fill('#reply-message', text)
 def let_go(pg):   # Escape, and yes to throwing the words away
     pg.keyboard.press('Escape'); pg.locator('.appdialog .btn.danger').click(); pg.wait_for_selector(ASK, state='detached')
+RED = 'rgb(185, 28, 28)'
+colour = lambda pg, sel: pg.locator(sel).first.evaluate('e => getComputedStyle(e).color')
+def line_above(pg, what):   # why there's no reply: a line of its own, over the buttons (on a phone those two wrap, as they're drawn)
+    at = pg.evaluate("[...document.querySelectorAll('dialog.reportdlg .reportend > *')].map(e => [e.className, e.getBoundingClientRect()]).filter(([, r]) => r.height).map(([c, r]) => [c, Math.round(r.top), Math.round(r.bottom), Math.round(r.width)])")
+    line, rest = [x for x in at if 'noreply' in x[0]], [x for x in at if 'noreply' not in x[0]]
+    check(what + ': why there’s no reply is on its own line above the buttons', len(line) == 1 and len(rest) == 2 and all(x[1] >= line[0][2] for x in rest) and (PHONE or rest[0][1] == rest[1][1]), at)
 send = lambda pg: pg.locator(ASK + ' .reportend .btn:not(.ghost)')
 sent = lambda pg: [[a['p_report'], a['p_message']] for a in rpcs(pg, 'admin_report_reply')]
 sends = lambda pg: len({a['p_id'] for a in rpcs(pg, 'admin_report_reply')})
@@ -212,7 +220,8 @@ with sync_playwright() as p:
                                      rep('g3', 'Dee Hart', 'Ray Cole', 'unwanted', now - timedelta(hours=2), done=True)]))
     check('a former member, in the list', 'a former member' in row(pg, 'g1') and row(pg, 'g2').startswith('a former member'), [row(pg, 'g1'), row(pg, 'g2')]); shot(pg, 'list-former')
     check('done without being opened isn’t New', row(pg, 'g3').endswith('Done') and 'New' in row(pg, 'g1'), row(pg, 'g3'))
-    opened(pg, 'g1'); check('sent by a former member', 'From a former member · today' in words(pg, DLG), words(pg, DLG)); check('no reply to someone who has left', reply(pg).count() == 0); shot(pg, 'former-from'); pg.keyboard.press('Escape')
+    opened(pg, 'g1'); check('sent by a former member', 'From a former member · today' in words(pg, DLG), words(pg, DLG)); check('no reply to someone who has left, and why', reply(pg).count() == 0 and words(pg, DLG + ' .reportend') == 'They’ve left Familiar Strangers, so there’s nobody to reply to. Put Ivy on hold Mark as done', words(pg, DLG + ' .reportend')); shot(pg, 'former-from')
+    line_above(pg, 'they have left'); pg.keyboard.press('Escape')
     opened(pg, 'g2'); text = words(pg, DLG)
     check('about a former member', 'a former member' in text and 'about a former member' in text.lower() and pg.get_by_role('dialog', name='a former member').count() == 1, text); shot(pg, 'former-about')
     closes(pg, 'former members', pe, ctx)
@@ -270,7 +279,7 @@ with sync_playwright() as p:
     ctx, pg, pe = open_page(b, mock(), init=FAST)
     opened(pg, 'r1'); pg.evaluate("window.__rpcFailIf = f => f === 'admin_report_done'"); done(pg).click(); pg.wait_for_selector(DLG + ' .reportend [role=alert]:visible')
     said = 'Couldn’t mark the report about Kit Marlow as done. Check your connection and try again.'
-    check('failed: says so beside the button', words(pg, DLG + ' .reportend') == said + ' Put Kit on hold Reply to Ana Mark as done', words(pg, DLG + ' .reportend')); shot(pg, 'donefailed')
+    check('failed: says so beside the button', words(pg, DLG + ' .reportend') == said + ' Put Kit on hold Reply to Ana Mark as done', words(pg, DLG + ' .reportend')); check('failed: in red', colour(pg, DLG + ' .reportend .warn') == RED); shot(pg, 'donefailed')
     check('failed: never as done', 'Open' in row(pg, 'r1') and chips(pg)[0] == 'Open 1' and number(pg) == '1' and focus(pg) == 'Mark as done', [row(pg, 'r1'), focus(pg)])
     pg.evaluate("window.__rpcFailIf = null; window.__rpcError = { admin_report_done: { code: 'P0001', message: 'admins only', status: 400 } }"); done(pg).click(); pg.wait_for_timeout(200)
     check('refused: says so', 'Only admins can see this.' in words(pg, DLG + ' .reportend') and number(pg) == '1')
@@ -366,38 +375,52 @@ with sync_playwright() as p:
     check('reply: Escape closes it only, back on its button', pg.locator(ASK).count() == 0 and pg.locator(DLG).count() == 1 and focus(pg) == 'Reply to Ana', focus(pg))
     write(pg, THANKS); shot(pg, 'reply'); check('reply: ready to send', send(pg).get_attribute('aria-disabled') == 'false' and nowide(pg))
     pg.evaluate('window.__hold = { admin_report_reply: true }'); send(pg).evaluate('x => { x.click(); x.click(); }'); pg.wait_for_timeout(100)
-    pg.keyboard.press('Escape'); pg.locator(ASK + ' .ghost').click(); pg.wait_for_timeout(100)
+    pg.keyboard.press('Escape'); pg.locator(ASK + ' .ghost').evaluate('x => x.click()'); pg.wait_for_timeout(100)
+    check('sending: it says so, and both buttons are pale', send(pg).inner_text() == 'Sending…' and pg.locator(ASK + ' .reportend .btn').evaluate_all("l => l.map(e => e.getAttribute('aria-disabled') + getComputedStyle(e).opacity)") == ['true0.45', 'true0.45'])
     check('sending: busy, once, and nothing closes it', send(pg).get_attribute('aria-busy') == 'true' and sent(pg) == [['r1', THANKS]] and pg.locator(ASK).count() == 1 and pg.evaluate("document.getElementById('reply-message').readOnly"), sent(pg)); shot(pg, 'reply-sending')
     pg.evaluate("window.__hold = null; window.__release('admin_report_reply')"); pg.wait_for_selector(ASK, state='detached'); pg.wait_for_timeout(100)
-    check('kept: it’s on the report, with the focus, and not said to be sent while it waits', words(pg, DLG + ' .reportreply').startswith('“' + THANKS + '” today, ') and THANKS in focus(pg) and 'Sent to' not in words(pg, DLG) and kept(pg) == [THANKS] and asked == [], [words(pg, DLG), focus(pg), asked]); shot(pg, 'replied')
+    check('kept: it’s on the report, with the focus, and on its way', words(pg, DLG + ' .reportreply').startswith('“' + THANKS + '” On its way to Ana · today, ') and 'blocked by 3 people YOUR REPLY “' in words(pg, DLG) and THANKS in focus(pg) and 'Sent to' not in words(pg, DLG) and kept(pg) == [THANKS] and asked == [], [words(pg, DLG), focus(pg), asked]); shot(pg, 'replied')
     check('kept: still open, and it can be replied to again', done(pg).count() == 1 and reply(pg).count() == 1 and 'Open' in row(pg, 'r1'))
     write(pg, THANKS); send(pg).click(); pg.wait_for_selector(ASK, state='detached')
     check('the same words written again are another reply', sends(pg) == 2 and kept(pg) == [THANKS, THANKS] and pg.locator(DLG + ' .reportreply').count() == 2, kept(pg))
     pg.keyboard.press('Escape'); pg.evaluate("window.__MOCK.reports[0].replies[0].email = 'sent'"); opened(pg, 'r1')
-    check('opened again: what was sent, and when', pg.locator(DLG + ' .reportreply').count() == 2 and words(pg, DLG + ' .reportreply').startswith('“' + THANKS + '” Sent to Ana. · today, ') and words(pg, DLG).count('Sent to') == 1, words(pg, DLG)); shot(pg, 'replied-before')
+    check('opened again: what was sent, and when', pg.locator(DLG + ' .reportreply').count() == 2 and words(pg, DLG + ' .reportreply').startswith('“' + THANKS + '” Sent to Ana · today, ') and words(pg, DLG).count('Sent to') == 1 and words(pg, DLG).count('YOUR REPLIES') == 1 and 'YOUR REPLY' not in words(pg, DLG), words(pg, DLG)); shot(pg, 'replied-before')
     pg.keyboard.press('Escape'); pg.evaluate("window.__MOCK.reports[0].replies = [{ id: 'x', message: 'Hello', sent_at: new Date().toISOString(), email: 'not_sent' }]"); opened(pg, 'r1')
-    check('one that didn’t arrive isn’t said to be sent', 'Hello' in words(pg, DLG) and 'Sent to' not in words(pg, DLG) and pg.locator(DLG + ' .reportreply[data-email=not_sent]').count() == 1, words(pg, DLG))
+    check('one that didn’t arrive: said in red, the words stay, and it can be tried again', '“Hello” We couldn’t email Ana · today, ' in words(pg, DLG) and 'Sent to' not in words(pg, DLG) and colour(pg, DLG + ' .reportreply .warn') == RED and reply(pg).count() == 1, words(pg, DLG)); shot(pg, 'replied-not-sent')
     for state in ('waiting', 'null', "'what'"):   # and nothing that isn't 'sent' is
         pg.keyboard.press('Escape'); pg.evaluate("s => Object.assign(window.__MOCK.reports[0], { replies: [{ id: 'x', message: 'Hello', sent_at: new Date().toISOString(), email: s }] })", None if state == 'null' else state); opened(pg, 'r1')
         check('not said to be sent: ' + state, 'Hello' in words(pg, DLG) and 'Sent to' not in words(pg, DLG), words(pg, DLG))
     pg.keyboard.press('Escape'); pg.evaluate("Object.assign(window.__MOCK.reports[0], { can_reply: false, from: '', from_first: '', replies: [] })"); opened(pg, 'r1')
-    check('Ana has deleted her account: the report stays, the reply and its button are gone', done(pg).count() == 1 and reply(pg).count() == 0 and pg.locator(DLG + ' .reportreply').count() == 0 and 'Hello' not in words(pg, DLG), words(pg, DLG))
+    check('Ana has deleted her account: the report stays, the reply and its button are gone', 'YOUR REPL' not in words(pg, DLG) and 'They’ve left Familiar Strangers' in words(pg, DLG) and done(pg).count() == 1 and reply(pg).count() == 0 and pg.locator(DLG + ' .reportreply').count() == 0 and 'Hello' not in words(pg, DLG), words(pg, DLG))
+    shot(pg, 'reply-left')
+    pg.keyboard.press('Escape'); pg.evaluate("Object.assign(window.__MOCK.reports[0], { can_reply: false, from: 'Ana Ruiz', from_first: 'Ana', replies: [{ id: 'x', message: 'Hello', sent_at: new Date().toISOString(), email: 'not_sent' }] })"); opened(pg, 'r1')
+    check('Ana’s address doesn’t work: why, over the buttons', reply(pg).count() == 0 and words(pg, DLG + ' .reportend') == 'Ana’s email doesn’t work, so you can’t reply. Put Kit on hold Mark as done', words(pg, DLG + ' .reportend')); line_above(pg, 'no address'); shot(pg, 'reply-no-address')
+    pg.keyboard.press('Escape'); pg.evaluate("window.__MOCK.reports[0].done = true"); opened(pg, 'r1')
+    check('a report that’s done says nothing of it', pg.locator(DLG + ' .noreply').count() == 0 and 'can’t reply' not in words(pg, DLG) and 'YOUR REPLY' in words(pg, DLG), words(pg, DLG))
     closes(pg, 'reply', pe, ctx)
     # no answer, refused, gone, no address
     ctx, pg, pe = open_page(b, mock(), init=FAST); opened(pg, 'r1'); write(pg, THANKS); pg.evaluate('window.__rpcHang = { admin_report_reply: true }'); send(pg).click(); pg.wait_for_selector(ASK + ' [role=alert]:visible')
-    check('no answer: says so, and what was typed stays', 'We don’t know if that worked.' in words(pg, ASK) and pg.input_value('#reply-message') == THANKS and focus(pg) == 'Send' and sends(pg) == 1, words(pg, ASK)); shot(pg, 'reply-unsure')
-    let_go(pg); write(pg, THANKS); pg.evaluate('window.__rpcHang = null'); send(pg).click(); pg.wait_for_selector(ASK, state='detached')
+    check('no answer: says so, and what was typed stays', 'We don’t know if that worked.' in words(pg, ASK) and pg.input_value('#reply-message') == THANKS and focus(pg) == 'Send' and sends(pg) == 1 and colour(pg, ASK + ' .warn') == RED and send(pg).get_attribute('aria-disabled') == 'false', words(pg, ASK)); shot(pg, 'reply-unsure')
+    LOOK = 'We don’t know if that worked. Close this and look for your reply before you send it again.'
+    pg.locator('#reply-message').press('End'); pg.keyboard.type('!'); check('no answer, then other words, which would be a second email: it says to look first', LOOK in words(pg, ASK) and 'Try once more' not in words(pg, ASK), words(pg, ASK)); shot(pg, 'reply-look')
+    pg.keyboard.press('Backspace'); check('the same words again: it can be tried once more', 'Try once more.' in words(pg, ASK) and LOOK not in words(pg, ASK), words(pg, ASK)); n = len(rpcs(pg, 'admin_report_open'))
+    let_go(pg); pg.wait_for_selector(DLG + ' .replyto'); check('closed after no answer: the report is read again, once', len(rpcs(pg, 'admin_report_open')) == n + 1, rpcs(pg, 'admin_report_open')); write(pg, THANKS); pg.evaluate('window.__rpcHang = null'); send(pg).click(); pg.wait_for_selector(ASK, state='detached')
     check('no answer, then sent again: one reply', sends(pg) == 1 and kept(pg) == [THANKS], [sends(pg), kept(pg)])
-    for what, err, say in (('refused', "code: 'P0001', message: 'admins only'", 'Only admins can see this.'), ('the address stopped working', "code: '22023', message: 'no address'", 'That didn’t work.'), ('it broke', "code: 'XX000', message: 'no'", 'That didn’t work.')):
+    # Try once more: every try landed, no answer came back until the last. One id, one reply, so one email (hold_emails_checks.sql, 3)
+    pg.evaluate("window.__MOCK.reports[0].replies = []; window.__rpcs.length = 0; window.__hold = { admin_report_reply: true }"); write(pg, 'Only once')
+    for _ in range(2): send(pg).click(); pg.wait_for_selector(ASK + ' [role=alert]:visible', timeout=60000)
+    pg.evaluate("window.__hold = null; window.__release('admin_report_reply')"); send(pg).click(); pg.wait_for_selector(ASK, state='detached')
+    check('Try once more, twice, when the first had landed: one id, one reply', sends(pg) == 1 and len(sent(pg)) > 2 and kept(pg) == ['Only once'] and words(pg, DLG).count('“Only once”') == 1, [sends(pg), len(sent(pg)), kept(pg)])
+    for what, err, say in (('refused', "code: 'P0001', message: 'admins only'", 'Only admins can see this.'), ('the address stopped working', "code: '22023', message: 'no address'", 'We couldn’t email Ana. Your reply hasn’t gone.'), ('it broke', "code: 'XX000', message: 'no'", 'That didn’t work.')):
         write(pg, 'Hello'); pg.evaluate("window.__rpcError = { admin_report_reply: { " + err + ", status: 400 } }"); send(pg).click(); pg.wait_for_selector(ASK + ' [role=alert]:visible')
-        check(what + ': says so, and keeps it', say in words(pg, ASK) and pg.input_value('#reply-message') == 'Hello', words(pg, ASK)); pg.evaluate('window.__rpcError = null'); let_go(pg)
+        check(what + ': says so, and keeps it', say in words(pg, ASK) and pg.input_value('#reply-message') == 'Hello' and colour(pg, ASK + ' .warn') == RED, words(pg, ASK)); shot(pg, 'reply-' + what.replace(' ', '-')); pg.evaluate('window.__rpcError = null'); let_go(pg)
     write(pg, 'Hello'); pg.evaluate("window.__MOCK.reports = window.__MOCK.reports.filter(r => r.id !== 'r1')"); send(pg).click(); pg.wait_for_selector(ASK + ' [role=alert]:visible'); pg.wait_for_timeout(200)
     check('gone meanwhile: says so, and the list is read again', 'That report’s gone.' in words(pg, ASK) and ids(pg) == ['r2', 'r3'], [words(pg, ASK), ids(pg)]); shot(pg, 'reply-gone')
     closes(pg, 'reply refused', pe, ctx)
     # late answers
     ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); pg.evaluate('window.__hold = { admin_report_done: true }'); done(pg).click(); write(pg, 'Hello'); pg.evaluate("window.__release('admin_report_done')"); pg.wait_for_timeout(300)
     check('marked done while it was being written: it stays, and can be sent', pg.locator(ASK).count() == 1 and pg.input_value('#reply-message') == 'Hello' and row(pg, 'r1').endswith('Done'), words(pg, 'main'))
-    send(pg).click(); pg.wait_for_selector(ASK, state='detached'); check('and then it’s on the done report', '“Hello” today' in words(pg, DLG) and reply(pg).count() == 0 and done(pg).count() == 0, words(pg, DLG)); closes(pg, 'reply on done', pe, ctx)
+    send(pg).click(); pg.wait_for_selector(ASK, state='detached'); check('and then it’s on the done report', '“Hello” On its way to Ana · today' in words(pg, DLG) and reply(pg).count() == 0 and done(pg).count() == 0, words(pg, DLG)); closes(pg, 'reply on done', pe, ctx)
     ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); write(pg, 'Hello'); pg.evaluate('window.__hold = { admin_report_reply: true }'); send(pg).click(); pg.wait_for_timeout(100)
     go(pg, '#/admin/jobs'); go(pg, '#/admin/reports'); opened(pg, 'r2'); pg.evaluate("window.__hold = null; window.__release('admin_report_reply')"); pg.wait_for_timeout(300)
     check('late: another report is open: nothing said on that one', 'Sent to' not in words(pg, DLG) and 'Hello' not in words(pg, DLG), words(pg, DLG)); closes(pg, 'reply late 1', pe, ctx)
@@ -418,7 +441,7 @@ with sync_playwright() as p:
             box = what in ('Escape', 'Cancel'); own = pg.locator('.appdialog')   # these two ask with the app's own pop-up, the others with the page's question
             act(); pg.wait_for_timeout(300)
             if box:
-                check(BOX + ', ' + what + ': asks', own.count() == 1 and 'throw away this draft? you can’t get it back.' in words(pg, '.appdialog').lower() and stays(pg), words(pg, 'body')[-200:])
+                check(BOX + ', ' + what + ': asks', own.count() == 1 and 'throw away this draft? you can’t get it back.' in words(pg, '.appdialog').lower() and own.locator('.btn').all_inner_texts() == ['Keep writing', 'Throw away this draft'] and focus(pg) == 'Keep writing' and stays(pg), words(pg, 'body')[-200:])
                 if what == 'Escape': shot(pg, BOX + '-throw-away')
                 pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
             check(BOX + ', ' + what + ': No keeps every word', asked == ([] if box else [LEAVE]) and own.count() == 0 and stays(pg) and pg.evaluate('location.hash') == '#/admin/reports' and (not box or pg.evaluate("document.activeElement.id") == FIELD), [asked, words(pg, 'main')[:80]])
@@ -496,12 +519,14 @@ with sync_playwright() as p:
     ask = lambda pg, who='Kit': pg.locator(DLG + ' .puthold', has_text=f'Put {who} on hold').click()
     press = lambda pg, w, sel=PUT: pg.locator(sel + ' button', has_text=w)
     holds = lambda pg: rpcs(pg, 'admin_hold_put')
-    HELD = lambda since='today', email='': f'Kit’s account is on hold Since {since}. Kit can sign in, but only sees that the account’s on hold. {email}Take it off hold'
+    HELD = lambda since='today', email='': f'Kit’s account is on hold Since {since}. Kit can sign in, but only sees that the account’s on hold. {email}Take it off hold Close the account'
+    GOES, RED = 'We’re emailing Kit the reason. ', 'rgb(185, 28, 28)'
+    colour = lambda pg, sel: pg.evaluate('s => getComputedStyle(document.querySelector(s)).color', sel)
     ctx, pg, pe = open_page(b, mock())
     check('nobody on hold: no filter for it', chips(pg) == ['Open 1', 'Done 2', 'All 3'], chips(pg))
     opened(pg, 'r1'); ask(pg); pg.wait_for_selector(PUT)
     check('Put on hold asks, as drawn', words(pg, PUT).lower() == ('Put Kit’s account on hold? Kit can’t use the app until you take the hold off. Kit’s out of search, and Kit’s card and page say they’re not available. Posts and connections stay. '
-          'The other admins carry on running any business Kit runs. Message to Kit Sent by email, from “Familiar Strangers”. Don’t say who reported the account. Cancel Put on hold').lower(), words(pg, PUT))
+          'The other admins carry on running any business Kit runs. Message to Kit Sent by email, from “Familiar Strangers”. Don’t say who reported the account. We keep a copy with the hold. Cancel Put on hold').lower(), words(pg, PUT))
     box = pg.evaluate("(r => [r.left, r.top, r.width])(document.querySelector('dialog.holdask').getBoundingClientRect())")
     check('where it’s drawn', box == ([16, 90, 358] if PHONE else [380, 90, 520]) or (not PHONE and box[1:] == [90, 520]), box); shot(pg, 'hold')
     check('the report behind it can’t be reached', pg.evaluate("document.querySelector('dialog.reportdlg:not(.holdask)').inert") and pg.evaluate("document.activeElement.id") == 'hold-message')
@@ -514,24 +539,43 @@ with sync_playwright() as p:
     ask(pg); pg.locator('#hold-message').fill('  Two reports of rude replies. '); shot(pg, 'hold-typed'); press(pg, 'Put on hold').dblclick(); pg.wait_for_selector('.reporthold'); pg.wait_for_timeout(300)
     check('two quick presses send it once, with the report and the words', holds(pg) == [{'p_member': 'p-r1', 'p_report': 'r1', 'p_message': 'Two reports of rude replies.'}], holds(pg))
     check('and the second press does nothing to the report under it', rpcs(pg, 'admin_report_done') == [] and rpcs(pg, 'admin_hold_end') == [])
-    check('the held box, as drawn, and no word of an email that hasn’t gone', words(pg, '.reporthold') == HELD() and pg.locator(PUT).count() == 0 and pg.locator(DLG + ' .puthold').count() == 0 and done(pg).count() == 1, words(pg, DLG)); shot(pg, 'held')
+    check('the held box, as drawn: the email is on its way, not gone', words(pg, '.reporthold') == HELD(email=GOES) and pg.locator(PUT).count() == 0 and pg.locator(DLG + ' .puthold').count() == 0 and done(pg).count() == 1, words(pg, DLG)); shot(pg, 'held')
     check('the focus goes to it', 'on hold' in focus(pg), focus(pg))
     check('the row and the filters say so', row(pg, 'r1').endswith('Open On hold') and chips(pg) == ['Open 1', 'On hold 1', 'Done 2', 'All 3'], [row(pg, 'r1'), chips(pg)])
     pg.locator(DLG + ' [aria-label=Close]').click(); shot(pg, 'list-hold')
     chip(pg, 'hold').click(); pg.wait_for_timeout(250); check('the On hold filter', ids(pg) == ['r1'] and on(pg) == ['On hold 1'] and rpcs(pg, 'admin_reports_page')[-1]['p_status'] == 'hold', [ids(pg), on(pg)])
     opened(pg, 'r1', '.reporthold'); press(pg, 'Take it off hold', '.reporthold').dblclick(); pg.wait_for_selector('.reportsaid'); pg.wait_for_timeout(300)
-    check('Take it off hold: one press, once, and says so', words(pg, '.reportsaid') == 'Kit’s account is off hold. Kit’s been told.' and rpcs(pg, 'admin_hold_end') == [{'p_member': 'p-r1'}] and pg.locator('.reporthold').count() == 0 and pg.locator(DLG + ' .puthold').count() == 1 and rpcs(pg, 'admin_report_done') == [], [words(pg, DLG), rpcs(pg, 'admin_hold_end'), rpcs(pg, 'admin_report_done')]); shot(pg, 'offhold')
+    check('Take it off hold: one press, once, and says so', words(pg, '.reportsaid') == 'Kit’s account is off hold.' and rpcs(pg, 'admin_hold_end') == [{'p_member': 'p-r1'}] and pg.locator('.reporthold').count() == 0 and pg.locator(DLG + ' .puthold').count() == 1 and rpcs(pg, 'admin_report_done') == [], [words(pg, DLG), rpcs(pg, 'admin_hold_end'), rpcs(pg, 'admin_report_done')]); shot(pg, 'offhold')
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     check('the filter in use stays, with nobody in it', on(pg) == ['On hold 0'] and ids(pg) == [], [chips(pg), ids(pg)]); shot(pg, 'list-hold-none')
     chip(pg, 'all').click(); pg.wait_for_timeout(250); check('and goes once it isn’t', chips(pg) == ['Open 1', 'Done 2', 'All 3'], chips(pg))
     closes(pg, 'on hold', pe, ctx)
+    # an address that doesn't work, known as the press lands: on hold all the same, and it says both
+    m = mock(); m['deadEmail'] = True
+    ctx, pg, pe = open_page(b, m); opened(pg, 'r1'); ask(pg); pg.locator('#hold-message').fill('Why'); press(pg, 'Put on hold').click(); pg.wait_for_selector('.reporthold')
+    check('it can’t be emailed: it’s on hold, and says so', pg.locator('.flash').count() == 0 and words(pg, '.reporthold') == HELD(email='Kit’s on hold, but we couldn’t email Kit. ') and len(holds(pg)) == 1, words(pg, 'body')[-400:]); shot(pg, 'held-press-not-emailed'); closes(pg, 'dead address', pe, ctx)
+    # the businesses with no other admin, in place of the line about the others
+    for alone, line in ((['Box Brats'], 'Kit’s the only admin of Box Brats, so nobody can run it while Kit’s on hold. Its page and events stay up.'), (['Box Brats', 'Koze Music'], 'Kit’s the only admin of Box Brats and Koze Music, so nobody can run them while Kit’s on hold. Their pages and events stay up.'),
+            (['Box Brats', 'Koze Music', 'Loop Sync'], 'Kit’s the only admin of 3 businesses, so nobody can run them while Kit’s on hold. Their pages and events stay up.'), ([], 'The other admins carry on running any business Kit runs.')):
+        for lang in ('en', 'ja', 'es-419') if alone else ('en',):
+            ctx, pg, pe = open_page(b, mock([dict(KIT, only_admin=alone)], lang=lang)); opened(pg, 'r1'); pg.locator(DLG + ' .puthold').click(); pg.wait_for_selector(PUT); text = words(pg, PUT)
+            check(f'the only admin of {len(alone)}, {lang}', ('Posts and connections stay. ' + line in text and ('other admins' in text) == (not alone)) if lang == 'en' else 'reports.' not in text and '{' not in text and (len(alone) > 2 or alone[0] in text), text)
+            two = pg.evaluate("[...document.querySelectorAll('dialog.holdask .reportend .btn')].map(e => Math.round(e.getBoundingClientRect().top))")
+            check(f'the only admin of {len(alone)}, {lang}: the two buttons side by side', len(set(two)) == 1 and nowide(pg), two); shot(pg, f'hold-only-admin-{len(alone)}' + ('' if lang == 'en' else '-' + lang)); closes(pg, 'only admin', pe, ctx)
+    # fewer people than reports: how many it was
+    for n, people, line in ((2, 1, 'Reported twice by 1 person'), (4, 2, 'Reported 4 times by 2 people'), (3, 1, 'Reported 3 times by 1 person'), (2, 2, 'Reported twice'), (4, 4, 'Reported 4 times'), (1, 1, 'Reported once'), (2, None, 'Reported twice')):
+        ctx, pg, pe = open_page(b, mock([dict(KIT, reported=n, **({} if people is None else {'reporters': people}))])); opened(pg, 'r1')
+        check(f'{n} reports from {people}', line + ' · blocked by 3 people' in words(pg, DLG), words(pg, DLG))
+        if people and people < n: shot(pg, f'reported-{n}-by-{people}')
+        closes(pg, line, pe, ctx)
     # what became of the email about the hold: said to have gone only when it has
     for state, gone in (('sent', True), ('waiting', False), ('not_sent', False), (None, False), ('what', False), ('-', False)):
         for lang, line in (('en', 'We’ve emailed Kit the reason.'), ('ja', '理由はKitさんにメールでお知らせしました。'), ('es-419', 'Le enviamos el motivo a Kit por correo.')):
             if lang != 'en' and state not in ('sent', 'waiting'): continue
             m = mock(lang=lang); m['holds'] = {'p-r1': dict({'started_at': iso(now), 'message': 'x', 'report': 'r1'}, **({} if state == '-' else {'email': state}))}
             ctx, pg, pe = open_page(b, m); opened(pg, 'r1', '.reporthold')
-            check(f'the email is {state}, {lang}: it’s said only when it has gone', (line in words(pg, '.reporthold')) == gone and words(pg, '.reporthold').count(line) <= 1 and (lang != 'en' or words(pg, '.reporthold') == HELD(email=line + ' ' if gone else '')), words(pg, '.reporthold'))
+            check(f'the email is {state}, {lang}: it’s said only when it has gone', (line in words(pg, '.reporthold')) == gone and words(pg, '.reporthold').count(line) <= 1 and (lang != 'en' or words(pg, '.reporthold') == HELD(email={'sent': line + ' ', 'waiting': GOES, 'not_sent': 'We couldn’t email Kit. The hold’s still on. '}.get(state, ''))), words(pg, '.reporthold'))
+            if state == 'not_sent': check('that it couldn’t be sent is red', colour(pg, '.reporthold .notemailed') == RED, colour(pg, '.reporthold .notemailed'))
             if state in ('sent', 'waiting', 'not_sent'): shot(pg, f'held-{state}' + ('' if lang == 'en' else '-' + lang))
             closes(pg, f'email {state} {lang}', pe, ctx)
     # an earlier day; a done report about somebody on hold
@@ -544,7 +588,9 @@ with sync_playwright() as p:
     press(pg, 'Put on hold').click(); pg.wait_for_timeout(100); pg.keyboard.press('Escape'); press(pg, 'Cancel').click(); check('nothing closes it while it’s being sent', pg.locator(PUT).count() == 1)
     pg.locator(PUT + ' [role=alert]:not([hidden])').wait_for()
     check('no answer: says so, the words are kept', 'We don’t know if Kit’s on hold.' in words(pg, PUT) and pg.locator('#hold-message').input_value() == 'Why', words(pg, PUT)); shot(pg, 'hold-noanswer')
-    pg.evaluate('window.__rpcHang = null'); press(pg, 'Put on hold').click(); pg.wait_for_selector('.reporthold'); check('pressing again works', words(pg, '.reporthold') == HELD())
+    tops = pg.evaluate("(q => [q('.warn').bottom, ...[...document.querySelectorAll('dialog.holdask .reportend .btn')].map(e => e.getBoundingClientRect().top)])(s => document.querySelector('dialog.holdask .reportend ' + s).getBoundingClientRect())")
+    check('its words are red, on their own line above the two buttons side by side', tops[1] == tops[2] and tops[0] <= tops[1] and colour(pg, 'dialog.holdask .warn') == RED, [tops, colour(pg, 'dialog.holdask .warn')])
+    pg.evaluate('window.__rpcHang = null'); press(pg, 'Put on hold').click(); pg.wait_for_selector('.reporthold'); check('pressing again works', words(pg, '.reporthold') == HELD(email=GOES))
     pg.evaluate('window.__rpcHang = { admin_hold_end: true }'); press(pg, 'Take it off hold', '.reporthold').click(); pg.locator('.reporthold [role=alert]:not([hidden])').wait_for()
     check('no answer to taking it off: says so, still held', 'We don’t know if Kit’s off hold.' in words(pg, '.reporthold'), words(pg, '.reporthold')); shot(pg, 'held-noanswer')
     pg.evaluate("window.__MOCK.holds = {}"); press(pg, 'Take it off hold', '.reporthold').click(); pg.wait_for_selector('.reportsaid')
@@ -581,7 +627,7 @@ with sync_playwright() as p:
     # no answer, and the list says it was saved: the box goes, and nothing is asked after
     ctx, pg, pe = open_page(b, mock(), init=FAST); opened(pg, 'r1'); ask(pg); pg.locator('#hold-message').fill('Why'); pg.evaluate('window.__rpcHang = { admin_hold_put: true }')
     pg.evaluate("window.__MOCK.holds = { 'p-r1': { started_at: new Date().toISOString(), message: 'Why', report: 'r1', email: 'waiting' } }"); press(pg, 'Put on hold').click(); pg.wait_for_selector('.reporthold')
-    check('no answer, but saved: the box goes', pg.locator(PUT).count() == 0 and words(pg, '.reporthold') == HELD(), words(pg, DLG)); go(pg, '#/help'); check('and nothing is asked on leaving', asked == [], asked); closes(pg, 'saved, no answer', pe, ctx)
+    check('no answer, but saved: the box goes', pg.locator(PUT).count() == 0 and words(pg, '.reporthold') == HELD(email=GOES), words(pg, DLG)); go(pg, '#/help'); check('and nothing is asked on leaving', asked == [], asked); closes(pg, 'saved, no answer', pe, ctx)
     # no answer, and somebody else's hold with other words: it isn't this press's
     for how in ('it never landed', 'heard of before the answer failed', 'a database that doesn’t give the message'):
         ctx, pg, pe = open_page(b, mock(), init=FAST); opened(pg, 'r1')
@@ -625,7 +671,80 @@ with sync_playwright() as p:
         ctx, pg, pe = open_page(b, mock(lang=lang)); opened(pg, 'r1'); pg.locator(DLG + ' .puthold').click(); t = words(pg, PUT)
         check(lang + ': the question in its words', 'reports.' not in t and '{' not in t and 'hold' not in t and nowide(pg), t); shot(pg, 'hold-' + lang)
         pg.locator('#hold-message').fill('x'); pg.locator(PUT + ' .reportend .btn').last.click(); pg.wait_for_selector('.reporthold'); shot(pg, 'held-' + lang); closes(pg, lang + ' hold', pe, ctx)
-    # 13. A hold kept after its account was deleted, and an account that joined with that email (new-look 58 part 4)
+    # 13. Closing an account that is on hold, for good (new-look 58 part 4)
+    HOLD1 = {'p-r1': {'started_at': iso(now), 'message': 'x', 'report': 'r1', 'email': 'sent'}}
+    def held(lang='en', init='', **kw):
+        m = mock([dict(KIT, **kw), MAX, DEE], lang=lang); m['holds'] = copy.deepcopy(HOLD1)
+        c, g, e = open_page(b, m, init=init); opened(g, 'r1', '.reporthold'); return c, g, e
+    closes_ = lambda pg: rpcs(pg, 'admin_account_close')
+    way = lambda pg: pg.locator('.reporthold .closeacct')
+    def ask_close(pg, typed=None):
+        way(pg).click(); pg.wait_for_selector(PUT); pg.wait_for_timeout(550)
+        if typed is not None: pg.fill('#close-name', typed)
+    red = lambda pg: pg.locator(PUT + ' .reportend .btn').last
+    dead = lambda l: l.get_attribute('aria-disabled')
+    CLOSED = 'Kit’s account is closed We’re emailing Kit. It’s in the admin log. OK'
+    UNSURE = 'We don’t know if that worked. Check your connection and try again.'
+    ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); check('not on hold: no way to close it', way(pg).count() == 0); closes(pg, 'close, not held', pe, ctx)
+    ctx, pg, pe = held()
+    check('on hold: Close the account beside Take it off hold, plain', words(pg, '.reporthold .btns') == 'Take it off hold Close the account' and colour(pg, '.reporthold .closeacct') != RED, words(pg, '.reporthold')); shot(pg, 'close-way')
+    ask_close(pg)
+    check('closing asks, as drawn', words(pg, PUT).lower() == ('Close Kit’s account for good? This can’t be undone. Kit gets told “Your account has been closed”. It’s the same as an account being deleted: Kit’s posts stay, as a former member’s. '
+          'Type Kit Marlow to confirm If Kit owns a business, its other admins are asked to take it over. Cancel Close the account').lower(), words(pg, PUT))
+    check('the one that does it is red, and nothing is pink', colour(pg, PUT + ' .btn.danger') == RED and 'danger' in red(pg).get_attribute('class') and pg.locator(PUT + ' .btn:not(.ghost):not(.danger)').count() == 0)
+    check('it starts in the box, named by its label', pg.evaluate("document.activeElement.id") == 'close-name' and pg.get_by_label('Type Kit Marlow to confirm').count() == 1 and nowide(pg)); shot(pg, 'close')
+    for w in ('', '  ', 'Kit', 'kit marlow', 'Kit Marlo', 'KitMarlow'):
+        pg.fill('#close-name', w); red(pg).click(force=True)
+        check(f'typed {w!r}: faded, and nothing is sent', dead(red(pg)) == 'true' and closes_(pg) == [])
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
+    check('leaving asks nothing, and is back on the button', pg.locator('.appdialog').count() == 0 and pg.locator(PUT).count() == 0 and pg.locator(DLG).count() == 1 and focus(pg) == 'Close the account', focus(pg))
+    ask_close(pg); check('opened again, the box is empty', pg.input_value('#close-name') == ''); pg.fill('#close-name', ' Kit  Marlow\n'); check('spaces don’t matter', dead(red(pg)) == 'false'); shot(pg, 'close-typed')
+    pg.evaluate("window.__rpcSlow = { admin_account_close: 700 }"); red(pg).dblclick(); pg.wait_for_timeout(100)
+    check('while it’s sent: Sending…, both pale', red(pg).inner_text() == 'Sending…' and dead(red(pg)) == 'true' and dead(press(pg, 'Cancel')) == 'true', words(pg, PUT)); shot(pg, 'close-sending')
+    pg.keyboard.press('Escape'); press(pg, 'Cancel').click(force=True); red(pg).click(force=True); check('nothing closes it meanwhile', pg.locator(PUT).count() == 1)
+    pg.wait_for_selector('#closed-title'); pg.wait_for_timeout(200)
+    check('closed, as drawn; pressed twice, sent once', words(pg, PUT) == CLOSED and len(closes_(pg)) == 1 and closes_(pg)[0]['p_member'] == 'p-r1' and focus(pg) == 'OK', [words(pg, PUT), closes_(pg)]); shot(pg, 'closed')
+    check('closed: 150px from the top, as drawn', round(pg.locator(PUT).bounding_box()['y']) == 150, pg.locator(PUT).bounding_box())
+    pg.wait_for_timeout(400); press(pg, 'OK').click(); pg.wait_for_timeout(200)
+    check('OK closes the report, which went with the account', pg.locator('dialog').count() == 0 and ids(pg) == ['r2', 'r3'] and chips(pg) == ['Open 0', 'Done 2', 'All 2'] and number(pg) == '', [ids(pg), chips(pg), number(pg)])
+    closes(pg, 'closing', pe, ctx)
+    # a phone's curly apostrophe
+    ctx, pg, pe = held(about='Kit O\'Marlow'); ask_close(pg, 'Kit O’Marlow'); red(pg).click(); pg.wait_for_selector('#closed-title'); check('a curly apostrophe matches', True); closes(pg, 'apostrophe', pe, ctx)
+    # nobody else to run their businesses: known when the report was read, or said by the answer
+    for alone, title in ((['Box Brats'], 'Box Brats needs another admin first'), (['Box Brats', 'Koze Music'], 'Box Brats and Koze Music need another admin first'), (['A', 'B', 'C'], '3 businesses need another admin first')):
+        want = title + ' Kit’s the only one. The account can stay on hold until there’s another. OK'
+        ctx, pg, pe = held(only_admin=alone); way(pg).click(); pg.wait_for_selector(PUT)
+        check(f'the only admin of {len(alone)}: refused, before any typing', words(pg, PUT) == want and closes_(pg) == [] and nowide(pg), words(pg, PUT)); shot(pg, f'close-alone-{len(alone)}')
+        pg.wait_for_timeout(550); press(pg, 'OK').click(); check('OK goes back to the report, still on hold', pg.locator(PUT).count() == 0 and pg.locator('.reporthold').count() == 1 and focus(pg) == 'Close the account', focus(pg)); closes(pg, 'alone', pe, ctx)
+        ctx, pg, pe = held(only_admin=[]); ask_close(pg, 'Kit Marlow'); pg.evaluate('a => { window.__MOCK.reports[0].only_admin = a; }', alone); red(pg).click(); pg.wait_for_selector('#waits-title')
+        check(f'the only admin of {len(alone)} since: refused by the answer', words(pg, PUT) == want and pg.locator('.reporthold').count() == 1, words(pg, PUT)); closes(pg, 'alone since', pe, ctx)
+    # no answer. Not saved: it says it doesn't know, and pressing again works. Saved: the report has gone, so it's closed
+    ctx, pg, pe = held(init=FAST); pg.evaluate("window.__rpcHang = { admin_account_close: true }"); ask_close(pg, 'Kit Marlow'); red(pg).click(); pg.locator(PUT + ' [role=alert]:not([hidden])').wait_for()
+    check('no answer: it doesn’t know, in red, and the report was read again', words(pg, PUT + ' [role=alert]') == UNSURE and colour(pg, PUT + ' [role=alert]') == RED and len(rpcs(pg, 'admin_report_open')) == 2 and pg.input_value('#close-name') == 'Kit Marlow', words(pg, PUT)); shot(pg, 'close-noanswer')
+    pg.evaluate('window.__rpcHang = null'); red(pg).click(); pg.wait_for_selector('#closed-title'); check('pressing again works', words(pg, PUT) == CLOSED); closes(pg, 'close, no answer', pe, ctx)
+    ctx, pg, pe = held(init=FAST); ask_close(pg, 'Kit Marlow'); pg.evaluate("window.__rpcHang = { admin_account_close: true }; window.__MOCK.reports.shift(); window.__MOCK.holds = {}"); red(pg).click(); pg.wait_for_selector('#closed-title')
+    check('no answer, but it had worked: closed', words(pg, PUT) == CLOSED and pg.locator('.flash').count() == 0, words(pg, PUT)); closes(pg, 'close, saved', pe, ctx)
+    ctx, pg, pe = held(init=FAST); ask_close(pg, 'Kit Marlow'); pg.evaluate("window.__rpcHang = { admin_account_close: true, admin_report_open: true, admin_reports_page: true }"); red(pg).click(); pg.locator(PUT + ' [role=alert]:not([hidden])').wait_for()
+    check('no answer to anything: it doesn’t know', words(pg, PUT + ' [role=alert]') == UNSURE and pg.locator(PUT).count() == 1, words(pg, PUT)); closes(pg, 'close, nothing', pe, ctx)
+    # closed, or taken off hold, somewhere else
+    ctx, pg, pe = held(); ask_close(pg, 'Kit Marlow'); pg.evaluate("window.__MOCK.accountsClosed = ['p-r1']; window.__MOCK.reports.shift(); window.__MOCK.holds = {}"); red(pg).click(); pg.wait_for_selector('#closed-title')
+    check('closed already: says it’s closed', words(pg, PUT) == CLOSED); closes(pg, 'closed already', pe, ctx)
+    OFF = 'Kit’s account is off hold.'
+    for how, js in (('the answer', "window.__MOCK.holds = {}"), ('no answer', "window.__MOCK.holds = {}; window.__rpcHang = { admin_account_close: true }")):
+        ctx, pg, pe = held(init=FAST); ask_close(pg, 'Kit Marlow'); pg.evaluate(js); red(pg).click(); pg.wait_for_selector('.reportsaid')
+        check(f'off hold already, by {how}: the report says so, and it can’t be closed', words(pg, '.reportsaid') == OFF and pg.locator(PUT).count() == 0 and way(pg).count() == 0 and pg.locator(DLG).count() == 1, words(pg, DLG)); shot(pg, 'close-offhold'); closes(pg, 'off hold, ' + how, pe, ctx)
+    # refused
+    for what, err, reads in (('admins only', {'code': 'P0001', 'message': 'admins only'}, 'Only admins can see this.'), ('no such member', {'code': 'P0002', 'message': 'no such member'}, 'That report’s gone.'), ('wrong name', {'code': '22023', 'message': 'wrong name'}, NO)):
+        ctx, pg, pe = held(init='window.__rpcError = { admin_account_close: ' + json.dumps(dict(err, status=400)) + ' };'); ask_close(pg, 'Kit Marlow'); red(pg).click(); pg.locator(PUT + ' [role=alert]:not([hidden])').wait_for()
+        check('closing, ' + what + ': says so in red, asked once', words(pg, PUT + ' [role=alert]') == reads and colour(pg, PUT + ' [role=alert]') == RED and len(closes_(pg)) == 1, words(pg, PUT)); shot(pg, 'close-refused-' + what.replace(' ', '')); closes(pg, what, pe, ctx)
+    # the page goes while it's sent: nothing is said over another page, and coming back shows the list as it is
+    ctx, pg, pe = held(init="window.__rpcSlow = { admin_account_close: 900 };"); ask_close(pg, 'Kit Marlow'); red(pg).click(); go(pg, '#/admin/jobs'); pg.wait_for_timeout(700)
+    check('another page meanwhile: nothing over it', pg.locator('dialog').count() == 0 and pg.locator('.flash').count() == 0); go(pg, '#/admin/reports'); pg.wait_for_selector(LIST + ' [data-id]'); check('and its reports have gone', ids(pg) == ['r2', 'r3'], ids(pg)); closes(pg, 'close and leave', pe, ctx)
+    for lang in ('ja', 'es-419'):
+        ctx, pg, pe = held(lang); way(pg).click(); pg.wait_for_selector(PUT); t = words(pg, PUT)
+        check(lang + ': closing in its words', 'reports.' not in t and '{' not in t and 'kit marlow' in t.lower() and nowide(pg), t); shot(pg, 'close-' + lang); pg.wait_for_timeout(550)
+        pg.fill('#close-name', 'Kit Marlow'); red(pg).click(); pg.wait_for_selector('#closed-title'); t = words(pg, PUT); check(lang + ': closed in its words', 'reports.' not in t and '{' not in t, t); shot(pg, 'closed-' + lang); closes(pg, lang + ' close', pe, ctx)
+    # 14. A hold kept after its account was deleted, and an account that joined with that email (new-look 58 part 4)
     full = lambda d: f'{d.day} {d.strftime("%B %Y")}'
     short = lambda pg, d: pg.evaluate("d => { d = new Date(d); return d.getDate() + ' ' + d.toLocaleString('en', { month: 'short' }) + (d.getFullYear() === new Date().getFullYear() ? '' : ' ' + d.getFullYear()); }", iso(d))
     gone_, since, ends, came = now - timedelta(days=40), now - timedelta(days=70), now + timedelta(days=325), now - timedelta(days=5)
@@ -635,6 +754,8 @@ with sync_playwright() as p:
     KEPT = dict(both_, kind='kept', id='k1', sent_at=iso(gone_), hold_since=iso(since))
     JOIN = dict(both_, kind='joined', id='j1', about='Kit Marlow', about_first='Kit', about_id='new-kit', sent_at=iso(came), hold_since=iso(came))
     def held(*rows, reports=(MAX, DEE), lang='en', **kw): m = mock(reports, lang=lang); m['kept'] = copy.deepcopy(list(rows)); m.update(kw); return m
+    KEPT_OFF = 'The hold’s off, and everything we kept is deleted.'
+    told = lambda pg: words(pg, '.flash') == KEPT_OFF
     TAKE = DLG + ':not(.holdask) .takeoff'
     def ask_off(pg): pg.locator(TAKE).click(); pg.wait_for_selector(PUT); pg.wait_for_timeout(550)
     yes = lambda pg: press(pg, 'Take it off')
@@ -659,10 +780,20 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); check('kept: Escape leaves it', pg.locator(PUT).count() == 0 and pg.locator(DLG).count() == 1 and focus(pg) == 'Take the hold off', focus(pg))
     ask_off(pg); press(pg, 'Cancel').click(); check('kept: Cancel too, nothing asked for', pg.locator(PUT).count() == 0 and rpcs(pg, 'admin_kept_hold_end') == [])
     ask_off(pg); yes(pg).evaluate('x => { x.click(); x.click(); }'); pg.wait_for_selector(DLG, state='detached'); pg.wait_for_timeout(300)
+    check('kept: the page says it’s off and what was kept is deleted, once, not as something wrong', told(pg) and pg.locator('.flash').count() == 1 and pg.locator('.flash.bad').count() == 0 and pg.locator('.flash').get_attribute('role') == 'status' and nowide(pg), words(pg, 'body')[-200:]); shot(pg, 'kept-took-off')
     check('kept: taken off, once for two presses, and it’s gone', rpcs(pg, 'admin_kept_hold_end') == [{'p_kept': 'k1'}] and rpcs(pg, 'admin_hold_end') == [] and ids(pg) == ['r2', 'r3'] and shut(pg) and chips(pg) == ['Open 0', 'Done 2', 'All 2'] and focus(pg) == 'all', [ids(pg), chips(pg), focus(pg)])
     check('kept: the email is in no address, store or console', clean(pg), said_); closes(pg, 'kept', pe, ctx)
     ctx, pg, pe = opens(held(dict(KEPT, reports=[], why=None))); opened(pg, 'k1', '.reporthold'); t = words(pg, DLG)
     check('kept, nobody reported them and nothing was written', 'Nobody reported this account. Hold kept until' in t and 'Why it was' not in t and 'null' not in t, t); shot(pg, 'kept-nobody'); closes(pg, 'kept, nobody', pe, ctx)
+    ctx, pg, pe = opens(held(dict(KEPT, reports=[]))); opened(pg, 'k1', '.reporthold')
+    check('kept, nobody reported them, but a reason was written: it shows', f'nobody reported this account. why it was put on hold “{WHY.lower()}” hold kept until' in words(pg, DLG).lower(), words(pg, DLG)); shot(pg, 'kept-nobody-why'); closes(pg, 'kept, nobody, why', pe, ctx)
+    # somebody joined with that email after the report was opened: the question is asked of the database again, and says so
+    ctx, pg, pe = opens(held(KEPT)); opened(pg, 'k1', '.reporthold'); pg.evaluate("window.__MOCK.kept[0].joined = ['Kit Marlow']"); ask_off(pg)
+    check('kept, joined meanwhile: the question says their account comes off hold too', words(pg, PUT) == 'Take the hold off now? This deletes the email, the reason and the reports. It can’t be undone. Kit Marlow’s new account comes off hold too. Cancel Take it off' and nowide(pg), words(pg, PUT)); shot(pg, 'kept-off-joined')
+    yes(pg).click(); pg.wait_for_selector(DLG, state='detached'); check('kept, joined meanwhile: off, and said', told(pg)); closes(pg, 'kept, joined meanwhile', pe, ctx)
+    ctx, pg, pe = opens(held(KEPT), init=FAST); opened(pg, 'k1', '.reporthold'); pg.evaluate('window.__rpcHang = { admin_report_open: true }'); pg.locator(TAKE).click(); pg.locator('.reporthold [role=alert]:not([hidden])').wait_for()
+    check('kept, who joined can’t be read: it says so in red, and doesn’t ask', 'Couldn’t load this report.' in words(pg, '.reporthold') and colour(pg, '.reporthold [role=alert]') == RED and pg.locator(PUT).count() == 0, words(pg, '.reporthold')); shot(pg, 'kept-off-unread')
+    pg.evaluate('window.__rpcHang = null'); ask_off(pg); check('and pressing again asks', pg.locator('.reporthold [role=alert]:not([hidden])').count() == 0); closes(pg, 'kept, not read', pe, ctx)
     ctx, pg, pe = opens(held(dict(KEPT, reports=SENT + [{'reason': 'other', 'note': None, 'from': '', 'from_id': None, 'sent_at': iso(since)}]))); opened(pg, 'k1', '.reporthold')
     check('kept, two reports, one from someone who has left', 'Something else From a former member' in words(pg, DLG) and pg.locator(DLG + ' .heldreport').count() == 2, words(pg, DLG)); shot(pg, 'kept-two'); closes(pg, 'kept, two', pe, ctx)
     # joined again
@@ -671,15 +802,15 @@ with sync_playwright() as p:
     want = f'Kit Marlow Joined again while on hold Joined {short(pg, came)} Open On hold New' if PHONE else f'Kit Marlow Joined again while on hold – {short(pg, came)} Open On hold New'
     check('joined: its row, as drawn', row(pg, 'j1') == want and MAIL not in words(pg, 'main'), row(pg, 'j1')); shot(pg, 'again-list')
     opened(pg, 'j1', '.reporthold')
-    want = f'KM Kit Marlow {MAIL} {REPORTED}{short(pg, since)} Why it was put on hold “{WHY}” This account started on hold It uses the same email as an account that was on hold when it was deleted. It might not be the same person: the email is all we match. The hold ends on {full(ends)}, unless you take it off. Take it off hold Mark as done'
-    check('joined: opened, as drawn, without what isn’t built', words(pg, DLG).lower() == want.lower() and pg.locator(DLG + ' button').count() == 3 and pg.locator(DLG + ' a').count() == 0, words(pg, DLG)); shot(pg, 'again')
+    want = f'KM Kit Marlow {MAIL} {REPORTED}{short(pg, since)} Why it was put on hold “{WHY}” This account started on hold It uses the same email as an account that was on hold when it was deleted. It might not be the same person: the email is all we match. The hold ends on {full(ends)}, unless you take it off. Take it off hold Close the account Mark as done'
+    check('joined: opened, as drawn, without what isn’t built', words(pg, DLG).lower() == want.lower() and pg.locator(DLG + ' button').count() == 4 and pg.locator(DLG + ' a').count() == 0, words(pg, DLG)); shot(pg, 'again')
     check('joined: no longer New', 'New' not in row(pg, 'j1'))
     ask_off(pg); check('joined: it asks, as drawn', words(pg, PUT) == 'Take Kit off hold? Kit can use the app straight away, and gets told. The old reports and the reason are deleted. That can’t be undone. Cancel Take it off', words(pg, PUT)); shot(pg, 'again-off'); press(pg, 'Cancel').click()
     done(pg).click(); pg.wait_for_selector(DLG, state='detached'); pg.wait_for_timeout(200)
     check('joined: Mark as done leaves the hold on', rpcs(pg, 'admin_report_done') == [{'p_id': 'j1'}] and row(pg, 'j1').endswith('Done On hold') and number(pg) == '', row(pg, 'j1'))
-    opened(pg, 'j1', '.reporthold'); check('joined, done: says so, with the hold still to take off', words(pg, DLG).endswith('Take it off hold Done') and done(pg).count() == 0, words(pg, DLG)); shot(pg, 'again-done')
+    opened(pg, 'j1', '.reporthold'); check('joined, done: says so, with the hold still to take off', words(pg, DLG).endswith('Take it off hold Close the account Done') and done(pg).count() == 0, words(pg, DLG)); shot(pg, 'again-done')
     ask_off(pg); yes(pg).click(); pg.wait_for_selector(DLG, state='detached'); pg.wait_for_timeout(200)
-    check('joined: taken off by the account, and its row goes', rpcs(pg, 'admin_hold_end') == [{'p_member': 'new-kit'}] and ids(pg) == ['r2', 'r3'] and shut(pg) and words(pg, 'main .sr-only[role=status]') == 'Kit’s account is off hold. Kit’s been told.', [ids(pg), words(pg, 'main .sr-only[role=status]')])
+    check('joined: taken off by the account, and its row goes', rpcs(pg, 'admin_hold_end') == [{'p_member': 'new-kit'}] and ids(pg) == ['r2', 'r3'] and shut(pg) and told(pg), [ids(pg), words(pg, 'body')[-200:]])
     check('joined: the email is in no address, store or console', clean(pg), said_); closes(pg, 'joined', pe, ctx)
     ctx, pg, pe = opens(held(dict(JOIN, deleting_at=iso(now)))); opened(pg, 'j1', '.reporthold')
     check('joined, deleting that account: the day, and no months', f'Kit’s deleting the account. It goes on {full(now + timedelta(days=30))}.' in words(pg, '.reporthold') and 'month' not in words(pg, DLG), words(pg, '.reporthold')); shot(pg, 'again-deleting'); closes(pg, 'joined, deleting', pe, ctx)
@@ -689,21 +820,34 @@ with sync_playwright() as p:
         ctx, pg, pe = opens(held(r0), init=FAST); opened(pg, r0['id'], '.reporthold'); ask_off(pg); pg.evaluate('f => { window.__rpcHang = { [f]: true }; }', fn); yes(pg).click(); pg.wait_for_timeout(100)
         pg.keyboard.press('Escape'); press(pg, 'Cancel').click(); check(what + ': nothing closes it while it’s being asked for', pg.locator(PUT).count() == 1)
         pg.locator(PUT + ' [role=alert]:not([hidden])').wait_for(); pg.wait_for_timeout(300)
-        check(what + ', no answer: says so, still there', lost in words(pg, PUT) and r0['id'] in ids(pg) and MAIL not in words(pg, PUT), words(pg, PUT)); shot(pg, what + '-noanswer')
+        check(what + ', no answer: says so, still there', lost in words(pg, PUT) and r0['id'] in ids(pg) and MAIL not in words(pg, PUT) and colour(pg, PUT + ' [role=alert]') == RED, words(pg, PUT)); shot(pg, what + '-noanswer')
         pg.evaluate('window.__rpcHang = null'); yes(pg).click(); pg.wait_for_selector(DLG, state='detached'); check(what + ', no answer: pressing again works', r0['id'] not in ids(pg)); closes(pg, what + ', no answer', pe, ctx)
         ctx, pg, pe = opens(held(r0), init=FAST); opened(pg, r0['id'], '.reporthold'); ask_off(pg); pg.evaluate('f => { window.__rpcHang = { [f]: true }; window.__MOCK.kept = []; }', fn); yes(pg).click(); pg.wait_for_selector(DLG, state='detached', timeout=8000)
-        check(what + ', no answer but it had landed: it closes, the row gone', r0['id'] not in ids(pg) and shut(pg)); closes(pg, what + ', landed', pe, ctx)
+        check(what + ', no answer but it had landed: it closes, the row gone, and says so', r0['id'] not in ids(pg) and shut(pg) and told(pg)); closes(pg, what + ', landed', pe, ctx)
         ctx, pg, pe = opens(held(r0), init="window.__rpcError = { %s: { code: 'P0001', message: 'no', status: 400 } };" % fn); opened(pg, r0['id'], '.reporthold'); ask_off(pg); yes(pg).click(); pg.wait_for_timeout(500)
         check(what + ', refused: it didn’t work', NO in words(pg, PUT) and 'don’t know' not in words(pg, PUT) and len(rpcs(pg, fn)) == 1 and clean(pg), words(pg, PUT)); shot(pg, what + '-refused'); closes(pg, what + ', refused', pe, ctx)
         ctx, pg, pe = opens(held(r0)); opened(pg, r0['id'], '.reporthold'); ask_off(pg); pg.evaluate('f => { window.__hold = { [f]: true }; }', fn); yes(pg).click(); pg.wait_for_timeout(100)
         go(pg, '#/admin/jobs'); pg.evaluate('k => { window.__MOCK.kept = [k]; }', r0); go(pg, '#/admin/reports'); opened(pg, r0['id'], '.reporthold'); pg.evaluate('f => { window.__MOCK.kept = []; window.__hold = null; window.__release(f); }', fn); pg.wait_for_timeout(400)
         check(what + ', late, on the page that is up: its report closes and the row goes', r0['id'] not in ids(pg) and shut(pg), ids(pg)); closes(pg, what + ', late', pe, ctx)
-        ctx, pg, pe = opens(held(r0)); opened(pg, r0['id'], '.reporthold'); pg.evaluate('window.__MOCK.kept = []'); ask_off(pg)
-        if what == 'joined': pg.evaluate("window.__rpcError = { admin_hold_end: { code: 'P0002', message: 'no such member', status: 400 } }")
+        ctx, pg, pe = opens(held(r0)); opened(pg, r0['id'], '.reporthold')
+        if what == 'joined': pg.evaluate('window.__MOCK.kept = []'); ask_off(pg); pg.evaluate("window.__rpcError = { admin_hold_end: { code: 'P0002', message: 'no such member', status: 400 } }")
+        else: ask_off(pg); pg.evaluate('window.__MOCK.kept = []')
         yes(pg).click(); pg.wait_for_timeout(500)
         check(what + ', taken off in another tab: no fault, and the row goes', r0['id'] not in ids(pg) and (shut(pg) if what == 'kept' else 'That report’s gone.' in words(pg, PUT)), words(pg, 'body')[-200:]); closes(pg, what + ', another tab', pe, ctx)
         ctx, pg, pe = opens(held(r0)); pg.evaluate('window.__MOCK.kept = []'); name(pg, r0['id']).click(); pg.wait_for_timeout(500)
         check(what + ', ended before it was opened: says it’s gone', 'That report’s gone.' in words(pg, DLG), words(pg, DLG)); closes(pg, what + ', ended', pe, ctx)
+    ctx, pg, pe = opens(held(KEPT)); opened(pg, 'k1', '.reporthold'); pg.evaluate('window.__MOCK.kept = []'); pg.locator(TAKE).click(); pg.locator('.reporthold [role=alert]:not([hidden])').wait_for(); pg.wait_for_timeout(200)
+    check('kept, gone before the question: says so, and the row goes', 'That report’s gone.' in words(pg, '.reporthold') and pg.locator(PUT).count() == 0 and 'k1' not in ids(pg), words(pg, '.reporthold')); closes(pg, 'kept, gone before', pe, ctx)
+    # closing the account that joined again: the kept hold stays, with its own date
+    def close_again(**kw):
+        c, g, e = opens(held(JOIN), **kw); opened(g, 'j1', '.reporthold'); g.locator(DLG + ' .closeacct').click(); g.wait_for_selector(PUT); g.wait_for_timeout(550); g.fill('#close-name', 'Kit Marlow'); return c, g, e
+    ctx, pg, pe = close_again(); press(pg, 'Close the account').click(); pg.wait_for_selector('#closed-title'); pg.wait_for_timeout(550)
+    check('joined, closed: as any account is', words(pg, PUT) == CLOSED and [x['p_member'] for x in rpcs(pg, 'admin_account_close')] == ['new-kit'], words(pg, PUT)); press(pg, 'OK').click(); pg.wait_for_timeout(300)
+    check('joined, closed: the kept hold is back in the list', 'kept-j1' in ids(pg) and 'j1' not in ids(pg) and pg.locator('dialog').count() == 0, ids(pg)); closes(pg, 'joined, closed', pe, ctx)
+    ctx, pg, pe = close_again(init=FAST); pg.evaluate("window.__rpcHang = { admin_account_close: true }; window.__MOCK.kept = []"); press(pg, 'Close the account').click(); pg.locator(PUT + ' [role=alert]:not([hidden])').wait_for()
+    check('joined, closing, no answer and its row gone: off hold or closed, so it doesn’t say which', words(pg, PUT + ' [role=alert]') == UNSURE, words(pg, PUT)); closes(pg, 'joined, closing unsure', pe, ctx)
+    ctx, pg, pe = close_again(init="window.__rpcError = { admin_account_close: { code: '22023', message: 'not on hold', status: 400 } };"); pg.evaluate("window.__MOCK.kept = []"); press(pg, 'Close the account').click(); pg.wait_for_selector(DLG, state='detached')
+    check('joined, closing, off hold already: says so, and the row goes', words(pg, '.flash') == 'Kit’s account is off hold.' and 'j1' not in ids(pg), words(pg, '.flash')); closes(pg, 'joined, closing, off', pe, ctx)
     ctx, pg, pe = opens(held(dict(JOIN, about=None, about_first=None)), init=FAST); opened(pg, 'j1', '.reporthold'); pg.evaluate('window.__rpcHang = { admin_report_done: true, admin_hold_end: true }'); done(pg).click(); pg.locator(DLG + ' [role=alert]:not([hidden])').wait_for()
     a1 = words(pg, DLG + ' .reportend [role=alert]'); ask_off(pg); yes(pg).click(); pg.locator(PUT + ' [role=alert]:not([hidden])').wait_for()
     check('joined, with no name: the email is in nothing that says what went wrong', '@' not in a1 + words(pg, PUT + ' [role=alert]') and clean(pg), a1); closes(pg, 'no name', pe, ctx)
@@ -711,20 +855,22 @@ with sync_playwright() as p:
     m = mock(); m['holds'] = {'p-r1': {'started_at': iso(came), 'message': None, 'report': None, 'until': iso(ends)}}
     ctx, pg, pe = opens(m, init=FAST); opened(pg, 'r1', '.reporthold'); check('a report about them: the box says when it ends', f'The hold ends on {full(ends)}' in words(pg, '.reporthold') and 'emailed' not in words(pg, '.reporthold'), words(pg, '.reporthold'))
     ask_off(pg); check('a report about them: it asks', rpcs(pg, 'admin_hold_end') == [] and 'Take Kit off hold?' in words(pg, PUT)); pg.evaluate('window.__rpcHang = { admin_hold_end: true }; window.__MOCK.holds = {}'); yes(pg).click(); pg.wait_for_selector('.reportsaid', timeout=8000)
-    check('a report about them, no answer but landed: the question goes, the report stays', pg.locator(PUT).count() == 0 and pg.locator('.reporthold').count() == 0 and pg.locator(DLG).count() == 1, words(pg, DLG)); closes(pg, 'a report about them', pe, ctx)
+    check('a report about them, no answer but landed: the question goes, the report stays and says so', words(pg, '.reportsaid') == KEPT_OFF and pg.locator(PUT).count() == 0 and pg.locator('.reporthold').count() == 0 and pg.locator(DLG).count() == 1, words(pg, DLG)); closes(pg, 'a report about them', pe, ctx)
     m['holds'] = {'p-r1': {'started_at': iso(came), 'message': None, 'report': None, 'until': iso(ends)}}
     ctx, pg, pe = opens(m); opened(pg, 'r1', '.reporthold'); ask_off(pg); yes(pg).click(); pg.wait_for_selector('.reportsaid')
-    check('a report about them, taken off: says so', words(pg, '.reportsaid') == 'Kit’s account is off hold. Kit’s been told.' and pg.locator(PUT).count() == 0 and pg.locator(DLG + ' .puthold').count() == 1, words(pg, DLG)); closes(pg, 'a report about them, off', pe, ctx)
+    check('a report about them, taken off: says so', words(pg, '.reportsaid') == KEPT_OFF and pg.locator(PUT).count() == 0 and pg.locator(DLG + ' .puthold').count() == 1, words(pg, DLG)); closes(pg, 'a report about them, off', pe, ctx)
     # deleting while on hold: the months are the setting's, and there are none while it's off
     for months, tail in ((None, '.'), (12, ', and we keep the hold for 12 months.'), (6, ', and we keep the hold for 6 months.'), (1, ', and we keep the hold for 1 month.')):
         m = mock([dict(KIT, deleting_at=iso(now))]); m['holds'] = {'p-r1': {'started_at': iso(now), 'message': 'x', 'report': 'r1', 'email': 'sent'}}; m['keptMonths'] = months
-        ctx, pg, pe = opens(m); opened(pg, 'r1', '.reporthold'); check(f'deleting, kept {months}: what the box says', f'It goes on {full(now + timedelta(days=30))}{tail} Take it off hold' in words(pg, '.reporthold'), words(pg, '.reporthold'))
+        ctx, pg, pe = opens(m); opened(pg, 'r1', '.reporthold'); check(f'deleting, kept {months}: what the box says', f'It goes on {full(now + timedelta(days=30))}{tail} Take it off hold Close the account' in words(pg, '.reporthold'), words(pg, '.reporthold'))
         if months: shot(pg, f'deleting-kept{months}')
         closes(pg, f'deleting, kept {months}', pe, ctx)
     for lang in ('ja', 'es-419'):
         L = json.load(open(f'docs/app/i18n/{lang}.json'))
         for what, r0, key in (('kept', KEPT, 'reports.kept_ask_body'), ('again', JOIN, 'reports.joined_ask_body')):
-            ctx, pg, pe = opens(held(r0, lang=lang), init=f"localStorage.setItem('fs_locale', '{lang}');"); shot(pg, f'{what}-list_{lang}'); t = words(pg, LIST); opened(pg, r0['id'], '.reporthold'); t += words(pg, DLG); shot(pg, f'{what}_{lang}'); ask_off(pg); shot(pg, f'{what}-off_{lang}')
-            check(f'{lang}, {what}: its words, nothing sideways', words(pg, PUT + ' p') == L[key].replace('{name}', 'Kit') and 'reports.' not in t and '{' not in t and nowide(pg), t); closes(pg, lang, pe, ctx)
+            ctx, pg, pe = opens(held(r0, lang=lang), init=f"localStorage.setItem('fs_locale', '{lang}');"); shot(pg, f'{what}-list_{lang}'); t = words(pg, LIST); opened(pg, r0['id'], '.reporthold'); t += words(pg, DLG); shot(pg, f'{what}_{lang}')
+            if what == 'kept': pg.evaluate("window.__MOCK.kept[0].joined = ['Kit Marlow']")
+            ask_off(pg); shot(pg, f'{what}-off_{lang}')
+            check(f'{lang}, {what}: its words, nothing sideways', words(pg, PUT + ' p') == L[key].replace('{name}', 'Kit') and (what == 'again' or L['reports.kept_joined'].replace('{name}', 'Kit Marlow') in words(pg, PUT)) and 'reports.' not in t and '{' not in t and nowide(pg), t); pg.locator(PUT + ' .btn.danger').click(); pg.wait_for_selector(DLG, state='detached'); check(f'{lang}, {what}: off, in its words', words(pg, '.flash') == L['reports.kept_off'], words(pg, '.flash')); closes(pg, lang, pe, ctx)
     b.close()
 print('errors:', errs)

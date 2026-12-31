@@ -289,11 +289,15 @@
      and not has_table_privilege('authenticated', 'auth.users', 'DELETE') and not has_table_privilege('anon', 'auth.users', 'DELETE')
      and not has_table_privilege('authenticated', 'public.profile_private', 'DELETE') and not has_table_privilege('anon', 'public.profile_private', 'DELETE')
   then ok := ok + 1; else problems := problems || ('a direct delete wasn''t refused: ' || coalesce(miss, 'a DELETE grant on auth.users or profile_private')); end if;
-  -- 9b. no function a member or a stranger can run deletes a sign-in, a profile or its private row
+  -- 9b. no function a member or a stranger can run deletes a sign-in, a profile or its private row. One does, for the app
+  -- owner alone: closing an account on hold (new-look 58 part 4), and it asks who is calling before anything else
   select string_agg(p.oid::regprocedure::text, ', ') into miss from pg_proc p
   where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
     and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'))
-    and p.prosrc ~* 'delete\s+from\s+(only\s+)?(auth\.users|(public\.)?profiles\M|(public\.)?profile_private\M)';
+    and p.prosrc ~* 'delete\s+from\s+(only\s+)?(auth\.users|(public\.)?profiles\M|(public\.)?profile_private\M)'
+    and not (p.oid::regprocedure::text in ('admin_account_close(uuid,text)', 'public.admin_account_close(uuid,text)')
+      and p.prosrc ~ '\mbegin\s+if not private\.admin_can\(''reports''\) then raise exception ''admins only''; end if;'
+      and not has_function_privilege('anon', p.oid, 'execute'));
   if miss is null then ok := ok + 1; else problems := problems || ('functions members can run that delete a member: ' || miss); end if;
 
   -- ---------- 10. failed deletions are kept where an admin sees them ----------

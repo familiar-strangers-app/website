@@ -132,6 +132,28 @@
     if sqlerrm::jsonb = jsonb_build_array('[]', false, 0, (w0 ->> 'hold'), false) then ok := ok + 1; else problems := problems || ('1 off, deleted and joined again: ' || sqlerrm); end if;
   when others then problems := problems || ('1 off, deleted and joined again: ' || sqlerrm); end;
 
+  -- off, and closed by the app owner; one deleted, one closed with no profile. Compared with the database as it is: no row
+  -- in any store of this file, no job record, and nothing in Reports
+  begin
+    j := pg_temp.kh_call('own', 'public.admin_account_close($kit, ''Zz58kkit Zz58klast'')'); st := j ->> 'state';
+    j := pg_temp.kh_call('own', 'public.admin_account_close($nop, ''Zz58knop Zzagain'')'); st := concat_ws(' ', st, j ->> 'state');
+    delete from private.job_latest where job = 'kept-holds-end';
+    n := private.kept_holds_end();
+    nw := pg_temp.kh_signs_up('zz58k.kit@example.test', 'Zz58knew'); perform pg_temp.kh_confirms(nw); perform pg_temp.kh_is('new', nw);
+    j := pg_temp.kh_call('own', 'public.admin_reports_page(''all'', p_limit => 200)');
+    raise exception using errcode = 'P0099', message = jsonb_build_array(st, (select count(*) from private.kept_holds), (select count(*) from private.kept_hold_reports), (select count(*) from private.account_holds where member in (kit, nop, nw)),
+      (select count(*) from private.job_latest where job = 'kept-holds-end'), (select count(*) from private.person_reports where about = kit), private.on_hold(nw), j::text ~ 'zz58k|"kept"|"joined"')::text;
+  exception when sqlstate 'P0099' then if sqlerrm::jsonb = '["closed closed", 0, 0, 0, 0, 0, false, false]' then ok := ok + 1; else problems := problems || ('1 off, closed: ' || sqlerrm); end if;
+  when others then problems := problems || ('1 off, closed: ' || sqlerrm); end;
+  -- what the holds before this one put in the same functions is still there
+  begin
+    j := pg_temp.kh_call('own', 'public.admin_report_open($rep)');
+    if (j ->> 'reporters')::int = 2 and j -> 'only_admin' = '[]' then ok := ok + 1; else problems := problems || ('1 the report lost a key: ' || left(j::text, 300)); end if;
+    update private.account_holds set told_on = 'not_sent' where member = kit;
+    raise exception using errcode = 'P0099', message = concat_ws(' ', pg_temp.kh_call('kit', 'public.my_hold()') ->> 'email_failed', pg_temp.kh_call('own', 'public.admin_hold_put($kit, null, null)') ->> 'email');
+  exception when sqlstate 'P0099' then if sqlerrm = 'true not_sent' then ok := ok + 1; else problems := problems || ('1 an email that couldn''t be sent: ' || sqlerrm); end if;
+  when others then problems := problems || ('1 an email that couldn''t be sent: ' || sqlerrm); end;
+
   -- on, and the migration run again changes neither the switch nor the length --------------------------------------------------
   begin update private.kept_hold_settings set is_on = true, months = 7 where id; exception when others then problems := problems || ('switched on: ' || sqlerrm); end;
 -- migration again
@@ -147,6 +169,12 @@
     ok := ok + r.good; problems := problems || r.bad;
   end loop;
 
+  begin   -- closed by the app owner: kept as when it's deleted
+    j := pg_temp.kh_call('own', 'public.admin_account_close($kit, ''Zz58kkit Zz58klast'')'); k := pg_temp.kh_kept();
+    raise exception using errcode = 'P0099', message = concat_ws(' ', j ->> 'state', k::jsonb #>> '{0,email}', k::jsonb #>> '{0,why}', jsonb_array_length(k::jsonb #> '{0,reports}'), (k::jsonb #>> '{0,ends_at}')::timestamptz = now() + interval '12 months');
+  exception when sqlstate 'P0099' then if sqlerrm = 'closed zz58k.kit@example.test Zz58kwhy write back 2 t' then ok := ok + 1; else problems := problems || ('closed, and kept: ' || sqlerrm); end if;
+  when others then problems := problems || ('closed, and kept: ' || sqlerrm); end;
+
   -- 2 to 9, each from the same start: Kit is deleted and the hold is kept --------------------------------------------------------
   begin
     t0 := (select started_at from private.account_holds where member = kit);
@@ -160,6 +188,12 @@
     if position(kit::text in k) = 0 and k !~ 'Zz58k(kit|last|ana|bob|from)' and position(rep::text in k) = 0 then ok := ok + 1; else problems := problems || ('2 something else is kept: ' || k); end if;
     if not exists (select 1 from private.account_holds where member = kit) and not exists (select 1 from private.person_reports where about = kit) and exists (select 1 from public.profiles where id = kit and deleted_at is not null)
     then ok := ok + 1; else problems := problems || '2 the account isn''t a former member, or its holds or reports are still there'::text; end if;
+    begin   -- closing the new account: nothing new is kept, and no date moves
+      nw := pg_temp.kh_signs_up('zz58k.kit@example.test', 'Zz58knew'); perform pg_temp.kh_confirms(nw); perform pg_temp.kh_is('new', nw);
+      j := pg_temp.kh_call('own', 'public.admin_account_close($new, ''Zz58knew Zzagain'')');
+      raise exception using errcode = 'P0099', message = concat_ws(' ', j ->> 'state', pg_temp.kh_kept() = k, exists (select 1 from auth.users where id = nw));
+    exception when sqlstate 'P0099' then if sqlerrm = 'closed t f' then ok := ok + 1; else problems := problems || ('2 closing the new account: ' || sqlerrm); end if;
+    when others then problems := problems || ('2 closing the new account: ' || sqlerrm); end;
     -- 3. in Reports
     for r in select * from pg_temp.kh_list('3 reports', array[
       ['on hold', 'own', 'public.admin_reports_page(''hold'')', '(select x = jsonb_build_object(''kind'', ''kept'', ''id'', $kept, ''about'', ''zz58k.kit@example.test'', ''reason'', null, ''from'', '''', ''sent_at'', now(), ''status'', null, ''new'', false, ''on_hold'', true, ''hold_message'', null) from jsonb_array_elements(j -> ''rows'') x where x ->> ''id'' = $kept::text)
@@ -170,7 +204,7 @@
       ['every sort', 'own', '(select jsonb_agg(position($kept::text in public.admin_reports_page(''all'', s, d, 200)::text) > 0) from unnest(array[''about'', ''reason'', ''from'', ''sent_at'', ''status'']) s, unnest(array[''asc'', ''desc'']) d)', 'j::text !~ ''false'' and jsonb_array_length(j) = 10'],
       ['opened', 'own', 'public.admin_report_open($kept)', 'j = jsonb_build_object(''kind'', ''kept'', ''id'', $kept, ''about'', ''zz58k.kit@example.test'', ''email'', ''zz58k.kit@example.test'', ''about_first'', null, ''about_id'', null, ''avatar_path'', null, ''reason'', null, ''from'', '''', ''sent_at'', now(),
         ''status'', null, ''new'', false, ''hold_since'', j -> ''hold_since'', ''hold_until'', now() + interval ''12 months'', ''kept_months'', null, ''deleting_at'', null, ''deleted_at'', now(), ''why'', ''Zz58kwhy write back'', ''reports'', jsonb_build_array(
-        jsonb_build_object(''reason'', ''other'', ''note'', null, ''from'', ''Zz58kbob Zzmember'', ''from_id'', $bob, ''sent_at'', now() - interval ''1 day''), jsonb_build_object(''reason'', ''unsafe'', ''note'', ''Zz58kwords two rude replies'', ''from'', ''Zz58kana Zzmember'', ''from_id'', $ana, ''sent_at'', now() - interval ''2 days'')))'],
+        jsonb_build_object(''reason'', ''other'', ''note'', null, ''from'', ''Zz58kbob Zzmember'', ''from_id'', $bob, ''sent_at'', now() - interval ''1 day''), jsonb_build_object(''reason'', ''unsafe'', ''note'', ''Zz58kwords two rude replies'', ''from'', ''Zz58kana Zzmember'', ''from_id'', $ana, ''sent_at'', now() - interval ''2 days'')), ''joined'', ''[]''::jsonb)'],
       ['a kept hold can''t be marked done', 'own', 'public.admin_report_done($kept)', 'j ->> ''error'' = ''no such report'''],
       ['a staff admin, the list', 'sta', 'public.admin_reports_page(''hold'')', 'j ->> ''error'' = ''admins only'''],
       ['a staff admin opens it', 'sta', 'public.admin_report_open($kept)', 'j ->> ''error'' = ''admins only'''],
@@ -191,7 +225,7 @@
       perform pg_temp.kh_confirms(nw);
       select h.id into jn from private.account_holds h where h.member = nw; perform pg_temp.kh_is('join', jn);
       select to_jsonb(h) into j from private.account_holds h where h.member = nw;
-      if j - 'id' - 'started_at' = jsonb_build_object('member', nw, 'started_by', null, 'message', null, 'report', null, 'email', 'zz58k.kit@example.test', 'ended_at', null, 'ended_by', null, 'kept', kp, 'until', now() + interval '12 months', 'first_opened_at', null, 'done_at', null, 'told_on', null, 'told_off', null)
+      if j - 'id' - 'started_at' = jsonb_build_object('member', nw, 'started_by', null, 'message', null, 'report', null, 'email', 'zz58k.kit@example.test', 'ended_at', null, 'ended_by', null, 'kept', kp, 'until', now() + interval '12 months', 'first_opened_at', null, 'done_at', null, 'told_on', null, 'told_off', null, 'closing', null)
         and n = (select count(*) from private.admin_audit) and (select email_confirmed_at is not null from auth.users where id = nw) then ok := ok + 1; else problems := problems || format('4 the new hold: %s', j); end if;
       for r in select * from pg_temp.kh_list('4 joined', array[
         ['my_hold', 'new', 'public.my_hold()', 'j = jsonb_build_object(''on_hold'', true, ''deleting_at'', null, ''until'', now() + interval ''12 months'', ''kept_months'', null)'],
@@ -201,7 +235,7 @@
         ['opened', 'own', 'public.admin_report_open($join)', 'j ->> ''kind'' = ''joined'' and j ->> ''email'' = ''zz58k.kit@example.test'' and j ->> ''about'' = ''Zz58knew Zzagain'' and j ->> ''about_first'' = ''Zz58knew'' and (j ->> ''about_id'')::uuid = $new and j ->> ''status'' = ''open''
           and (j ->> ''hold_until'')::timestamptz = now() + interval ''12 months'' and j ->> ''why'' = ''Zz58kwhy write back'' and jsonb_array_length(j -> ''reports'') = 2 and j #>> ''{reports,1,from}'' = ''Zz58kana Zzmember'''],
         ['no longer new', 'own', 'public.admin_reports_page(''hold'')', '(select not (x ->> ''new'')::boolean from jsonb_array_elements(j -> ''rows'') x where x ->> ''id'' = $join::text)'],
-        ['the kept one opened', 'own', 'public.admin_report_open($kept)', 'j ->> ''kind'' = ''kept'''],
+        ['the kept one opened', 'own', 'public.admin_report_open($kept)', 'j ->> ''kind'' = ''kept'' and j -> ''joined'' = ''["Zz58knew Zzagain"]'''],
         ['marked done', 'own', 'public.admin_report_done($join)', 'j = ''{"state": "done"}'''],
         ['again', 'own', 'public.admin_report_done($join)', 'j = ''{"state": "done"}'''],
         ['under done, still on hold', 'own', 'public.admin_reports_page(''done'')', '(select x ->> ''status'' = ''done'' and (x ->> ''on_hold'')::boolean from jsonb_array_elements(j -> ''rows'') x where x ->> ''id'' = $join::text)'],
@@ -367,6 +401,7 @@
       if (select jsonb_agg(x.ends_at order by x.ends_at) from private.kept_holds x where x.email = 'zz58k.kit@example.test') = jsonb_build_array(now() + interval '3 months', now() + interval '12 months') then ok := ok + 1; else problems := problems || ('11 two rows, two dates: ' || pg_temp.kh_kept()); end if;
       nw := pg_temp.kh_signs_up('zz58k.kit@example.test', 'Zz58knew'); perform pg_temp.kh_confirms(nw); perform pg_temp.kh_is('new', nw);
       if (select jsonb_agg(jsonb_build_array(h.kept, h.until)) from private.account_holds h where h.member = nw) = jsonb_build_array(jsonb_build_array(kp2, now() + interval '12 months')) then ok := ok + 1; else problems := problems || '11 not on hold until the later date'::text; end if;
+      if (select jsonb_agg(pg_temp.kh_call('own', format('public.admin_report_open(%L)', x)) -> 'joined') from unnest(array[kp, kp2]) x) = '[["Zz58knew Zzagain"], ["Zz58knew Zzagain"]]' then ok := ok + 1; else problems := problems || '11 the question doesn''t know who joined'::text; end if;
       begin   -- Kit's date comes: Kit's goes, the new account stays on hold
         update private.kept_holds set ends_at = now() where id = kp; n := private.kept_holds_end();
         raise exception using errcode = 'P0099', message = concat_ws(' ', private.on_hold(nw), exists (select 1 from private.kept_holds where id = kp), exists (select 1 from private.kept_holds where id = kp2));
@@ -431,7 +466,7 @@
   begin
     select string_agg(t || ' ' || w, ', ') into k from unnest(array['private.kept_hold_settings', 'private.kept_holds', 'private.kept_hold_reports', 'private.account_holds']) t, unnest(array['anon', 'authenticated']) w
     where has_table_privilege(w, t, 'select, insert, update, delete, truncate, references, trigger') or has_any_column_privilege(w, t, 'select, insert, update, references');
-    select concat_ws(', ', k, string_agg(p.proname, ', ')) into k from pg_proc p where p.pronamespace = 'private'::regnamespace and p.proname in ('hold_keep', 'kept_hold_joins', 'kept_hold_off', 'kept_holds_end', 'joined_name', 'kept_reports', 'hold_kept_months')
+    select concat_ws(', ', k, string_agg(p.proname, ', ')) into k from pg_proc p where p.pronamespace = 'private'::regnamespace and p.proname in ('hold_keep', 'kept_hold_joins', 'kept_hold_off', 'kept_holds_end', 'joined_name', 'kept_reports', 'hold_kept_months', 'kept_joined')
       and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'));
     if coalesce(k, '') = '' then ok := ok + 1; else problems := problems || ('13 open to members: ' || k); end if;
     if exists (select 1 from cron.job where jobname = 'kept-holds-end' and command = 'select private.kept_holds_end()') then ok := ok + 1; else problems := problems || '13 no nightly job'::text; end if;

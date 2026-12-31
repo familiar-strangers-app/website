@@ -1,9 +1,10 @@
 // A business's public page: what someone sees after scanning its QR. Works without signing in.
-import { sb, h, safeUrl, loadQR } from './lib.js?v=20261231035110';
-import { t, setLocale, pickLocale, locale, formatDate } from './i18n.js?v=20261231035110';
-import { pubHeader, withNode, dayParts, shortTime } from './pubhead.js?v=20261231035110';
-import { logoBox } from './media.js?v=20261231035110';
-import { noteDoor } from './doors.js?v=20261231035110';
+import { sb, h, safeUrl, loadQR } from './lib.js?v=20261231123531';
+import { t, setLocale, pickLocale, locale, formatDate } from './i18n.js?v=20261231123531';
+import { pubHeader, withNode, dayParts, shortTime } from './pubhead.js?v=20261231123531';
+import { logoBox } from './media.js?v=20261231123531';
+import { youOnHold } from './scan.js?v=20261231123531';
+import { noteDoor } from './doors.js?v=20261231123531';
 
 const root = document.getElementById('app');
 const handle = (new URLSearchParams(location.search).get('h') || '').replace(/^@/, '').trim();
@@ -29,7 +30,8 @@ function show() {
   if (!biz && loadFailed) return msg('bizpage.load_failed', true);
   if (!biz) return msg('biz.not_found');
   const inApp = './#/b/' + encodeURIComponent(biz.handle);
-  const follow = session
+  const held = biz.on_hold === true;   // their own account is on hold (new-look 58 part 4): they only look
+  const follow = held ? null : session
     ? h('a', { class: 'btn', href: inApp, i18n: 'bizpage.open_in_app' })
     : h('button', { class: 'btn', i18n: 'bizpage.signin_to_follow', onclick: () => {
         try { localStorage.setItem('fs_return', JSON.stringify({ to: '#/b/' + biz.handle, at: Date.now() })); } catch (e) {}
@@ -45,7 +47,7 @@ function show() {
     qrBox.replaceChildren(canvas, h('p', { text: t('bizpage.scan_here', { name: biz.name }) }));
   }).catch(() => qrBox.remove());
 
-  root.replaceChildren(top, h('main', { class: 'wrap pubwrap' }, h('section', { class: 'card pinned bizpub' },
+  root.replaceChildren(top, h('main', { class: 'wrap pubwrap' }, held ? youOnHold('youhold.business') : null, h('section', { class: 'card pinned bizpub' },
     h('div', { class: 'bizhead' }, logoBox(biz.logo_path, biz.name, 'lg'), h('div', {},
       h('h1', { class: 'name', text: biz.name }),
       h('p', { class: 'hint', text: ['@' + biz.handle, biz.city, t('biz.followers', { count: biz.followers || 0 })].filter(Boolean).join(' · ') }),
@@ -53,9 +55,9 @@ function show() {
     biz.description ? h('p', { class: 'pre about', text: biz.description }) : null,
     links.length ? h('p', {}, links.map((l, i) => [i ? ' · ' : null, h('a', { href: safeUrl(l.url), target: '_blank', rel: 'noopener', text: l.label || hostOf(l.url) })])) : null,
     ev ? nextEvent(ev) : null,
-    h('div', { class: 'btns' }, follow),
+    follow ? h('div', { class: 'btns' }, follow) : null,
     session ? null : h('p', { class: 'hint joinline' }, withNode('bizpage.join_line', 'join', h('a', { href: '../join.html', i18n: 'evpage.join' }))),
-    qrBox)));
+    held ? null : qrBox)));   // its words are for someone who follows them
 }
 
 (async function () {

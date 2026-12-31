@@ -119,7 +119,7 @@ LATER = {
     'person_blocks': '20261230061209',
     'person_blocks_notices': '20261230061224',
     'person_reports': '20261230112759',
-    'hold_emails': '20261231110000',   # a placeholder until production has it
+    'hold_emails': '20261230213716',
     'scan_old_call_asks': '20261230034819',
     'admin_log_store': '20261230040507',
     'admin_own_ability': '20261230001458',
@@ -129,9 +129,11 @@ LATER = {
     'sandbox_mark': '20261229104643',
     'card_way_switches': '20261229101249',
     'daily_counts': '20261229184822',
-    'account_holds': '20261231120000',
-    'hold_tells': '20261231121000',   # a placeholder until production has it
-    'kept_holds': '20261231130000',
+    'account_holds': '20261230225317',
+    'hold_tells': '20261230225324',
+    'hold_answers': '20261230225344',
+    'account_closing': '20261230233501',
+    'kept_holds': '20261231130000',   # a placeholder until production has it
 }
 
 MIG = 'supabase/migrations'

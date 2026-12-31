@@ -1,6 +1,7 @@
 -- A hold that stays with an email for a while after its account is deleted (new look, ticket 58 part 4). SWITCHED OFF.
--- It comes after 20261231110000_hold_emails.sql, 20261231120000_account_holds.sql and 20261231121000_hold_tells.sql, and what
--- they put in the functions made again here is still in them.
+-- It comes after 20261230213716_hold_emails.sql, 20261230225317_account_holds.sql, 20261230225324_hold_tells.sql,
+-- 20261230225344_hold_answers.sql and 20261230233501_account_closing.sql, and what they put in the functions made again here is
+-- still in them. private.delete_waits and private.only_admin_names stay as account_closing leaves them.
 --
 -- The words used here: Kit is on hold and deletes the account. The kept hold is what is written down at that moment. Somebody
 -- who joins with Kit's email before it ends starts on hold: the email is all that is matched, so it may not be Kit.
@@ -13,12 +14,14 @@
 --   * private.account_holds gets kept and until: the kept hold a joined-again account is on hold through, and when that ends.
 --     And first_opened_at and done_at, for that account's row in Reports. All four are null on any other hold.
 --
+-- Closing an account (admin_account_close) is a deletion too, with the hold still open, so it keeps the same.
 -- Kept inside the deletion (private.hold_keep), only for someone on hold at that moment, before the reports go. If it can't
 -- be written the deletion fails, and is tried again the next night. A joined-again account's deletion writes nothing.
 -- Matched once, when an email is first confirmed (private.kept_hold_joins, on auth.users); a fault there never stops a sign-in.
 -- Two people can leave a kept hold on one email. Each ends on its own date, someone joining is on hold until the later, and
 -- taking the hold off takes both.
--- Ends by itself at its date: every question asks the time. The nightly job (private.kept_holds_end) then deletes it.
+-- Ends by itself at its date: every question asks the time. The nightly job (private.kept_holds_end) then deletes it. With the
+-- switch off and nothing kept it does nothing and leaves no line in Jobs and emails.
 --
 -- Emails: none when an account starts on hold this way. One when that hold is over: account_off_hold when the app owner took
 -- it off, account_hold_ended, from the nightly job, when it ended by itself.
@@ -33,7 +36,8 @@
 --     report). A joined row takes the kept one's place. Both have reason null and from ''.
 --   * admin_report_open: "kind", "hold_until" and "kept_months" for every row: kept_months as my_hold says it, for someone on
 --     hold who has asked for the account to be deleted, else null. For the two new kinds also "email", "deleted_at", "why" and
---     "reports": [{"reason", "note", "from", "from_id", "sent_at"}]. An email that was kept is in these two calls only.
+--     "reports": [{"reason", "note", "from", "from_id", "sent_at"}]. A kept one has "joined" too: the names of the accounts on hold
+--     by that email now, which come off hold with it. An email that was kept is in these two calls only.
 --   * admin_report_done and admin_reports_open_count count a joined row as a report. Done leaves the hold on.
 --   * admin_hold_end(member), on a joined-again account, deletes what was kept too. admin_kept_hold_end(kept): the same for one
 --     nobody has joined with yet: {"state": "off_hold"}, again too.
@@ -105,7 +109,8 @@ language sql stable security definer set search_path = '' as $$
 $$;
 create or replace function public.my_hold() returns jsonb
 language sql stable security definer set search_path = '' as $$
-  select jsonb_build_object('on_hold', private.on_hold(me.uid), 'deleting_at', private.delete_asked_at(me.uid), 'until', h.until,
+  select case when exists (select 1 from private.account_holds h where h.member = (select auth.uid()) and h.ended_at is null and h.told_on = 'not_sent')
+    then '{"email_failed": true}'::jsonb else '{}'::jsonb end || jsonb_build_object('on_hold', private.on_hold(me.uid), 'deleting_at', private.delete_asked_at(me.uid), 'until', h.until,
     'kept_months', private.hold_kept_months(h.until, h.email))
   from (select (select auth.uid()) as uid) me
   left join private.account_holds h on h.member = me.uid and h.ended_at is null and (h.until is null or h.until > now());
@@ -195,6 +200,9 @@ language plpgsql volatile security definer set search_path = '' as $$
 declare began timestamptz := clock_timestamp(); n integer; h uuid;
 begin
   begin
+    -- switched off, and nothing left from when it was on: not even a line in Jobs and emails
+    if not exists (select 1 from private.kept_hold_settings s where s.id and s.is_on) and not exists (select 1 from private.kept_holds)
+      and not exists (select 1 from private.account_holds x where x.ended_at is null and x.until is not null) then return 0; end if;
     for h in update private.account_holds set ended_at = until where ended_at is null and until <= now() returning id loop
       perform private.tell_hold_ended(h);
     end loop;
@@ -233,12 +241,16 @@ begin
   on conflict (member) where ended_at is null do nothing returning id into added;
   if added is not null then
     perform private.tell_on_hold(added);
+    -- an address known not to work is said now, not when the email is tried
+    update private.account_emails e set stopped = v.why from (select private.send_verdict(p_member, null, null, null, 'account_on_hold', 'email') as why) v
+    where e.hold = added and e.kind = 'account_on_hold' and e.stopped is null and v.why in ('blocked', 'no_address', 'gone');
   else
     other := words is not null and not exists (select 1 from private.account_holds h where h.member = p_member and h.ended_at is null and h.message = words);
   end if;
   perform private.admin_log('admin_hold_put', 'changed', 'reports', 'member', p_member::text,
     jsonb_build_object('report', p_report, 'already', added is null));
-  return jsonb_build_object('state', 'on_hold') || case when other then jsonb_build_object('already', true) else '{}'::jsonb end;
+  return case when not other and exists (select 1 from private.account_holds h where h.member = p_member and h.ended_at is null and h.told_on = 'not_sent')
+    then '{"email": "not_sent"}'::jsonb else '{}'::jsonb end || jsonb_build_object('state', 'on_hold') || case when other then jsonb_build_object('already', true) else '{}'::jsonb end;
 end $$;
 
 create or replace function public.admin_hold_end(p_member uuid) returns jsonb
@@ -278,13 +290,21 @@ language sql stable security definer set search_path = '' as $$
     select 1 as o, p.first_name as f, p.last_name as l, null::timestamptz as at_ from public.profiles p where p.id = p_member
     union all
     select 2, s.first_name, s.last_name, s.created_at from public.signups s join auth.users u on lower(u.email) = lower(s.email) where u.id = p_member) n
-  order by n.o, n.at_ desc limit 1;
+  where btrim(concat_ws(' ', n.f, n.l)) <> '' order by n.o, n.at_ desc limit 1;   -- as admin_account_close names them
 $$;
 create or replace function private.kept_reports(p_kept uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object('reason', x.reason, 'note', x.note, 'from', trim(concat_ws(' ', f.first_name, f.last_name)),
     'from_id', x.reporter, 'sent_at', x.sent_at) order by x.sent_at desc, x.id), '[]'::jsonb)
   from private.kept_hold_reports x left join public.profiles f on f.id = x.reporter where x.kept = p_kept;
+$$;
+
+-- who joined with a kept email and is on hold by it now: the name of each. Taking any hold on that email off takes them off too
+create or replace function private.kept_joined(p_email text) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(coalesce(n.full_name, p_email) order by h.started_at, h.id), '[]'::jsonb)
+  from private.account_holds h join private.kept_holds k on k.id = h.kept left join lateral private.joined_name(h.member) n on true
+  where k.email = p_email and h.ended_at is null and h.until > now();
 $$;
 
 create or replace function public.admin_reports_page(p_status text default 'open', p_sort text default 'sent_at', p_dir text default 'desc',
@@ -344,6 +364,8 @@ begin
       'replies', (select coalesce(jsonb_agg(jsonb_build_object('message', q.message, 'sent_at', q.sent_at, 'email', q.email) order by q.sent_at), '[]'::jsonb)
         from private.person_report_replies q where q.report = x.id),
       'reported', (select count(*) from private.person_reports y where y.about = x.about),
+      'reporters', (select count(distinct y.reporter) from private.person_reports y where y.about = x.about),
+      'only_admin', private.only_admin_names(x.about),
       'blocked_by', (select count(distinct b.blocker) from private.person_blocks b where b.blocked = x.about)) into r
   from private.person_reports x join public.profiles a on a.id = x.about join public.profiles f on f.id = x.reporter
   left join private.account_holds h on h.member = x.about and h.ended_at is null and (h.until is null or h.until > now())
@@ -361,7 +383,7 @@ begin
   if r is null then   -- a kept hold nobody has joined with
     select jsonb_build_object('kind', 'kept', 'id', k.id, 'about', k.email, 'about_first', null, 'about_id', null, 'avatar_path', null, 'email', k.email,
         'reason', null, 'from', '', 'sent_at', k.deleted_at, 'status', null, 'new', false, 'hold_since', k.started_at, 'hold_until', k.ends_at, 'kept_months', null, 'deleting_at', null,
-        'deleted_at', k.deleted_at, 'why', k.why, 'reports', private.kept_reports(k.id)) into r
+        'deleted_at', k.deleted_at, 'why', k.why, 'reports', private.kept_reports(k.id), 'joined', private.kept_joined(k.email)) into r
     from private.kept_holds k where k.id = p_id and k.ends_at > now();
   end if;
   if r is null then raise exception 'no such report' using errcode = 'P0002'; end if;
@@ -397,6 +419,6 @@ $$;
 
 -- ---------- 7. who may call what ----------
 revoke all on function private.hold_kept_months(timestamptz, text), private.hold_keep(uuid), private.kept_hold_joins(), private.kept_hold_off(uuid), private.kept_holds_end(),
-  private.joined_name(uuid), private.kept_reports(uuid) from public, anon, authenticated;
+  private.joined_name(uuid), private.kept_reports(uuid), private.kept_joined(text) from public, anon, authenticated;
 revoke all on function public.admin_kept_hold_end(uuid) from public, anon;
 grant execute on function public.admin_kept_hold_end(uuid) to authenticated;

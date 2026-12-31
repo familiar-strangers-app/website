@@ -16,8 +16,12 @@
 --   * private.tell_report_reply(reply)
 -- The words the app owner typed stay on the hold (private.account_holds.message) or the reply
 -- (private.person_report_replies.message), which goes with the account of whoever it was written to: it may name them,
--- and their report stays without their name (Tim, 31 Dec). The queue, private.account_emails, holds ids only. An address is there only for
--- a closed account, until its email is sent or given up, three days at most.
+-- and their report stays without their name (Tim, 31 Dec). The queue, private.account_emails, holds ids only. An address, and the
+-- first name the email greets, are there only for a closed account, until its email is sent or given up, three days at most:
+-- the two go together.
+--
+-- The first name (private.account_first_name): the profile's, as in the app's other emails, or for someone who has no profile
+-- yet the one they joined the list with, as in the thank-you. Null when there is neither: the email greets nobody by name.
 --
 -- Sending: the `emails` function calls account_emails_due every minute; tries and results are the ledger's (private.email_tries,
 -- kind 'account'). Checked again as each is handed out: an account, hold or report that has gone, a hold that has ended
@@ -77,7 +81,8 @@ create table if not exists private.account_emails (
   hold uuid,                                                        -- private.account_holds; no foreign key, that table may come later
   reply uuid unique references private.person_report_replies(id) on delete cascade,
   address text unique,                                              -- a closed account's only, until it is sent or given up
-  locale text,                                                      -- the same
+  locale text,                                                      -- a closed account's only
+  first_name text,                                                  -- the same, and never without the address
   made_at timestamptz not null default clock_timestamp(),
   claimed_at timestamptz,
   sent_at timestamptz,
@@ -86,7 +91,8 @@ create table if not exists private.account_emails (
   stopped text check (stopped in ('blocked', 'no_address', 'gone', 'not_needed', 'refused')),   -- why it won't be sent
   constraint account_emails_about check (case kind when 'report_reply' then num_nonnulls(member, reply) = 2 and hold is null
     when 'account_closed' then num_nonnulls(member, hold, reply) = 0 else num_nonnulls(member, hold) = 2 and reply is null end),
-  constraint account_emails_address check (address is null or kind = 'account_closed')
+  constraint account_emails_address check (address is null or kind = 'account_closed'),
+  constraint account_emails_first_name check (first_name is null or address is not null)
 );
 -- one hold: one email that it started, one that it ended
 create unique index if not exists account_emails_hold_idx on private.account_emails (hold, (kind = 'account_on_hold'));
@@ -148,6 +154,13 @@ begin
 end $patch$;
 
 -- ---------- 4. asking for one ----------
+create or replace function private.account_first_name(p_member uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select nullif(btrim(p.first_name), '') from public.profiles p where p.id = p_member),
+    (select nullif(btrim(s.first_name), '') from public.signups s join auth.users u on lower(u.email) = lower(s.email)
+     where u.id = p_member order by s.created_at desc limit 1));
+$$;
+revoke all on function private.account_first_name(uuid) from public, anon, authenticated;
 create or replace function private.tell_on_hold(p_hold uuid) returns void
 language plpgsql volatile security definer set search_path = '' as $$
 begin
@@ -179,8 +192,8 @@ end $$;
 create or replace function private.tell_account_closed(p_member uuid) returns void
 language plpgsql volatile security definer set search_path = '' as $$
 begin
-  insert into private.account_emails (kind, address, locale)
-  select 'account_closed', lower(u.email), coalesce(p.locale, 'en') from auth.users u left join public.profiles p on p.id = u.id
+  insert into private.account_emails (kind, address, locale, first_name)
+  select 'account_closed', lower(u.email), coalesce(p.locale, 'en'), private.account_first_name(u.id) from auth.users u left join public.profiles p on p.id = u.id
   where u.id = p_member and u.email is not null
   on conflict do nothing;
 end $$;
@@ -205,8 +218,8 @@ begin
     array['private.email_ref(text,jsonb)', 'when ''reminder'' then', 'when ''account'' then (p_key ->> ''p_id'')::uuid::text
     when ''reminder'' then'],
     array['private.email_mark(text,jsonb,boolean,text,text)', 'when ''reminder'' then', 'when ''account'' then
-    if p_ok then update private.account_emails set sent_at = coalesce(sent_at, now()), resend_id = left(p_resend_id, 100), stopped = null, address = null where id = (p_key ->> ''p_id'')::uuid;
-    elsif nxt is null then update private.account_emails set stopped = ''refused'', address = null where id = (p_key ->> ''p_id'')::uuid and sent_at is null;   -- the last try
+    if p_ok then update private.account_emails set sent_at = coalesce(sent_at, now()), resend_id = left(p_resend_id, 100), stopped = null, address = null, first_name = null where id = (p_key ->> ''p_id'')::uuid;
+    elsif nxt is null then update private.account_emails set stopped = ''refused'', address = null, first_name = null where id = (p_key ->> ''p_id'')::uuid and sent_at is null;   -- the last try
     else update private.account_emails set claimed_at = null where id = (p_key ->> ''p_id'')::uuid and sent_at is null; end if;
   when ''reminder'' then'],
     array['public.record_email_event(text,text,text,jsonb)', 'update public.guest_invites set bounced_at = coalesce(bounced_at, now()) where resend_id = p_resend_id;',
@@ -226,10 +239,10 @@ end $patch$;
 
 create or replace function public.account_emails_due(lim integer default 20) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
-declare r record; out jsonb := '[]'::jsonb; words text; why text; em text; loc text;
+declare r record; out jsonb := '[]'::jsonb; words text; why text; em text; loc text; hi text;
 begin
-  -- after three days: a closed account's address goes, and one that was tried and never answered for is given up
-  update private.account_emails e set address = null, stopped = 'refused'
+  -- after three days: a closed account's address and name go, and one that was tried and never answered for is given up
+  update private.account_emails e set address = null, first_name = null, stopped = 'refused'
   where e.sent_at is null and e.stopped is null and e.made_at < now() - interval '3 days' and (e.address is not null or e.claimed_at is not null);
   for r in
     select e.* from private.account_emails e
@@ -238,7 +251,7 @@ begin
     order by e.made_at limit least(greatest(coalesce(lim, 20), 1), 100)
     for update of e skip locked
   loop
-    words := null; why := null; em := r.address; loc := r.locale;
+    words := null; why := null; em := r.address; loc := r.locale; hi := r.first_name;
     if r.kind = 'report_reply' then
       select a.message into words from private.person_report_replies a where a.id = r.reply;
     elsif r.kind = 'account_on_hold' then
@@ -249,16 +262,17 @@ begin
     end if;
     why := coalesce(why, nullif(private.send_verdict(r.member, em, null, null, r.kind, 'email'), 'ok'));
     if why is not null then
-      update private.account_emails set stopped = why, address = null where id = r.id;
+      update private.account_emails set stopped = why, address = null, first_name = null where id = r.id;
       perform private.email_let_go('account', r.id::text);
       continue;
     end if;
     if r.member is not null then
       select u.email, coalesce(p.locale, 'en') into em, loc from auth.users u left join public.profiles p on p.id = u.id where u.id = r.member;
+      hi := private.account_first_name(r.member);
     end if;
     update private.account_emails set claimed_at = now() where id = r.id;
     perform private.email_try('account', r.id::text);
-    out := out || jsonb_build_object('id', r.id, 'kind', r.kind, 'email', em, 'locale', loc, 'message', words);
+    out := out || jsonb_build_object('id', r.id, 'kind', r.kind, 'email', em, 'locale', loc, 'first_name', hi, 'message', words);
   end loop;
   return out;
 end $$;

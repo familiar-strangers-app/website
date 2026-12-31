@@ -1,6 +1,6 @@
 import { createClient } from './vendor/supabase-js-2.49.4.js';
-import { t, locale } from './i18n.js?v=20261231035110';
-import { nextMember, sameMember } from './db.js?v=20261231035110';
+import { t, locale } from './i18n.js?v=20261231123531';
+import { nextMember, sameMember } from './db.js?v=20261231123531';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
@@ -37,6 +37,8 @@ export function loadQR() {
 // ticket 27) until the token runs out. On that answer, forget the sign-in on this device only (no network needed: the
 // stored session goes first, then the client's own local sign-out) and carry on as a stranger, so links still open.
 export const isGone = e => !!e && e.code === '42501' && /this account was deleted/.test(e.message || '');
+// The same refusal, for an account the app owner closed (new-look 58 part 4): the app says so (app.js, closedView)
+export const isClosed = e => isGone(e) && e.details === 'closed';
 export async function forgetGoneSession() {
   try { for (const k of Object.keys(localStorage)) if (/^sb-.+-auth-token/.test(k)) localStorage.removeItem(k); } catch (e) {}
   try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {}
@@ -45,7 +47,7 @@ export async function forgetGoneSession() {
 // makes. They stay signed in: the app shows that page (app.js, holdView).
 export const isOnHold = e => !!e && e.code === 'FS001';
 // The app's own screens (admin, business) read a 42501 as "admins only". So that a dead sign-in never shows that,
-// every database answer passes this check first: on the gate's refusal, cb runs once. onHold runs on each answer that says
+// every database answer passes this check first: on the gate's refusal, cb runs once, with it. onHold runs on each answer that says
 // on hold, unless whoever asked has signed out since. Installed on the client's
 // query builder, which both from() and rpc() use; does nothing where there is no such builder (the test stub).
 export function onGoneRefusal(cb, onHold) {
@@ -57,7 +59,7 @@ export function onGoneRefusal(cb, onHold) {
     o.then = function (ok, bad) {
       const mine = sameMember();
       return orig.call(this, r => {
-        if (!fired && r && isGone(r.error)) { fired = true; cb(); }
+        if (!fired && r && isGone(r.error)) { fired = true; cb(r.error); }
         if (onHold && r && isOnHold(r.error) && mine()) onHold();
         return r;
       }).then(ok, bad);
@@ -348,7 +350,7 @@ export function backLink(href, label) {
 // if that's gone, to `returnTo` when given. Resolves true if it closed through OK.
 // For a dialog in steps: `buttons` go between OK and Cancel (a Back), and `opened({ ok, say, busy })` runs once it's
 // showing, with the OK button (to relabel it), say(key) (show a line, or hide it with no key) and busy() (true while
-// OK is running). `okLast` puts OK after the others. `cancel: false` leaves Cancel out, for a dialog that only tells you something (Escape still closes it).
+// OK is running). `okLast` puts OK after the others. `cancel`: other words for Cancel; false leaves it out, for a dialog that only tells you something (Escape still closes it).
 let dlgSeq = 0;
 // The database doesn't have this function, or not with these arguments (PostgREST's PGRST202, a 404): a screen
 // deployed before its migration asks the old way instead, or says it isn't ready yet (batch 3). The one test for it.
@@ -371,7 +373,7 @@ export function appDialog({ title, body, ok, danger, submit, cls, returnTo, butt
       if (!dlg.isConnected) return;   // left while it ran
       if (r === true) { okd = true; dlg.close(); } else if (r) say(r);
     } }, h('h2', { id, text: title }), body, msg,
-      h('div', { class: 'btns' }, okLast ? null : okBtn, ...(buttons || []), cancel ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => { if (!held()) dlg.close(); } }) : null, okLast ? okBtn : null));
+      h('div', { class: 'btns' }, okLast ? null : okBtn, ...(buttons || []), cancel ? h('button', { type: 'button', class: 'btn small ghost', text: cancel === true ? t('common.cancel') : cancel, onclick: () => { if (!held()) dlg.close(); } }) : null, okLast ? okBtn : null));
     const dlg = h('dialog', { class: 'chooser appdialog' + (cls ? ' ' + cls : ''), 'aria-labelledby': id }, form);
     // Escape while OK is running does nothing: stop the key itself too, since a browser may close the dialog on a
     // second Escape even when the first was refused
