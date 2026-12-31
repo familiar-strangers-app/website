@@ -1505,6 +1505,9 @@ for who, whom in (('cl_u', 'on its list'), ('cl_c', 'not on it'), ('cl_b', 'its 
     cant(f'find or count a limited wire by search ({whom})', who, "j := public.search_v2('Zzsmoke winterwire limited', 'all', '{\"when\": \"month\"}');\n"
          "n := (j -> 'counts' ->> 'wires')::int + (j -> 'found' ->> 'wires')::int + jsonb_array_length(j -> 'results' -> 'wires');")
 cant('find a draft wire, or one taken down, by search', 'cl_b', "n := (public.search_v2('Zzsmoke winterwire draft', 'wires') ->> 'total')::int + (public.search_v2('Zzsmoke winterwire down', 'wires') ->> 'total')::int;")
+cant('learn a limited wire\'s words from the near spellings', 'cl_u',
+     "j := public.search_v2('winterwirx limitad', 'all');\nif not j -> 'near' ? 'winterwire' then raise exception using errcode = '22000', message = 'the open wire gives no word'; end if;\n"
+     "n := case when j -> 'near' ? 'limited' then 1 else 0 end;")
 cant('ask for a search\'s wires past the call', 'cl_c', "select count(*) into n from private.sv_wires(u, '{}', '{}', null);\nn := 1;")
 cant('learn from a filtered search, its counts or its cities that a hidden event matches', 'cl_c',
      "j := public.search_v2('Zzsmoke private dinner', 'all', '{\"when\": \"month\", \"city\": \"Lima\"}');\n"

@@ -9,7 +9,8 @@
 --   4. the filter sheet with every kind showing; a private event in no row, count or choice
 --   5. the sorts, and what each row brings
 --   6. an old-shape call answers as it did
---   7. who may ask, and that search stays a read
+--   7. near spellings: when, from what, and never from something the caller can't find
+--   8. who may ask, and that search stays a read
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
 -- declare: val uuid; any_ uuid; mid uuid; nob uuid; cam uuid; con uuid; lee uuid; ben uuid; kit uuid; mar uuid; off_ uuid; b1 uuid; b2 uuid; b3 uuid; brd uuid; brd2 uuid; lst uuid; ev uuid; evh uuid; s1 uuid; s2 uuid; wo uuid; wc uuid; wl uuid; we uuid; ws uuid; wd uuid; wt uuid; wm uuid; j jsonb; j2 jsonb; r record; x text; n int; nop uuid := gen_random_uuid();
 
@@ -51,7 +52,7 @@
     where profiles.id = v.id;
   insert into public.connections (requester, addressee, status, source, accepted_at)
     values (val, cam, 'accepted', 'app', now()), (con, val, 'accepted', 'app', now()), (val, kit, 'accepted', 'app', now());
-  insert into public.offline_contacts (owner, name, roles, email) values (val, 'Off Zzone', 'Zzmix agent', 'zz111.typed@example.test') returning id into off_;
+  insert into public.offline_contacts (owner, name, roles, email) values (val, 'Off Zzone', 'Zzmix agent', 'zztyped@example.test') returning id into off_;
   insert into public.events (host_id, business_id, title, starts_at, timezone, venue, city, visibility)
     values (mar, b1, 'Zzmix soon', now() + interval '10 days', 'Pacific/Auckland', 'Zzhall', 'Zzmixville', 'members') returning id into ev;
   insert into public.events (host_id, business_id, title, starts_at, timezone, venue, city, visibility, cancelled)
@@ -70,7 +71,7 @@
            (brd2, mar, 'discussion', 'Zzmix post elsewhere', 'Zz', now());
   insert into public.conversations (owner, body, happened_on) values (val, 'Zzmix new note', current_date), (val, 'Zzmix old note', current_date - 60), (lee, 'Zzmix of Lee', current_date);
   -- the wires: an open one and its copy, one with no business (its sender's name is an email address), an old one, then the four that are never found
-  insert into public.wire_senders (address, domain, display_name, status) values ('zz111.mailer@example.test', 'example.test', 'zz111.mailer@example.test', 'remembered') returning id into s1;
+  insert into public.wire_senders (address, domain, display_name, status) values ('zzmailer@zzmailhost.test', 'zzmailhost.test', 'zzmailer@zzmailhost.test', 'remembered') returning id into s1;
   insert into public.wire_senders (address, domain, display_name, status) values ('zz111.label@example.test', 'example.test', 'Zzlabel Person', 'remembered') returning id into s2;
   insert into public.wire_promos (business_id, state, title, audience, published_at) values (b1, 'published', 'Zzmix winter', 'open', now() - interval '1 day') returning id into wo;
   insert into public.wire_promos (business_id, state, title, audience, published_at) values (b2, 'published', 'Zzmix winter', 'open', now() - interval '2 days') returning id into wc;
@@ -90,6 +91,7 @@
   begin
     j := pg_temp.sw(val, 'zzmix');
     if j -> 'found' ->> 'people' = '7' and j -> 'cities' ?& array['Zzbenton', 'Zzkitton'] then ok := ok + 1; else problems := problems || format('1 before a block and a hold: %s %s', j -> 'found', j -> 'cities'); end if;
+    if pg_temp.sw(val, 'zzkittan') -> 'near' ? 'zzkitton' and pg_temp.sw(val, 'zzbentan') -> 'near' ? 'zzbenton' then ok := ok + 1; else problems := problems || '1 near: before a block and a hold there is no word to lose'::text; end if;
     j2 := pg_temp.sw(val, 'zzmix', 'people');
     perform set_config('request.jwt.claims', json_build_object('sub', lee, 'role', 'authenticated')::text, true); set local role authenticated;
     perform public.member_block(val);
@@ -99,6 +101,7 @@
     perform public.member_block(ben);
     reset role; perform set_config('request.jwt.claims', '{}', true);
     insert into private.account_holds (member) values (kit);
+    if pg_temp.sw(any_, 'zzbentan') -> 'near' ? 'zzbenton' then ok := ok + 1; else problems := problems || '1 near: Ben gives no word to someone who can find Ben'::text; end if;
     if private.on_hold(kit) and private.person_blocked(val, ben) and private.person_blocked(lee, val) then ok := ok + 1; else problems := problems || '1 the blocks and the hold were not made'::text; end if;
   exception when others then reset role; problems := problems || ('1 setting up: ' || sqlerrm); end;
   perform set_config('request.jwt.claims', '{}', true);
@@ -126,14 +129,14 @@
 
   -- 2. email addresses
   for r in select * from (values ('a sign-in address, listed', 'zz111.any@example.test'), ('a work address, listed', 'zz111.any@work.example.test'), ('a connection''s sign-in address', 'zz111.con@example.test'),
-      ('a connection''s work address', 'zz111.con@work.example.test'), ('the middle choice', 'zz111.mid@example.test'), ('a wire''s sender', 'zz111.mailer'), ('nobody''s address', 'zz111.none@example.test')) v(label, q) loop
+      ('a connection''s work address', 'zz111.con@work.example.test'), ('the middle choice', 'zz111.mid@example.test'), ('a wire''s sender', 'zzmailer'), ('nobody''s address', 'zz111.none@example.test')) v(label, q) loop
     j := pg_temp.sw(val, r.q); j2 := pg_temp.sw(val, r.q, 'people');
-    if pg_temp.sw_line(j -> 'found') = '0 0 0 0 0 0' and j2 ->> 'total' = '0' then ok := ok + 1; else problems := problems || format('2 %s: %s, %s', r.label, j -> 'found', j2 ->> 'total'); end if;
+    if pg_temp.sw_line(j -> 'found') = '0 0 0 0 0 0' and j2 ->> 'total' = '0' and (position('@' in r.q) = 0 or (j -> 'near' = '[]' and j2 -> 'near' = '[]')) then ok := ok + 1; else problems := problems || format('2 %s: %s, %s', r.label, j -> 'found', j2 ->> 'total'); end if;
   end loop;
-  j := pg_temp.sw(val, 'zz111.typed@example.test', 'people'); j2 := pg_temp.sw(any_, 'zz111.typed@example.test', 'people');
+  j := pg_temp.sw(val, 'zztyped@example.test', 'people'); j2 := pg_temp.sw(any_, 'zztyped@example.test', 'people');
   if j ->> 'total' = '1' and pg_temp.sw_rows(j, 'people', 'id') = off_::text and j2 ->> 'total' = '0' then ok := ok + 1; else problems := problems || format('2 a typed-in contact: %s for its keeper, %s for another', j ->> 'total', j2 ->> 'total'); end if;
   j := jsonb_build_array(pg_temp.sw(val, 'zzmix'), pg_temp.sw(val, 'zzone', 'people'), pg_temp.sw(val, 'zzmix', 'wires'), pg_temp.sw(val, '', 'people'));
-  if j::text !~ '@(work\.)?example\.test' then ok := ok + 1; else problems := problems || '2 an address is in an answer'::text; end if;
+  if j::text !~ '@((work\.)?example|zzmailhost)\.test' then ok := ok + 1; else problems := problems || '2 an address is in an answer'::text; end if;
 
   -- 3. wires
   if (select via from private.wire_route(wl, val)) is not null and (select via from private.wire_route(wm, val)) is not null then ok := ok + 1; else problems := problems || '3 Val has no way to the limited wire, so the checks below prove nothing'::text; end if;
@@ -148,7 +151,7 @@
   if position(wo::text in j::text) > 0 and position(wc::text in j::text) = 0 and position(wl::text in j::text) = 0 and position(wd::text in j::text) = 0 and position(wt::text in j::text) = 0 and position(wm::text in j::text) = 0
   then ok := ok + 1; else problems := problems || '3 browsing the wires: one is missing, or shouldn''t be there'::text; end if;
   j := pg_temp.sw(val, 'zzmix', 'wires') -> 'results' -> 'wires';
-  if (select string_agg(v ->> 'sender', ', ' order by v ->> 'published_at') from jsonb_array_elements(j) v) = 'Zzlabel Person, Zzmix Cellar, example.test'
+  if (select string_agg(v ->> 'sender', ', ' order by v ->> 'published_at') from jsonb_array_elements(j) v) = 'Zzlabel Person, Zzmix Cellar, zzmailhost.test'
     and (select bool_and((select string_agg(k, ' ' order by k) from jsonb_object_keys(v) k) = 'id published_at sender title') from jsonb_array_elements(j) v)
   then ok := ok + 1; else problems := problems || format('3 what comes back of a wire: %s', j); end if;
 
@@ -179,7 +182,7 @@
   if j ->> 'total' = '2' and pg_temp.sw_rows(j, 'events', 'title') = 'Zzmix over' then ok := ok + 1; else problems := problems || format('4 a second page: %s, %s', j ->> 'total', pg_temp.sw_rows(j, 'events', 'title')); end if;
   -- nothing typed and every kind showing: nothing, whatever the filter
   j := pg_temp.sw(val, ' ', 'all', '{"city": "Zzmixville"}');
-  if j = '{"counts": {}, "results": {}, "total": 0, "found": {}, "cities": []}' then ok := ok + 1; else problems := problems || format('4 no words: %s', left(j::text, 200)); end if;
+  if j = '{"counts": {}, "results": {}, "total": 0, "found": {}, "cities": [], "near": []}' then ok := ok + 1; else problems := problems || format('4 no words: %s', left(j::text, 200)); end if;
 
   -- 5. the sorts, and the rows
   for r in select * from (values ('wires, best', 'wires', null, 'title', 'Zzmix winter, Fresh zzmix, An older one'), ('wires, latest', 'wires', 'latest', 'title', 'Fresh zzmix, Zzmix winter, An older one'),
@@ -208,18 +211,70 @@
   j := pg_temp.sw(val, '', 'people') -> 'facets';
   if j ?& array['cities', 'tags', 'met_at'] and (j -> 'cities') ? 'Zzmixtown' and not (j -> 'cities') ?| array['Zzbenton', 'Zzkitton', 'Zzmidton', 'Zznobton'] then ok := ok + 1; else problems := problems || '6 the choices for people'::text; end if;
 
-  -- 7. who may ask, and a read stays a read
+  -- 7. near spellings. Two posts as the drawing has it, and notes that hold what must never be offered
+  insert into public.board_posts (board_id, author, kind, title, body) values (brd, mar, 'discussion', 'Wine', 'Zz'), (brd, mar, 'discussion', 'Time?', 'Zz');
+  insert into public.conversations (owner, body, happened_on) values
+    (val, 'Write to zzpostbox@zzdomain.test or zzspare @ zzplace about “Zzquince”, see https://zzwebsite.test/zzpath. #[Zzpointed dinner](e:' || evh || ')', current_date),
+    (val, repeat('a ', 190) || '#[Zzcuttitle dinner](e:' || evh || ')', current_date), (lee, 'Zzleesecret', current_date);
+  j := pg_temp.sw(val, 'wime');
+  if j -> 'near' ?& array['wine', 'time'] and jsonb_array_length(j -> 'near') <= 4 and pg_temp.sw(val, 'wime', 'events', '{"when": "month"}') -> 'near' = j -> 'near' then ok := ok + 1; else problems := problems || format('7 as drawn: %s', j -> 'near'); end if;
+  -- a word from every kind, and each one offered finds something for the one who gets it
+  for r in select * from (values ('a person''s role', 'zzmux', 'zzmix'), ('a contact typed in', 'agemt', 'agent'), ('a business', 'zzquieb', 'zzquiet'), ('a business''s city', 'zzmixtomn', 'zzmixtown'), ('an event''s venue', 'zzhalk', 'zzhall'),
+      ('a logged event', 'zzkitchem', 'zzkitchen'), ('a note', 'zzquincy', 'zzquince'), ('a wire''s title', 'wintar', 'winter'), ('a wire''s sender', 'zzlabal', 'zzlabel'), ('one of two words', 'xqxqxq zzhalk', 'zzhall')) v(label, q, want) loop
+    j := pg_temp.sw(val, r.q);
+    n := 0;
+    for x in select jsonb_array_elements_text(j -> 'near') loop
+      if exists (select 1 from jsonb_each_text(pg_temp.sw(val, x) -> 'found') e where e.value <> '0') and x !~ '[@.[:space:]]' then n := n + 1; end if;
+    end loop;
+    if j -> 'near' ? r.want and n = jsonb_array_length(j -> 'near') and n <= 4 then ok := ok + 1; else problems := problems || format('7 %s: %s, of which %s find something', r.label, j -> 'near', n); end if;
+  end loop;
+  -- each thing Val can't find gives no word; made findable, it does, so there was something to give
+  for r in select * from (values ('the middle choice', 'zzmidtan', 'zzmidton', format('update public.profiles set find_level = ''anyone'' where id = %L', mid)),
+      ('the third choice', 'zznobtan', 'zznobton', format('update public.profiles set find_level = ''anyone'' where id = %L', nob)),
+      ('someone Val blocks', 'zzbentan', 'zzbenton', format('update private.person_blocks set ended_at = now() where blocked = %L', ben)),
+      ('someone on hold', 'zzkittan', 'zzkitton', format('update private.account_holds set ended_at = now() where member = %L', kit)),
+      ('a private event', 'zzprivatetan', 'zzprivateton', format('update public.events set visibility = ''members'' where id = %L', evh)),
+      ('a cancelled event', 'zzofftan', 'zzoffton', 'update public.events set cancelled = false where city = ''Zzoffton'''),
+      ('a limited wire, for someone on its list', 'zzlimitad', 'zzlimited', format('update public.wire_promos set audience = ''open'' where id = %L', wl)),
+      ('a draft wire', 'zzdraff', 'zzdraft', format('update public.wire_promos set state = ''published'', published_at = now() where id = %L', wd)),
+      ('a wire taken down', 'zzdowm', 'zzdown', format('update public.wire_promos set state = ''published'' where id = %L', wt)),
+      ('a muted sender''s wire', 'zzmutad', 'zzmuted', format('delete from public.hear_from where profile_id = %L and sender_id = %L', val, b3)),
+      ('a board Val isn''t on', 'elsewhera', 'elsewhere', format('insert into public.board_members (board_id, profile_id, role, joined_via) values (%L, %L, ''member'', ''created'')', brd2, val)),
+      ('someone else''s note', 'zzleesecrat', 'zzleesecret', format('update public.conversations set owner = %L where body = ''Zzleesecret''', val))) v(label, q, word, act) loop
+    j := pg_temp.sw(val, r.q); x := null;
+    begin
+      execute r.act;
+      x := (pg_temp.sw(val, r.q) -> 'near')::text;
+      raise exception 'sw_undo';
+    exception when others then if sqlerrm <> 'sw_undo' then x := sqlerrm; end if; end;
+    if jsonb_typeof(j -> 'near') = 'array' and not j -> 'near' ? r.word and not exists (select 1 from jsonb_each_text(j -> 'counts') e where e.value <> '0') and position('"' || r.word || '"' in coalesce(x, '')) > 0 then ok := ok + 1;
+    else problems := problems || format('7 %s: %s, and once findable %s', r.label, j -> 'near', x); end if;
+  end loop;
+  -- no address nor a part of one, no web address, nothing a note points at
+  for r in select * from (values ('zzpostbax', 'zzpostbox'), ('zzdomian', 'zzdomain'), ('zzspara', 'zzspare'), ('zzplaca', 'zzplace'), ('zzwebsita', 'zzwebsite'), ('zzpointad', 'zzpointed'), ('zzcuttitla', 'zzcuttitle'), ('zzmailhosk', 'zzmailhost'), ('zzmailar', 'zzmailer'), ('zztypad', 'zztyped')) v(q, word) loop
+    j := pg_temp.sw(val, r.q);
+    if jsonb_typeof(j -> 'near') = 'array' and position(r.word in (j -> 'near')::text) = 0 then ok := ok + 1; else problems := problems || format('7 %s: %s', r.word, j -> 'near'); end if;
+  end loop;
+  -- not when anything was found, under another heading or before the filter
+  for r in select * from (values ('found', 'zzmix', 'all', '{}'::jsonb), ('found under another heading', 'zzsummary', 'people', '{}'), ('emptied by a filter', 'con zzone', 'all', '{"city": "Zznowhere"}'), ('no words', '', 'wires', '{}')) v(label, q, kind, f) loop
+    j := pg_temp.sw(val, r.q, r.kind, r.f);
+    if j -> 'near' = '[]' then ok := ok + 1; else problems := problems || format('7 %s: %s', r.label, j -> 'near'); end if;
+  end loop;
+  if to_regprocedure('private.search_near(uuid,text)') is not null and not has_function_privilege('authenticated', 'private.search_near(uuid,text)', 'execute') and not has_function_privilege('anon', 'private.search_near(uuid,text)', 'execute')
+  then ok := ok + 1; else problems := problems || '7 who may call private.search_near'::text; end if;
+
+  -- 8. who may ask, and a read stays a read
   insert into auth.users (instance_id, id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
     values ('00000000-0000-0000-0000-000000000000', nop, 'authenticated', 'authenticated', 'zz111.nop@example.test', '{}', '{}', now(), now());
-  if pg_temp.sw(nop, 'zzmix') is null and pg_temp.sw(nop, '', 'people') is null then ok := ok + 1; else problems := problems || '7 a sign-in with no profile gets an answer'::text; end if;
+  if pg_temp.sw(nop, 'zzmix') is null and pg_temp.sw(nop, 'zzmux') is null and pg_temp.sw(nop, '', 'people') is null then ok := ok + 1; else problems := problems || '8 a sign-in with no profile gets an answer'::text; end if;
   begin
     delete from auth.users where id = lee;   -- leaves a former member
-    if exists (select 1 from public.profiles where id = lee and deleted_at is not null) and pg_temp.sw(lee, 'zzmix') is null and pg_temp.sw(lee, '', 'wires') is null then ok := ok + 1; else problems := problems || '7 a former member gets an answer'::text; end if;
-  exception when others then problems := problems || ('7 a former member: ' || sqlerrm); end;
+    if exists (select 1 from public.profiles where id = lee and deleted_at is not null) and pg_temp.sw(lee, 'zzmix') is null and pg_temp.sw(lee, '', 'wires') is null then ok := ok + 1; else problems := problems || '8 a former member gets an answer'::text; end if;
+  exception when others then problems := problems || ('8 a former member: ' || sqlerrm); end;
   if not has_function_privilege('anon', 'public.search_v2(text,text,jsonb,text,integer,integer)', 'execute') and has_function_privilege('authenticated', 'public.search_v2(text,text,jsonb,text,integer,integer)', 'execute')
-    and (select provolatile = 's' and prosecdef from pg_proc where oid = 'public.search_v2(text,text,jsonb,text,integer,integer)'::regprocedure) then ok := ok + 1; else problems := problems || '7 search_v2: who may call it, or how it runs'::text; end if;
+    and (select provolatile = 's' and prosecdef from pg_proc where oid = 'public.search_v2(text,text,jsonb,text,integer,integer)'::regprocedure) then ok := ok + 1; else problems := problems || '8 search_v2: who may call it, or how it runs'::text; end if;
   for x in select 'private.sv_' || k || '(uuid,text[],jsonb,text)' from unnest(array['people', 'businesses', 'events', 'boards', 'notes', 'wires', 'help']) k loop
-    if to_regprocedure(x) is null then problems := problems || ('7 missing: ' || x); continue; end if;
-    if has_function_privilege('anon', x, 'execute') or has_function_privilege('authenticated', x, 'execute') or (select provolatile <> 's' or not prosecdef from pg_proc where oid = to_regprocedure(x)) then problems := problems || ('7 ' || x);
+    if to_regprocedure(x) is null then problems := problems || ('8 missing: ' || x); continue; end if;
+    if has_function_privilege('anon', x, 'execute') or has_function_privilege('authenticated', x, 'execute') or (select provolatile <> 's' or not prosecdef from pg_proc where oid = to_regprocedure(x)) then problems := problems || ('8 ' || x);
     else ok := ok + 1; end if;
   end loop;

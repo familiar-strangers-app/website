@@ -7,6 +7,8 @@
 --     the two are the same. Under 'all' each kind gives its first three rows, and found is the number behind them.
 --   * cities: the cities of the people, businesses and events that match the words, among the kinds shown: the choices
 --     for the city filter. They are read off the rows themselves, so a city never comes from something the caller can't find.
+--   * near: up to four single words, spelled nearly as one that was typed, nearest first: "Did you mean". Only when the words
+--     found nothing of any kind, before any filter; otherwise [], and nothing is worked out. See private.search_near.
 --   * under 'all', p_filters works too. It takes the sheet's four parts: p_sort, city, when, linked.
 -- Which part touches which kind. One that means nothing for a kind leaves that kind as it is:
 --   city     people (their main city), businesses, events
@@ -240,6 +242,42 @@ returns table (ord bigint, item jsonb) language sql stable security definer set 
 $$;
 revoke all on function private.sv_wires(uuid, text[], jsonb, text) from public, anon, authenticated;
 
+-- Near spellings, asked only when the words found nothing. The words offered are read off the rows the caller gets with no
+-- words typed, from the same helpers as the results, and only from what those helpers match words on: so whatever the caller
+-- can't find gives no word, and a word offered finds what it came from. Left out: email addresses with every part of them, web
+-- addresses, anything with a digit, and the people and things a note points at (the note's own words are in). A typed word
+-- with an @ gets nothing. The drawn pair (wime, wine) has 0.25 by pg_trgm's
+-- similarity, so that is the least that counts.
+create or replace function private.search_near(uid uuid, qn text) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  with typed as (
+    select distinct w from regexp_split_to_table(trim(qn), '\s+') w where char_length(w) between 3 and 40 and w !~ '@' limit 6
+  ),
+  txt as (
+    select concat_ws(E'\n', item->>'title', item->>'company', item->>'roles', item->>'city') as x from private.sv_people(uid, '{}', '{}', null)
+    union all select concat_ws(E'\n', item->>'name', item->>'city') from private.sv_businesses(uid, '{}', '{}', null)
+    union all select concat_ws(E'\n', item->>'title', item->>'venue', item->>'city') from private.sv_events(uid, '{}', '{}', null)
+    union all select concat_ws(E'\n', item->>'title', item->>'board') from private.sv_boards(uid, '{}', '{}', null)
+    -- a note comes cut at 400 letters, so its last word may be half a word
+    union all select regexp_replace(regexp_replace(case when char_length(item->>'body') >= 400 then regexp_replace(item->>'body', '\S*$', '') else item->>'body' end,
+        '[@#]\[[^]]*\]\([^)]*\)', ' ', 'g'), '[@#]\[[^]]*(\]\([^)]*)?$', ' ') from private.sv_notes(uid, '{}', '{}', null)
+    union all select concat_ws(E'\n', item->>'title', item->>'sender') from private.sv_wires(uid, '{}', '{}', null)
+    union all select item->>'title' from private.sv_help(uid, '{}', '{}', null)
+  ),
+  word as (
+    select distinct btrim(lower(w), '.,;:!?"“”‘’''()[]{}<>*_~`#…-–—、。「」・') as w
+    from txt, regexp_split_to_table(regexp_replace(normalize(txt.x, NFKC), '\S*\s*@\s*\S*', ' ', 'g'), '\s+') w
+  ),
+  near as (
+    select distinct on (private.search_norm(word.w)) word.w, s.sim
+    from word cross join lateral (select max(extensions.similarity(private.search_norm(word.w), typed.w)) as sim from typed) s
+    where char_length(word.w) between 3 and 40 and word.w !~ '[].,:;/\\(){}<>#*_=&%+|~"0-9[]' and s.sim >= 0.25
+    order by private.search_norm(word.w), word.w
+  )
+  select coalesce(jsonb_agg(n.w order by n.sim desc, n.w), '[]'::jsonb) from (select w, sim from near order by sim desc, w limit 4) n
+$$;
+revoke all on function private.search_near(uuid, text) from public, anon, authenticated;
+
 CREATE OR REPLACE FUNCTION public.search_v2(q text DEFAULT ''::text, p_kind text DEFAULT 'all'::text, p_filters jsonb DEFAULT '{}'::jsonb, p_sort text DEFAULT NULL::text, off integer DEFAULT 0, lim integer DEFAULT 20)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -263,7 +301,7 @@ begin
   words := array(select '%' || replace(replace(replace(w, '\', '\\'), '%', '\%'), '_', '\_') || '%'
                  from regexp_split_to_table(trim(qn), '\s+') w where w <> '' limit 6);
   if p_kind = 'all' and cardinality(words) = 0 then
-    return jsonb_build_object('counts', '{}'::jsonb, 'results', '{}'::jsonb, 'total', 0, 'found', '{}'::jsonb, 'cities', '[]'::jsonb);
+    return jsonb_build_object('counts', '{}'::jsonb, 'results', '{}'::jsonb, 'total', 0, 'found', '{}'::jsonb, 'cities', '[]'::jsonb, 'near', '[]'::jsonb);
   end if;
   foreach k in array kinds loop
     -- the words alone: the count, the cities to offer and, with no filter, the rows. Then the filters, when there are any
@@ -313,7 +351,8 @@ begin
   end if;
 
   return jsonb_build_object('counts', counts, 'results', results, 'total', total, 'facets', facets, 'found', found_,
-    'cities', coalesce((select jsonb_agg(c order by lower(c)) from (select distinct on (lower(x)) x as c from unnest(places) x order by lower(x), x) s), '[]'));
+    'cities', coalesce((select jsonb_agg(c order by lower(c)) from (select distinct on (lower(x)) x as c from unnest(places) x order by lower(x), x) s), '[]'),
+    'near', case when cardinality(words) > 0 and not exists (select 1 from jsonb_each_text(counts) e where e.value <> '0') then private.search_near(uid, qn) else '[]'::jsonb end);
 end $function$;
 revoke all on function public.search_v2(text, text, jsonb, text, integer, integer) from public, anon;
 grant execute on function public.search_v2(text, text, jsonb, text, integer, integer) to authenticated;
