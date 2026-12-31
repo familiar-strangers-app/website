@@ -181,6 +181,35 @@ with sync_playwright() as p:
     c, pg = ctx_for(mock()); menu(pg); speaker(pg).dblclick(); pg.wait_for_timeout(500)
     check('two quick presses don\'t leave the speaker and the switch apart', sw(pg).is_checked() == (name(pg) == 'Turn sound off'), (saves(pg), name(pg)))
     c.close()
+    # 4b. the answer comes after they've gone on: a save that failed is still said, by the ordinary message, once, and to
+    # nobody but whoever pressed. Someone else signed in by then is told nothing, of a save that worked either
+    ORDINARY = W['en']['common.error']
+    ANA = {**me, 'id': 'u2', 'handle': 'ana', 'first_name': 'Ana'}
+    TO_ANA = "() => { const S = window.__MOCK; S.session = { user: { id: 'u2', email: 'ana@example.com' } }; window.__authCb('SIGNED_IN', S.session); }"
+    PRESS = {'speaker': lambda pg: (menu(pg), speaker(pg).click()), 'switch': lambda pg: row(pg).click(), 'kind': lambda pg: pg.locator('main .soundkind label.ch').nth(2).click()}
+    flashes = lambda pg: pg.locator('.flash').all_inner_texts()
+    def late(where, then, works):
+        c, pg = ctx_for(mock(tables={'profiles': [dict(me), dict(ANA)]}))
+        if not works: pg.evaluate('window.__MOCK.rpc.my_sounds_save = false')
+        pg.evaluate('window.__rpcSlow = { my_sounds_save: 1500 }'); PRESS[where](pg); pg.wait_for_timeout(100); then(pg)
+        pg.wait_for_timeout(2300); return c, pg
+    for where in PRESS:
+        c, pg = late(where, lambda pg: pg.evaluate("location.hash = '#/events'"), False)
+        check(f'{where}: gone to another page, a failed save is said once', flashes(pg) == [ORDINARY] and pg.locator('.notsaved').count() == 0 and n(pg) == 0 and '#/events' in pg.url, (flashes(pg), pg.url)); c.close()
+        for works in (False, True):
+            c, pg = late(where, lambda pg: pg.evaluate(TO_ANA), works)
+            check(f'{where}: someone else signed in meanwhile hears nothing of a save that {"worked" if works else "failed"}', flashes(pg) == [] and pg.locator('.notsaved').count() == 0 and n(pg) == 0 and name(pg) == 'Turn sound on', (flashes(pg), n(pg), name(pg))); c.close()
+    if PHONE:
+        c, pg = late('speaker', shut, False)
+        check('speaker: the menu shut, a failed save is said on the page', flashes(pg) == [ORDINARY] and n(pg) == 0, flashes(pg)); c.close()
+
+    # ... nor does a Save pressed by one member play for the next, whose sound is on
+    c, pg = ctx_for(mock(tables={'profiles': [dict(me), dict(ANA)]}, sounds={'u1': ON, 'u2': ON}))
+    pg.evaluate("() => { const f = document.createElement('form'); f.id = 'zz'; f.innerHTML = '<button type=\"button\">Save</button>'; document.body.append(f); }")
+    pg.locator('#zz button').evaluate('b => b.click()'); pg.evaluate(TO_ANA); pg.wait_for_timeout(1200); on = name(pg)
+    pg.evaluate("document.getElementById('zz').dispatchEvent(new Event('saved'))"); pg.wait_for_timeout(300)
+    check('a Save answered after someone else signed in is silent, with their sound on', on == 'Turn sound off' and n(pg) == 0, (on, n(pg))); c.close()
+
     # a failed or empty read: off, and the app works
     for what, extra in (('fails', "window.__rpcFailIf = name => name === 'my_sounds';"), ('says nothing', '')):
         m = mock(sounds={'u1': {'on': True, 'kind': '80s'}}, rpc={'my_sounds': []} if not extra else {})

@@ -130,17 +130,24 @@ function navLogo(b, size) {
     text: (b.name || '?').trim().split(/\s+/).slice(0, 2).map(w => [...w][0] || '').join('').toUpperCase() });
 }
 // The speaker at the top of every menu (new-look 104 part 3): one setting with the switch in Settings. A save that fails
-// leaves it as it was and says so under the row it's in.
+// leaves it as it was and says so under the row it's in, or by the ordinary message when that's no longer on screen.
 Object.assign(ICONS, { speaker: 'M3 9v6h4l5 4V5L7 9z', speakeroff: 'M3 9v6h4l5 4V5L7 9zM15.5 9l6 6M21.5 9l-6 6', waves: 'M15.5 9.2a4 4 0 0 1 0 5.6M18.3 6.4a8 8 0 0 1 0 11.2' });
+// Saves a change to it: true when it worked, false when it didn't, null when there's nothing to say here (notKept, or
+// whoever pressed has gone and someone else may be signed in)
+async function keepSounds(change) {
+  const mine = sameMember(), error = await saveSounds(change);
+  return !mine() ? null : error ? notKept(error) : true;
+}
 function speaker(row) {
   let note = null;
   const b = h('button', { type: 'button', class: 'iconbtn speaker', onclick: async () => {
     if (b.getAttribute('aria-busy')) return;
     note = note || notSavedNote(b.closest(row)); note.clear();
     b.setAttribute('aria-busy', 'true');
-    const error = await saveSounds({ on: !sounds().on });
+    const ok = await keepSounds({ on: !sounds().on });
     b.removeAttribute('aria-busy');
-    if (error) { notKept(error); if (b.isConnected) note.show(b); } else track('setting_sounds' + (sounds().on ? '_on' : '_off'));
+    if (ok === false) { if (b.isConnected && matchMedia('(max-width:899px)').matches && !document.body.classList.contains('drawer')) flash(t('common.error'), 'bad'); else note.show(b); }   // a phone's menu, shut
+    else if (ok) track('setting_sounds' + (sounds().on ? '_on' : '_off'));
   } });
   b.draw = () => {
     const { on } = sounds(), ic = icon(on ? 'speaker' : 'speakeroff', 20);
@@ -6275,9 +6282,8 @@ function soundsBlock() {
     h('label', { class: 'ch' }, radios[i], h('span', {}, h('span', { i18n: 'sounds.' + k }), h('span', { class: 'hint', i18n: 'sounds.' + k + '_like' }))),
     h('button', { type: 'button', class: 'btn small ghost', 'aria-label': t('sounds.hear', { kind: t('sounds.' + k) }), onclick: () => hear(k) }, play(), h('span', { i18n: 'sounds.hear_it' })))));
   const all = [box, ...radios], flipped = savesItself(row, all, draw), picked = savesItself(kinds, all, draw);
-  const save = async change => { const error = await saveSounds(change); return error ? notKept(error) : true; };
-  box.addEventListener('change', async () => { const on = box.checked; if (await flipped(box, () => save({ on }))) track('setting_sounds' + (on ? '_on' : '_off')); });
-  radios.forEach(r => r.addEventListener('change', async () => { if (await picked(r, () => save({ kind: r.value }))) track('setting_sound_kind', r.value); }));
+  box.addEventListener('change', async () => { const on = box.checked; if (await flipped(box, () => keepSounds({ on }))) track('setting_sounds' + (on ? '_on' : '_off')); });
+  radios.forEach(r => r.addEventListener('change', async () => { if (await picked(r, () => keepSounds({ kind: r.value }))) track('setting_sound_kind', r.value); }));
   draw();
   const el = h('div', { class: 'soundctl' }, row, h('h3', { class: 'label', i18n: 'settings.sounds_kind' }), kinds);
   el.draw = draw;

@@ -55,9 +55,9 @@ export async function saveSounds(change) {
 // ---------- the Done and Save buttons ----------
 const still = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
 function byItself() { const s = sounds(); if (s.on && !still()) hear(s.kind); }   // never with motion turned off
-let pressed = null;   // the Done or Save pressed last, until its save has worked or something else is pressed
+let pressed = null, by = null;   // the Done or Save pressed last, until its save has worked or something else is pressed; and who pressed
 const finishes = b => b.matches('button:not([aria-pressed]):not([role=tab]):not([aria-selected])') && FINISH.some(k => t(k) === b.textContent.trim());
-const worked = () => { if (pressed) { pressed = null; byItself(); } };
+const worked = () => { if (pressed) { pressed = null; if (by === ctx.member()) byItself(); } };
 // Every message the app shows comes by here (flash)
 export function said(msg, kind) {
   if (/\bbad\b/.test(kind || '')) pressed = null; else if (SAVED.some(k => t(k) === msg)) worked();
@@ -65,7 +65,7 @@ export function said(msg, kind) {
 function onPress(e) {
   const b = e.target.closest && e.target.closest('button,a,summary,label,select,input[type=checkbox],input[type=radio]');
   if (!b) return;
-  if (e.type === 'click' && finishes(b)) { pressed = b; if (sounds().on && !still()) wake(); return; }
+  if (e.type === 'click' && finishes(b)) { pressed = b; by = ctx.member(); if (sounds().on && !still()) wake(); return; }
   const box = pressed && b.closest('dialog');
   if (!(box && !box.contains(pressed))) pressed = null;   // but not in a pop-up that a save asks something in
 }
