@@ -362,9 +362,9 @@ function editBar(form, cancel) {
 // whileLocked: from the press until its answer nothing in the form can be changed or pressed, so there is never a second
 // save, or a change made after the save was read (Tim, 23 Dec: "Lock the form"). Every control is disabled, and inert
 // covers what arrives meanwhile (place results still being looked up).
-async function whileLocked(form, write) {
-  const at = document.activeElement, off = [...form.elements].filter(el => !el.disabled);
-  off.forEach(el => { el.disabled = true; }); form.inert = true;
+async function whileLocked(form, write, free) {   // free: a button that can still be pressed meanwhile
+  const at = document.activeElement, off = [...form.elements].filter(el => !el.disabled && el !== free);
+  off.forEach(el => { el.disabled = true; }); form.inert = !free;
   try { return await write(); } finally {
     off.forEach(el => { el.disabled = false; }); form.inert = false;
     if (form.contains(at)) at.focus({ preventScroll: true });   // a disabled control loses the focus
@@ -999,8 +999,9 @@ async function profileNameView() {
   const photo = imageField({ path: p.avatar_path, mode: 'crop', aspect: 1, round: true, hint: 'profile.photo_frame', choose: 'profile.photo_change', tooBig: 'media.too_big', cantRead: 'media.wrong_kind' });
   photo.querySelector('.error').before(hintFor(photo.querySelector('button'), 'profile.photo_size', null, 'p'));
   const said = h('p', { class: 'notsaved', role: 'alert', hidden: true });
-  let dirty = false, saving = false;
+  let dirty = false, saving = false, cancelled = false;
   const mark = () => { dirty = true; };
+  const cancel = h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => { cancelled = true; dirty = false; nav.go('#/profile'); } });
   const wrong = key => { fieldError(f.handle, t(key)); f.handle.focus(); };
   // Only what was changed here is sent, so what another device changes while this page is open stays.
   const typed = k => k === 'handle' ? cleanHandle(f.handle.value) : k === 'first_name' || k === 'last_name' ? f[k].value.trim() : f[k].value.trim() || null;
@@ -1027,8 +1028,8 @@ async function profileNameView() {
     if (!me || me.id !== uid) return fail(new Error('another member is signed in'));
     saving = true;
     const still = sameMember();
-    await whileLocked(form, city.settled);   // letters that aren't a city yet wait for a list that's on its way
-    if (!still()) return;
+    await whileLocked(form, city.settled, cancel);   // letters that aren't a city yet wait for a list that's on its way
+    if (cancelled || !still()) return;
     if (!city.check()) { saving = false; return form.isConnected ? undefined : fail(new Error('the city was not a pick')); }   // nothing was saved: said even if they've gone on
     const { error, row, old } = await whileLocked(form, save).catch(x => ({ error: x }));
     if (error) {
@@ -1061,7 +1062,7 @@ async function profileNameView() {
     field('profile.company_optional', f.company, 'profile.company_hint'),
     field('profile.city_optional', city, 'cities.closest'),
     said,
-    h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => { dirty = false; nav.go('#/profile'); } }),
+    h('div', { class: 'btns' }, cancel,
       h('button', { type: 'submit', class: 'btn withsax' }, icon('sax'), h('span', { i18n: 'common.save' }))));
   photo.addEventListener('imgchange', mark);
   page(back, h('section', { class: 'card pinned readpage' }, h('h1', { i18n: 'profile.name_heading' }), form));
@@ -1106,7 +1107,6 @@ async function profileCitiesView() {
       Object.assign(me, row); myCards = null; unsure = false;
       flash(t('common.saved'));
       if (nav.live()) shut(true);
-      else if (/^#\/profile\/?$/.test(location.hash) && !document.querySelector('.mypage .editp')) render();   // back on the profile already, drawn with the city from before
       return;
     }
     const error = r.error || new Error('the city was not saved');
