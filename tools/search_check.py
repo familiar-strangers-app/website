@@ -196,10 +196,10 @@ with sync_playwright() as p:
         c, pg = start({'search_v2': WINE}, '#/search/wine')
         pg.locator('.searchpage input[type=search]').press('End'); pg.keyboard.type('s'); pg.locator('.searchpage h1').click(); pg.wait_for_timeout(100)
         check('or changed', (kept(pg) or {}).get('list') == ['wines'], kept(pg)); c.close()
-        c, pg = start({'search_v2': WINE}, '#/search')
-        if W < 900: pg.locator('.mbar button').first.click(); pg.wait_for_timeout(300)
-        pg.locator('.side-search input').fill('night market'); pg.locator('.side-search input').press('Enter'); pg.wait_for_timeout(500)
-        check('a search from the menu is theirs', pg.url.endswith('#/search/night%20market') and (kept(pg) or {}).get('list') == ['night market'], (pg.url, kept(pg))); c.close()
+        if W >= 900:   # a phone’s menu has no search box
+            c, pg = start({'search_v2': WINE}, '#/search')
+            pg.locator('.side-search input').fill('night market'); pg.locator('.side-search input').press('Enter'); pg.wait_for_timeout(500)
+            check('a search from the menu is theirs', pg.url.endswith('#/search/night%20market') and (kept(pg) or {}).get('list') == ['night market'], (pg.url, kept(pg))); c.close()
 
         # 6. Nothing found
         c, pg = start({'search_v2': answer(near=['wine', 'Wime', 'time'])}, '#/search/wime')

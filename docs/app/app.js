@@ -4029,7 +4029,7 @@ function searchView(raw, kindArg, fArg) {
     if (ok) { ans = r.data; if (st.kind !== 'all') items = items.concat((ans.results || {})[st.kind] || []); }
     draw();
     const next = how === 'more' && ok && results.querySelectorAll('.hitrow')[had + (named() ? 1 : 0)];   // Show more has gone: on to the first new row
-    if (next) land(next.matches('a') ? next : next.querySelector('a'));
+    if (next) land(next.matches('a') ? next : next.querySelector('a'), results);
   }
   // One person, by the whole of what was typed, asked beside the search. asked() says which words count: a whole @handle and
   // nothing else today. Nothing else is sent, and only the row for that handle is used.
