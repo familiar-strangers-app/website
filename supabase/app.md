@@ -100,6 +100,21 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     p_name)` sets it (`{status: 'saved'}`, or `'gone'` once confirmed or withdrawn), and `work_email_confirm` copies it to
     the new row. A changed address (`replaces`) copies nothing. On a confirmed row both columns are the member's own update.
   - `private.make_former_member` empties both when the account is deleted.
+- What people do (new-look 103 part 4a, migration `roles_store`). Not `member_roles`, which is what someone may do in the app.
+  - `industry_roles`: the list members pick from: `id`, `name_en`, `name_ja`, `name_es`. Signed-in people read it; no API
+    writes. A pick is kept by id, so a name can be corrected: the English name follows for whoever picked it, and no pick changes.
+  - The main role is the words in `profiles.roles`, as before. `profiles.role_id` is the role on the list they are the
+    English name of, or null for typed words. Saving other words straight on the column empties it (a trigger).
+  - Other roles are in `private.member_other_roles`. One that becomes the main role is taken out of them.
+  - The role at a business is one for each member and business page, kept in `work_emails.title` and
+    `business_members.title`, each with a `role_id`. A save on one work email changes the rest and the team place (triggers).
+    A work email that arrives at a business takes the role the member has set there. `business_members.title_own` is false
+    for words that came with an invite, or from before; they count only until the member sets a role.
+    `private.role_at(member, business)` reads it: work email first, then the team. A work email with no page keeps its own.
+  - `private.role_offers_answered`: a member was asked whether typed words are a role on the list, once for each match.
+    `private.role_listed(words)` is the match: the three names, any capitals and spaces.
+  - Calls, each answering with `my_roles()`: `role_main_set`, `role_other_add`, `role_other_remove`, `role_other_to_main`,
+    `role_business_set`, `role_offer_answer`. Rolled-back test `tools/rollback_tests/roles_store_checks.sql`.
 - work_email_links (new-look 93): each time a work email and a page were linked or unlinked, written by a trigger on
   work_emails (`private.work_email_link_write`), never changed or deleted. `id` gives the order. `action` is `linked` or
   `unlinked`; `how` is `confirm` (picked while adding), `update` (the owner's change), `email_removed`, `page_removed` or
