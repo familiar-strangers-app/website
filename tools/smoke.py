@@ -1218,6 +1218,8 @@ cant('set your own work email or snooze straight', 'cl_c',
 cant('read a connection\'s private details', 'cl_u', "select count(*) into n from public.profile_private where id = b;")
 cant('read a stranger\'s private details', 'cl_c', "select count(*) into n from public.profile_private where id = b;")
 cant('set a connection\'s birthday switch', 'cl_u', "update public.profile_private set birthday_shown = true where id = b;\nget diagnostics n = row_count;")
+cant('read a connection\'s sounds', 'cl_u', "select count(*) into n from public.member_prefs where id = b;")
+cant('write your own sounds straight', 'cl_c', "update public.member_prefs set sound_on = true where id = c;\nget diagnostics n = row_count;")
 cant('write your own birth year straight', 'cl_c', "update public.profile_private set birth_year = 1990 where id = c;\nget diagnostics n = row_count;")
 cant('change a locked date of birth', 'cl_b',
      "update public.profile_private set birth_day = 5, birth_month = 6 where id = b;\n"
@@ -1237,6 +1239,11 @@ for who in ('anon', 'cl_c'):
 
 # plans, part 1 (new-look 81): your own plan, the question asked before something new, and tables nobody reads. That a
 # member still makes a business is the insert into businesses in part 5
+step('my_sounds', f"""{as_('cl_c')}
+if public.my_sounds_save(true, 'funky') = '{{"on": true, "kind": "funky"}}' then ok := ok + 1; else bad := bad || ' | my_sounds_save: not saved'; end if;
+if public.my_sounds() = '{{"on": true, "kind": "funky"}}' then ok := ok + 1; else bad := bad || ' | my_sounds: not what was saved'; end if;
+{as_('cl_b')}
+if public.my_sounds() = '{{"on": false, "kind": "jazzy"}}' then ok := ok + 1; else bad := bad || ' | my_sounds: someone else''s'; end if;""")
 step('my_plan', f"""{as_('cl_c')}
 if public.my_plan() is null then ok := ok + 1; else bad := bad || ' | my_plan: a new member has a plan set by hand'; end if;
 {as_('cl_m')}

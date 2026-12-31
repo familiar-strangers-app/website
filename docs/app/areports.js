@@ -601,7 +601,7 @@ export async function reportsView() {
       const ok = r.state === 'answered' && r.data && r.data.state === 'done';
       const pg = upNow();
       if (!pg) { if (ok) ctx.recount(); return; }
-      if (ok) { pg.isDone(row.id); if (dlg.isConnected && !asks) dlg.close(); pg.heard.textContent = t('reports.marked'); return; }
+      if (ok) { dlg.dispatchEvent(new Event('saved')); pg.isDone(row.id); if (dlg.isConnected && !asks) dlg.close(); pg.heard.textContent = t('reports.marked'); return; }
       console.error(r.error);
       if (pg.status(row.id) === 'done') return;   // saved by another press
       const gone = !!r.error && r.error.code === 'P0002';

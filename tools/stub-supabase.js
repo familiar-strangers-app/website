@@ -760,6 +760,15 @@ const derived = {
   },
   my_table_prefs(a) { return ((S.prefs || {})[a.p_table]) || {}; },
   set_table_prefs(a) { S.prefs = S.prefs || {}; S.prefs[a.p_table] = a.p_prefs; return true; },
+  // the member's sounds (new-look 104 part 3, 20261231100003_sounds.sql), kept by member: S.sounds = { member id: { on, kind } }
+  my_sounds() { return { on: false, kind: 'jazzy', ...(S.sounds || {})[S.session && S.session.user.id] }; },
+  my_sounds_save(a) {
+    if (!S.session) return raised('members only', '42501');
+    const id = S.session.user.id, l = (S.sounds = S.sounds || {}), now = l[id] = { on: false, kind: 'jazzy', ...l[id] };
+    if (a.p_on != null) now.on = a.p_on;
+    if (a.p_kind != null) now.kind = a.p_kind;
+    return { ...now };
+  },
   my_following_page(a) {
     const f = S.rpc.my_following || {}, all = (a.section === 'people' ? f.people : f.businesses) || [], off = a.off || 0, lim = a.lim || 50;
     return { items: all.slice(off, off + lim), more: all.length > off + lim, total: all.length };
