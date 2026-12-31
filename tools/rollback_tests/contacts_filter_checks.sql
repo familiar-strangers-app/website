@@ -1,4 +1,4 @@
--- Checks for 20270101030000_contacts_filter.sql (new-look 105 part 1): several picks under one heading of the Contacts filter, and a count
+-- Checks for 20261231221523_contacts_filter.sql (new-look 105 part 1): several picks under one heading of the Contacts filter, and a count
 -- beside every choice.
 -- Lee's contacts: Ana, Ted, Jo and Kit connected; Mia saved, seen in full; Hid saved, not seen in full; Pia, who asked Lee; Ben,
 -- not on the app. Oda is another member, with a list of her own that has Ana on it.
