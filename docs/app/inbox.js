@@ -153,7 +153,7 @@ function teamInvite(m, v) {
   const inv = v.invite(m), b = m.business || {}, said = h('p', { class: 'warn', role: 'alert', hidden: true });
   const say = (text, cls) => v.end(h('p', { class: cls || 'typed small', role: 'status', text }));
   const answer = accept => async e => {
-    const btns = [...e.target.closest('.btns').querySelectorAll('button')];
+    const btns = [...e.target.closest('.btns').querySelectorAll('button:not(.msgdone)')];
     btns.forEach(x => { x.disabled = true; }); said.hidden = true;
     const r = await answerTeam(v.me, inv.id, accept);
     if (!v.me.still()) return;

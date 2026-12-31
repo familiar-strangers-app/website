@@ -136,10 +136,13 @@ with sync_playwright() as p:
 
         # ---- Done, the Done tab, Put back ----
         ctx, pg = start(all_kinds())
+        # what the Done button's sound goes by (sound.js): 'saved', fired round the button that was pressed, once it has saved
+        pg.evaluate("() => { const b = document.querySelector('.msg[data-id=\"18\"] .msgdone'); window.__sang = 0; document.addEventListener('saved', e => { if (e.target.contains(b)) window.__sang++; }, true); }")
         pg.evaluate("window.__hold = { inbox_done: 1 }"); row(pg, 18).locator('.msgdone').click(); pg.wait_for_timeout(60)
         check(18 not in ids(pg) and number(pg) == 4, 'Done: it goes at once, before the answer', [ids(pg), number(pg)])
         check(pg.evaluate("document.activeElement.closest('.msg') && document.activeElement.closest('.msg').dataset.id") == '16', 'the focus goes to the next one')
         pg.evaluate("window.__release('inbox_done')"); pg.wait_for_timeout(300)
+        check(pg.evaluate('window.__sang') == 1, 'and the sound’s signal comes once it has saved', pg.evaluate('window.__sang'))
         check(sent(pg, 'inbox_done') == [{'p_id': 18, 'p_on': True}] and 18 not in ids(pg) and number(pg) == 4, 'saved, once', sent(pg, 'inbox_done'))
         go(pg, 'done')
         check(ids(pg) == [18] and row(pg, 18).locator('.msgdone').inner_text().strip() == 'Put back' and face(row(pg, 18), 'backgroundColor') == GREY, 'the Done tab has it, unread still, with Put back', ids(pg))
@@ -227,6 +230,7 @@ with sync_playwright() as p:
         ctx, pg = start(all_kinds())
         row(pg, 20).locator('.msgline').click(); pg.wait_for_timeout(300); pane = pg.locator('.msgpane'); pane.locator('.withsax').first.click(); pg.wait_for_timeout(500)
         check(sent(pg, 'team_invite_answer') == [{'p_invite': 'ti1', 'p_accept': True}] and WORDS['en']['team.accepted'].replace('{business}', 'Box Brats') in text(pane) and pane.locator('button', has_text='Decline').count() == 0, 'Accept: once, and it says so in place of the buttons', text(pane))
+        check(pane.locator('.msgdone:visible').is_enabled(), 'and Done can still be pressed')
         shot(pg, 'inbox-open-accepted')
         go(pg, 'everything'); check(20 not in ids(pg), 'answered, it’s Done', ids(pg)); go(pg, 'done')
         check(ids(pg) == [20] and button(pg, 20) == [] and 'Not answered' not in label(pg, 20), 'with no button')
