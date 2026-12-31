@@ -7,6 +7,7 @@
 #  - someone who isn't an admin is sent back to the business page
 # python3 tools/bizinbox_check.py [width]
 from chrome import CHROME, BASE
+from fake_audio import FAKE, ON, PLAYED
 from playwright.sync_api import sync_playwright
 import json, sys, copy
 src = open('tools/ui_check.py').read().split('W=int')[0]
@@ -49,8 +50,9 @@ with sync_playwright() as p:
     check('admins see the Inbox with a count on the dashboard', inbox.locator('a[href="#/b/disco/inbox"]').count() == 1 and '1 new' in inbox.inner_text(), inbox.inner_text() if inbox.count() else '')
     errs.extend(pe); ctx.close()
 
-    # the inbox
-    ctx, pg, pe = open_page(b, m, '#/b/disco/inbox')
+    # the inbox, with sound on (new-look 104 part 3)
+    m['sounds'] = {m['session']['user']['id']: ON}
+    ctx, pg, pe = open_page(b, m, '#/b/disco/inbox'); pg.evaluate(FAKE)
     pg.wait_for_selector('.dt [data-id], .dt-empty', timeout=5000); pg.wait_for_timeout(300)
     txt = pg.locator('main').inner_text()
     check('asks the paged reader for open items, newest first', (rpcs(pg, 'business_inbox_page') or [{}])[-1] == {'p_business': biz['id'], 'p_status': 'open', 'p_kind': None, 'p_q': None,
@@ -72,6 +74,7 @@ with sync_playwright() as p:
     check('add note calls the database', rpcs(pg, 'business_inbox_note') == [{'p_item': 'i1', 'p_body': 'Called them back'}], rpcs(pg, 'business_inbox_note'))
     pg.locator('.dt-panel .btns button', has_text='Done').click(); pg.wait_for_timeout(500)
     check('mark done calls the database', rpcs(pg, 'business_inbox_handle') == [{'p_item': 'i1', 'p_on': True}], rpcs(pg, 'business_inbox_handle'))
+    check('... and plays one', pg.evaluate(PLAYED) == 1, pg.evaluate(PLAYED))
     pg.locator('.dt-close').click(); pg.wait_for_timeout(200)
     pg.locator('.dt [data-id="i1"] .dt-tick').check(); pg.wait_for_timeout(200)
     check('bulk bar: Mark 1 done', pg.locator('.dt-bar [data-bulk="done"]').inner_text() == 'Mark 1 done', pg.locator('.dt-bar').inner_text())

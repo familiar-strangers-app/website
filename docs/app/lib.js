@@ -1,6 +1,6 @@
 import { createClient } from './vendor/supabase-js-2.49.4.js';
-import { t, locale } from './i18n.js?v=20261231162518';
-import { nextMember, sameMember } from './db.js?v=20261231162518';
+import { t, locale } from './i18n.js?v=20261231171209';
+import { nextMember, sameMember } from './db.js?v=20261231171209';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
@@ -373,7 +373,7 @@ export function appDialog({ title, body, ok, danger, submit, cls, returnTo, butt
       try { r = submit ? await submit() : true; } catch (err) { console.error(err); r = 'common.error'; }
       busy = false; okBtn.removeAttribute('aria-busy');
       if (!dlg.isConnected) return;   // left while it ran
-      if (r === true) { okd = true; dlg.close(); } else if (r) say(r);
+      if (r === true) { okd = true; dlg.dispatchEvent(new Event('saved')); dlg.close(); } else if (r) say(r);
     } }, h('h2', { id, text: title }), body, msg,
       h('div', { class: 'btns' }, okLast ? null : okBtn, ...(buttons || []), cancel ? h('button', { type: 'button', class: 'btn small ghost', text: cancel === true ? t('common.cancel') : cancel, onclick: () => { if (!held()) dlg.close(); } }) : null, okLast ? okBtn : null));
     const dlg = h('dialog', { class: 'chooser appdialog' + (cls ? ' ' + cls : ''), 'aria-labelledby': id }, form);

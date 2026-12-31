@@ -1,29 +1,30 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20261231162518';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261231162518';
-import { read, sendSame, sameMember, temporary } from './db.js?v=20261231162518';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261231162518';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261231162518';
-import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20261231162518';
-import { placePicker } from './places.js?v=20261231162518';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261231162518';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261231162518';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261231162518';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261231162518';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261231162518';
-import { businessWireSection } from './wire_biz.js?v=20261231162518';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261231162518';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261231162518';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261231162518';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261231162518';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261231162518';
-import { addPeopleButton } from './bizimport.js?v=20261231162518';
-import { noteDoor } from './doors.js?v=20261231162518';
-import { pubHeader, withNode, dayMonth, deletedOn, fullDay } from './pubhead.js?v=20261231162518';
-import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20261231162518';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20261231171209';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261231171209';
+import { read, sendSame, sameMember, temporary } from './db.js?v=20261231171209';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261231171209';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261231171209';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20261231171209';
+import { placePicker } from './places.js?v=20261231171209';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261231171209';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261231171209';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261231171209';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261231171209';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261231171209';
+import { businessWireSection } from './wire_biz.js?v=20261231171209';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261231171209';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261231171209';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261231171209';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261231171209';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261231171209';
+import { addPeopleButton } from './bizimport.js?v=20261231171209';
+import { noteDoor } from './doors.js?v=20261231171209';
+import { pubHeader, withNode, dayMonth, deletedOn, fullDay } from './pubhead.js?v=20261231171209';
+import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20261231171209';
+import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20261231171209';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261231162518';
+const STAMP = '20261231171209';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -49,6 +50,7 @@ function flash(msg, kind, ms = 3500) {
   const el = h('p', { class: 'flash ' + (kind || ''), role: 'status', text: msg });
   (showing || document.body).append(el);   // an open card is over everything else, so it's said in there
   setTimeout(() => el.remove(), ms);
+  said(msg, kind);   // "Saved", after a Done or Save: the flourish, for whoever has sound on (sound.js)
 }
 // What an invite to an event says afterwards. When it names people left out (an event in the app only), it stays long
 // enough to read the names.
@@ -119,6 +121,8 @@ const navItem = (href, key, ic, on, extra) => h('a', { href, class: 'nav-item' +
 const navGroup = (key, ...items) => [h('p', { class: 'navgroup', i18n: key }), ...items];
 const navHelp = () => navItem('#/help', 'nav.help', 'help', route()[0] === 'help');
 const navBack = () => h('a', { href: '#/profile', class: 'side-back', onclick: closeDrawer }, icon('back', 18), h('span', { text: t('nav.back_to', { name: fullName(me) }) }));
+// ...and in the two menus that start with it, on a computer, the speaker at its right (elsewhere it's beside the app's name)
+const navBackRow = () => h('div', { class: 'side-backrow' }, navBack(), speaker('.side-backrow'));
 const navNav = (...items) => h('nav', { 'aria-label': t('nav.menu'), class: 'side-nav' }, ...items);
 // The end of the member's menu and of the app owner's account's: the language, the account switch, Sign out, small print
 const navEnd = () => [h('div', { class: 'side-meta' }, langPicker(), switchItem(adm), h('button', { class: 'link', onclick: signOut, i18n: 'nav.signout' })), legalLinks()];
@@ -126,6 +130,35 @@ const navEnd = () => [h('div', { class: 'side-meta' }, langPicker(), switchItem(
 function navLogo(b, size) {
   return mediaUrl(b.logo_path) ? logoBox(b.logo_path, b.name, size) : h('span', { class: 'logo ' + size, 'aria-hidden': 'true',
     text: (b.name || '?').trim().split(/\s+/).slice(0, 2).map(w => [...w][0] || '').join('').toUpperCase() });
+}
+// The speaker at the top of every menu (new-look 104 part 3): one setting with the switch in Settings. A save that fails
+// leaves it as it was and says so under the row it's in, or by the ordinary message when that's no longer on screen.
+Object.assign(ICONS, { speaker: 'M3 9v6h4l5 4V5L7 9z', speakeroff: 'M3 9v6h4l5 4V5L7 9zM15.5 9l6 6M21.5 9l-6 6', waves: 'M15.5 9.2a4 4 0 0 1 0 5.6M18.3 6.4a8 8 0 0 1 0 11.2' });
+// Saves a change to it: true when it worked, false when it didn't, null when there's nothing to say here (notKept, or
+// whoever pressed has gone and someone else may be signed in)
+async function keepSounds(change) {
+  const mine = sameMember(), error = await saveSounds(change);
+  return !mine() ? null : error ? notKept(error) : true;
+}
+function speaker(row) {
+  let note = null;
+  const b = h('button', { type: 'button', class: 'iconbtn speaker', onclick: async () => {
+    if (b.getAttribute('aria-busy')) return;
+    note = note || notSavedNote(b.closest(row)); note.clear();
+    b.setAttribute('aria-busy', 'true');
+    const ok = await keepSounds({ on: !sounds().on });
+    b.removeAttribute('aria-busy');
+    if (ok === false) { if (b.isConnected && matchMedia('(max-width:899px)').matches && !document.body.classList.contains('drawer')) flash(t('common.error'), 'bad'); else note.show(b); }   // a phone's menu, shut
+    else if (ok) track('setting_sounds' + (sounds().on ? '_on' : '_off'));
+  } });
+  b.draw = () => {
+    const { on } = sounds(), ic = icon(on ? 'speaker' : 'speakeroff', 20);
+    if (on) { const waves = icon('waves').firstChild; waves.setAttribute('class', 'waves'); ic.append(waves); }
+    b.setAttribute('aria-label', t(on ? 'sounds.turn_off' : 'sounds.turn_on')); b.title = t(on ? 'sounds.is_on' : 'sounds.is_off');
+    b.replaceChildren(ic);
+  };
+  b.draw();
+  return b;
 }
 function navSearch() {
   let q0 = ''; if (route()[0] === 'search') { try { q0 = decodeURIComponent(route()[1] || ''); } catch (e) {} }
@@ -138,7 +171,7 @@ function sidebar() {
   frameDrawn = frameKey();
   return h('aside', { class: 'side for-' + kind + (kind === 'admin' && adm.backoffice ? ' for-owner' : ''), id: 'side' },
     h('div', { class: 'side-top' }, h('button', { type: 'button', class: 'iconbtn sq side-close', 'aria-label': t('common.close'), onclick: closeDrawer }, icon('x', 18)),
-      h('a', { href: '../', class: 'dymo' }, t('app.title'))),
+      h('a', { href: '../', class: 'dymo' }, t('app.title')), speaker('.side-top')),
     ...(kind === 'admin' ? adminMenu() : kind === 'biz' ? bizMenu(openBiz()) : memberMenu()));
 }
 
@@ -165,7 +198,7 @@ function memberMenu() {
 function bizMenu({ b, mode }) {
   const at = {}; bizSections(b).forEach(s => { at[s.key] = s; });
   const item = (key, label, ic) => at[key] ? navItem(at[key].href, label, ic, key === mode || at[key].modes.includes(mode)) : null;
-  return [navBack(), h('div', { class: 'side-biz' }, navLogo(b, 'side-logo'), h('strong', { text: b.name })), navSearch(),
+  return [navBackRow(), h('div', { class: 'side-biz' }, navLogo(b, 'side-logo'), h('strong', { text: b.name })), navSearch(),
     navNav(navItem('#/b/' + b.handle + '/manage', 'nav.biz_page', 'building', mode === 'manage'),
       item('team', 'dash.team', 'key'), item('contacts', 'nav.biz_contacts', 'contacts'), item('inbox', 'biz.inbox', 'inbox'),
       ...navGroup('nav.g_we_run', item('events', 'dash.events', 'events'), item('promos', 'nav.biz_wires', 'wire'))),
@@ -194,7 +227,7 @@ function adminMenu() {
   const cur = r !== 'admin' ? '' : a === 'wire' ? ({ claims: 'claims', cover: 'cover', covers: 'cover', tastemakers: 'taste' }[b] || 'pen')
     : ['flags', 'roles', 'blocked', 'private', 'feedback', 'reports', 'stats', 'jobs'].includes(a) ? a : 'join';
   const item = (id, to, key, ic, extra) => navItem('#/admin' + to, key, ic, cur === id, extra);
-  return [adm.backoffice ? null : navBack(), h('p', { class: 'side-label', i18n: 'nav.admin' }),
+  return [adm.backoffice ? null : navBackRow(), h('p', { class: 'side-label', i18n: 'nav.admin' }),
     navNav(...navGroup('nav.g_people', item('join', '', 'admin.heading', 'contacts'), item('flags', '/flags', 'aflags.heading', 'flag'), item('roles', '/roles', 'roles.heading', 'star'),
         item('blocked', '/blocked', 'blocked.heading', 'blocked'), adm.backoffice ? item('private', '/private', 'admin.private_heading', 'lock') : null),
       ...navGroup('nav.wire', item('pen', '/wire', 'wire.pen', 'wire'), item('claims', '/wire/claims', 'aclaims.heading', 'claim'), item('cover', '/wire/cover', 'cover.heading', 'cover'),
@@ -222,7 +255,7 @@ function redrawFrame(side) {
   if (box && newBox) newBox.value = box.value;
   side.replaceWith(now);
   const newBar = phoneBar(); if (bar) bar.replaceWith(newBar);
-  const to = inSide ? (at === box && newBox) || now.querySelector('.side-nav a') : inBar ? newBar.querySelector('.menu') : null;
+  const to = inSide ? (at === box && newBox) || (at.matches('.speaker') && [...now.querySelectorAll('.speaker')].find(b => b.getClientRects().length)) || now.querySelector('.side-nav a') : inBar ? newBar.querySelector('.menu') : null;
   if (to) to.focus({ preventScroll: true });
 }
 
@@ -295,7 +328,7 @@ function navBiz() {
 
 // Edit screens: once something changes, Save and Cancel stay pinned at the top,
 // and leaving without saving asks first. A form fires 'saved' once its save has gone
-// through, so a slow save never counts as unsaved; page() drops the guard of the screen
+// through, so a slow save never counts as unsaved, and so the Save pinned here can be heard (sound.js); page() drops the guard of the screen
 // it replaces, so a screen shown without a hash change can't inherit it. It fires 'notsaved' when Save stopped before
 // saving anything (a warning cancelled), so leaving asks again, and 'saving' when the save starts later than Save was
 // pressed (a warning read and confirmed), so the time spent reading doesn't count as saving.
@@ -5242,7 +5275,7 @@ async function eventsView() {
     h('form', { onsubmit: async e => {
       e.preventDefault();
       const { data, error } = await sb.from('my_log_events').insert({ name: lf.name.value.trim(), happened_on: lf.date.value, place: lf.place.value.trim() || null }).select('id').single();
-      if (error) return fail(error); track('log_event_add'); location.hash = '#/log/' + data.id;
+      if (error) return fail(error); track('log_event_add'); e.target.dispatchEvent(new Event('saved')); location.hash = '#/log/' + data.id;
     } }, field('log.name', lf.name), h('div', { class: 'row' }, field('log.date', lf.date), field('log.place', lf.place)),
       h('button', { class: 'btn', i18n: 'log.create' })));
 
@@ -6045,7 +6078,7 @@ async function businessView(handle, mode) {
   }
   if (mode === 'new-event' && isAdmin) {
     return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.new' }), h('p', { class: 'hint', text: b.name }),
-      eventForm(null, async row => {
+      eventForm(null, async (row, form) => {
         const rep = row._repeat, until = row._until, m = row._media; delete row._repeat; delete row._until; delete row._media;
         const withMedia = async (prefix, id, table) => {
           try {
@@ -6061,13 +6094,13 @@ async function businessView(handle, mode) {
             start_time: pad(st.getHours()) + ':' + pad(st.getMinutes()), duration_minutes: Math.min(1440, Math.max(15, Math.round((en - st) / 60000))),
             every_weeks: rep, starts_on: isoDay(st), ends_on: until, look: row.look, poster_line: row.poster_line }).select('id').single();
           if (error) return fail(error);
-          await withMedia('s', sr.id, 'event_series');
+          await withMedia('s', sr.id, 'event_series'); form.dispatchEvent(new Event('saved'));
           const { data: first } = await sb.from('events').select('id').eq('series_id', sr.id).order('starts_at').limit(1);
           location.hash = first && first[0] ? '#/event/' + first[0].id : '#/b/' + b.handle; return;
         }
 
         const { data, error } = await sb.from('events').insert(Object.assign(row, { host_id: me.id, business_id: b.id })).select('id').single();
-        if (error) return fail(error); track('event_create', data.id); await withMedia('e', data.id, 'events'); location.hash = '#/event/' + data.id; }, b),
+        if (error) return fail(error); track('event_create', data.id); await withMedia('e', data.id, 'events'); form.dispatchEvent(new Event('saved')); location.hash = '#/event/' + data.id; }, b),
       h('p', {}, h('a', { href: '#/b/' + b.handle + '/manage', i18n: 'common.cancel' }))));
   }
 
@@ -6308,7 +6341,7 @@ async function bizNotesDialog(b, r, { changed, returnTo }) {
         if (error.code === '22023') return /date/.test(error.message || '') ? 'bizn.date_future' : 'bizn.length';
         return { P0002: 'bizn.not_on_list', P0001: 'bizn.left_error', 42501: 'bizn.not_allowed' }[error.code] || 'bizn.save_failed';
       }
-      track('biz_note_add');
+      track('biz_note_add'); ta.form.dispatchEvent(new Event('saved'));   // the pop-up stays open
       ta.value = ''; ta.dispatchEvent(new Event('input')); day.value = today;
       await load(); await changed();
       ta.focus();
@@ -6582,7 +6615,7 @@ const INBOX_KINDS = ['wire_note', 'wire_claim', 'board_mention'];
 const claimWaiting = it => it.kind === 'wire_claim' && it.claim && !it.claim.consent && ['waiting', 'needs_admin'].includes(it.claim.status);
 async function inboxHandle(items, on) {
   for (const it of items) { const { error } = await sb.rpc('business_inbox_handle', { p_item: it.id, p_on: on }); if (error) { fail(error); return false; } }
-  if (on) track('biz_inbox_handled', items.length === 1 ? items[0].kind : String(items.length));
+  if (on) { track('biz_inbox_handled', items.length === 1 ? items[0].kind : String(items.length)); document.dispatchEvent(new Event('saved')); }
   return true;
 }
 function businessInboxView(b) {
@@ -6924,8 +6957,28 @@ async function workEmailConfirmView(token) {
 }
 
 // ---------- settings: account, privacy, card links, delete ----------
+// Sounds (new-look 104 part 3): the switch, one setting with the speaker in the menu, and the three kinds. The button beside
+// each plays it, with sound on or off.
+function soundsBlock() {
+  const [box, row] = switchParts(t('settings.sounds_play'), false, t('settings.sounds_hint'));
+  const radios = SOUND_KINDS.map(k => h('input', { type: 'radio', name: 'sound_kind', value: k }));
+  const draw = () => { const s = sounds(); box.checked = s.on; radios.forEach(r => { r.checked = r.value === s.kind; }); };
+  const play = () => { const i = icon('play', 12); i.firstChild.setAttribute('d', 'M5 3l16 9-16 9z'); return i; };
+  const kinds = h('div', { role: 'radiogroup', 'aria-label': t('settings.sounds_kind') }, SOUND_KINDS.map((k, i) => h('div', { class: 'soundkind' },
+    h('label', { class: 'ch' }, radios[i], h('span', {}, h('span', { i18n: 'sounds.' + k }), h('span', { class: 'hint', i18n: 'sounds.' + k + '_like' }))),
+    h('button', { type: 'button', class: 'btn small ghost', 'aria-label': t('sounds.hear', { kind: t('sounds.' + k) }), onclick: () => hear(k) }, play(), h('span', { i18n: 'sounds.hear_it' })))));
+  const all = [box, ...radios], flipped = savesItself(row, all, draw), picked = savesItself(kinds, all, draw);
+  box.addEventListener('change', async () => { const on = box.checked; if (await flipped(box, () => keepSounds({ on }))) track('setting_sounds' + (on ? '_on' : '_off')); });
+  radios.forEach(r => r.addEventListener('change', async () => { if (await picked(r, () => keepSounds({ kind: r.value }))) track('setting_sound_kind', r.value); }));
+  draw();
+  const el = h('div', { class: 'soundctl' }, row, h('h3', { class: 'label', i18n: 'settings.sounds_kind' }), kinds);
+  el.draw = draw;
+  return el;
+}
+
 async function settingsView() {
   const nav = here(), { page } = nav;
+  readSounds();   // changed on another device since the app opened: the switch follows when it answers
   const saveCol = async (col, on) => {
     const { error } = await sb.from('profiles').update({ [col]: on }).eq('id', me.id);
     if (error) return notKept(error);
@@ -7001,7 +7054,8 @@ async function settingsView() {
           switchRow(t('settings.birthday_shown'), priv && priv.birthday_shown, saveBirthdayShown, birthdayHint),
           label('bizlinks.heading'), await listSettingsBlock(),
           h('a', { class: 'setlink', href: '#/contacts/blocked/settings' }, h('span', { i18n: 'block.list' }), icon('next', 16))),
-        h('div', { id: 'emails' }, h('h2', { i18n: 'settings.emails' }), await hearFromBlock(email))),
+        h('div', { id: 'emails' }, h('h2', { i18n: 'settings.emails' }), await hearFromBlock(email),
+          h('h2', { i18n: 'settings.sounds' }), soundsBlock())),
       h('div', { class: 'settwo' },
         h('div', {}, h('h2', { i18n: 'settings.links' }), links),
         h('div', {}, h('h2', { i18n: 'settings.delete_heading' }),
@@ -7340,6 +7394,7 @@ async function loadMe() {
   if (ok2) { priv = r2.data; privLoaded = true; }
   myCards = null; myBiz = undefined; myBizAt = 0;
   if (!me) return;
+  readSounds();   // nothing waits for it: until it answers, and if it can't, sound is off
   const rest = moreReads = Promise.all([adminStatus(), loadMyWork()]).then(([a]) => { if (moreReads !== rest) return; moreReads = null; adm = a; isAdmin = !!a.unlocked; });
   if (!cardNext()) return rest;
   // a card is opening and needs neither: it isn't held up. If this turns out to be the office account, the card is drawn
@@ -7458,6 +7513,9 @@ initBoards({ here, fail, flash, me: () => me, isAdmin: () => isAdmin, noteCount:
 initWire({ here, fail, flash, me: () => me, newPromo: () => startButton('promo') });
 initWireSender({ here, fail, flash, me: () => me });
 initWireEditor({ here, fail, flash, me: () => me });
+initSounds({ member: () => session && me && !held ? session.user.id : null, read: () => read(s => sb.rpc('my_sounds').abortSignal(s)),
+  save: (on, kind) => sb.rpc('my_sounds_save', { p_on: on, p_kind: kind }),
+  changed: () => document.querySelectorAll('.speaker, .soundctl').forEach(el => el.draw()) });
 const appAdmin = () => isAdmin;   // businessView has its own isAdmin (admin of that business)
 
 // ---------- the route table (ticket 10) ----------
@@ -7589,11 +7647,11 @@ const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions
   rpc: askFirst(adminAwake, rpcTwice) };
 function rpcWithin(fn, args, signal) { return sb.rpc(fn, args).abortSignal(signal); }   // for db.js's read and sendSame, which end a slow try
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261231162518'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261231171209'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261231162518'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261231171209'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
-  areports: { load: () => import('./areports.js?v=20261231162518'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
+  areports: { load: () => import('./areports.js?v=20261231171209'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
     here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {

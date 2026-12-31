@@ -68,7 +68,7 @@ with sync_playwright() as p:
     note = lambda: pg.locator('main .notsaved')
     check('the middle one is picked, and the switch is off', state() == (['exact'], False, True), state())
     CHOICES = '[aria-label="Who can find you"]'
-    check('the three choices are read out together under the heading, without the switch', pg.locator(f'main .findctl {CHOICES} input').count() == 3 and pg.get_by_role('radio').count() == 3)
+    check('the three choices are read out together under the heading, without the switch', pg.locator(f'main .findctl {CHOICES} input').count() == 3 and pg.locator('main .findctl').get_by_role('radio').count() == 3)
     flip()
     check('the switch saves at once, and only itself', last() == {'find_by_email': True} and state() == (['exact'], True, True), (writes(pg, 'update'), state()))
     pick('anyone')

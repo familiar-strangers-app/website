@@ -1,12 +1,12 @@
 // App admin → Reports (new-look 58 part 3): what members report about each other. The app owner's account only: a staff
 // admin has no line in the menu and is sent to Join requests, as from Private events. app.js loads this file with
 // import() once the page opens, after the code check.
-import './release.js?v=20261231162518';   // first: stops here if this file is from a newer release than the app that asked
-import { appDialog, h, icon, land, skipDoubleTap } from './lib.js?v=20261231162518';
-import { t, locale } from './i18n.js?v=20261231162518';
-import { avatar } from './media.js?v=20261231162518';
-import { read, sameMember, sendSame } from './db.js?v=20261231162518';
-import { dayMonth, shortTime, deletedOn, fullDay } from './pubhead.js?v=20261231162518';
+import './release.js?v=20261231171209';   // first: stops here if this file is from a newer release than the app that asked
+import { appDialog, h, icon, land, skipDoubleTap } from './lib.js?v=20261231171209';
+import { t, locale } from './i18n.js?v=20261231171209';
+import { avatar } from './media.js?v=20261231171209';
+import { read, sameMember, sendSame } from './db.js?v=20261231171209';
+import { dayMonth, shortTime, deletedOn, fullDay } from './pubhead.js?v=20261231171209';
 
 // From app.js: { rpc, here, flash, andList, isAdmin, isOffice, openReports, recount, guard }. rpc(fn, args, signal) is the database call
 // behind the 30-minute idle check: never import the client here. openReports(n) is the number beside Reports in the menu
@@ -603,7 +603,7 @@ export async function reportsView() {
       const ok = r.state === 'answered' && r.data && r.data.state === 'done';
       const pg = upNow();
       if (!pg) { if (ok) ctx.recount(); return; }
-      if (ok) { pg.isDone(row.id); if (dlg.isConnected && !asks) dlg.close(); pg.heard.textContent = t('reports.marked'); return; }
+      if (ok) { dlg.dispatchEvent(new Event('saved')); pg.isDone(row.id); if (dlg.isConnected && !asks) dlg.close(); pg.heard.textContent = t('reports.marked'); return; }
       console.error(r.error);
       if (pg.status(row.id) === 'done') return;   // saved by another press
       const gone = !!r.error && r.error.code === 'P0002';

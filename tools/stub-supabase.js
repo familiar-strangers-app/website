@@ -122,6 +122,8 @@ function q(table) {
     // window.__slow = { table: ms } holds that table's single() reply back, like a slow connection
     single() { const res = err && err.code ? { data: null, error: err } : { data: rows[0] || null, error: null }, ms = (window.__slow || {})[table]; return answer(ms ? new Promise(r => setTimeout(() => r(res), ms)) : Promise.resolve(res), table); },
     insert(r) { (window.__writes = window.__writes || []).push({ table, op: 'insert', r });
+      // window.__refuse = { table: true } refuses an insert or an update there, nothing stored
+      if (hangs(window.__refuse, table)) { err = { code: '08006', message: 'network' }; return api; }
       if (window.__failNext > 0) { window.__failNext--; err = { message: 'network' }; return api; }
       // the daily request limit's trigger (tickets 15 and 16): a request inserted straight into connections counts too
       // "rsvp yourself" (20261221045728_hidden_events_follow.sql): never on a hidden event the caller can't read
@@ -138,7 +140,7 @@ function q(table) {
       if (table === 'businesses' && r.created_by) (S.tables.business_members = S.tables.business_members || []).push({ business_id: rows[0].id, profile_id: r.created_by, role: 'admin' });
       return api; },
     update(r) { r = r && Object.fromEntries(Object.entries(r).filter(([, v]) => v !== undefined));   // as JSON sends it: an undefined value isn't sent
-      (window.__writes = window.__writes || []).push({ table, op: 'update', r }); pending = r; if (r && Object.prototype.hasOwnProperty.call(r, 'id')) { window.__badUpdate = table; console.error('update sends id on ' + table); } return api; }, upsert(r) {
+      (window.__writes = window.__writes || []).push({ table, op: 'update', r }); if (hangs(window.__refuse, table)) { err = { code: '08006', message: 'network' }; return api; } pending = r; if (r && Object.prototype.hasOwnProperty.call(r, 'id')) { window.__badUpdate = table; console.error('update sends id on ' + table); } return api; }, upsert(r) {
       if (table === 'profile_story') return answer(Promise.resolve({ error: storySave(r) }), 'save profile_story');
       // window.__upsertFail = { table: true } (or a number: the next n) refuses the save: it was sent, and nothing is stored
       if (hangs(window.__upsertFail, table)) { (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: { message: 'network' } }); }
@@ -770,6 +772,15 @@ const derived = {
   },
   my_table_prefs(a) { return ((S.prefs || {})[a.p_table]) || {}; },
   set_table_prefs(a) { S.prefs = S.prefs || {}; S.prefs[a.p_table] = a.p_prefs; return true; },
+  // the member's sounds (new-look 104 part 3, 20261231040257_sounds.sql), kept by member: S.sounds = { member id: { on, kind } }
+  my_sounds() { return { on: false, kind: 'jazzy', ...(S.sounds || {})[S.session && S.session.user.id] }; },
+  my_sounds_save(a) {
+    if (!S.session) return raised('members only', '42501');
+    const id = S.session.user.id, l = (S.sounds = S.sounds || {}), now = l[id] = { on: false, kind: 'jazzy', ...l[id] };
+    if (a.p_on != null) now.on = a.p_on;
+    if (a.p_kind != null) now.kind = a.p_kind;
+    return { ...now };
+  },
   my_following_page(a) {
     const f = S.rpc.my_following || {}, all = (a.section === 'people' ? f.people : f.businesses) || [], off = a.off || 0, lim = a.lim || 50;
     return { items: all.slice(off, off + lim), more: all.length > off + lim, total: all.length };
@@ -1520,7 +1531,7 @@ function rpcAnswer(name, args) {
       if (!knows(name) || (S.noHolds && HOLD_FNS.includes(name))) return Promise.resolve({ data: null, error: noFn(name).__error });   // no such function (ticket 07)
       // window.__rpcError = { fn: { code, message, status } } answers that function with that error and HTTP status (a 401, say)
       if ((window.__rpcError || {})[name]) { const e = window.__rpcError[name]; return Promise.resolve({ data: null, error: { code: e.code, message: e.message }, status: e.status }); }
-      const counted = window.__rpcFail > 0 && name !== 'my_hold';   // read beside every page as the app opens: it would use up the count
+      const counted = window.__rpcFail > 0 && !['my_hold', 'my_sounds'].includes(name);   // read beside every page as the app opens: they would use up the count
       if (counted || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (counted) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
       if (S.oldDb || (window.__oldInvites && /^(invite_people_to_event|board_invite_people)$/.test(name))) { const o = beforeBatch3(name, args || {});
         if (o) return Promise.resolve(o); }
