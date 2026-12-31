@@ -243,7 +243,7 @@ if not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 # whose row the reader can't see and that has no entry here stops the build (working-notes 12). An entry that is here
 # but out of date can't be caught that way, and `--diff main` can't see it either: it lists every write whose row it
 # can't read, and their entries here have to be checked by hand.
-PROFILE = 'handle first_name last_name aka city roles company linkedin locale avatar_path searchable card_photo auto_accept find_level find_by_handle find_by_email'   # searchable and find_by_handle: only older copies of the app send them
+PROFILE = 'handle first_name last_name aka city city_id roles company linkedin locale avatar_path searchable card_photo auto_accept find_level find_by_handle find_by_email'   # searchable and find_by_handle: only older copies of the app send them
 EXTRA = {('profiles', 'insert'): 'id onboard_started_at ' + PROFILE,
          ('profiles', 'update'): PROFILE + ' pass_on',
          ('conversations', 'insert'): 'owner body happened_on event_id log_event_id', ('conversations', 'update'): 'body happened_on event_id log_event_id updated_at',
@@ -590,6 +590,15 @@ add("do $smoke$",
 
 TODAY = 'current_date'
 w_update('profiles', 'cl_m', 'id = m')
+# new-look 65c: the main city, picked (the city and its link) and as an older page sends it (the city alone); the list it's picked from
+step('a main city', f"""{as_('cl_m')}
+update public.profiles set city = k.name, city_id = k.id from public.cities k where k.name = 'Lima' and k.main and profiles.id = m;
+if exists (select 1 from public.profiles where id = m and city = 'Lima' and city_id is not null and country_code = 'PE') then ok := ok + 1; else bad := bad || ' | a main city: picked, not linked'; end if;
+update public.profiles set city = 'Tokyo' where id = m;
+if exists (select 1 from public.profiles p join public.cities k on k.id = p.city_id where p.id = m and k.name = 'Tokyo' and p.country_code = 'JP') then ok := ok + 1; else bad := bad || ' | a main city: the city alone, not linked'; end if;
+update public.profiles set city = null, city_id = null where id = m;
+if exists (select 1 from public.profiles where id = m and city is null and city_id is null and country_code is null) then ok := ok + 1; else bad := bad || ' | a main city: not cleared'; end if;
+if (select count(*) from public.cities where main) >= 125 then ok := ok + 1; else bad := bad || ' | a main city: the list'; end if;""")
 w_insert('profile_private', 'cl_m', kind='upsert', conflict='id', vals={
     'id': 'm', 'channels': "coalesce((select x.channels from public.profile_private x where x.id = m), '{}'::jsonb)",
     'card_shows': "coalesce((select x.card_shows from public.profile_private x where x.id = m), '{\"email\":false,\"work_email\":false,\"channels\":true}'::jsonb)",
@@ -986,7 +995,7 @@ add("  -- ... and then she saves her profile, the way the app's profile form doe
 add("  insert into public.signup_doors (signup_id, position, kind, proof, src_card_code, credited_profile) values (sid, 5, 'card', 'proven', bcode, b);")
 w_insert('profiles', 'cl_n', vals={
     'id': 'nn', 'handle': "'zzsmoke_n_' || substr(md5(random()::text), 1, 6)", 'first_name': "'Nell'", 'last_name': "'Zzsmoke'", 'aka': 'null',
-    'city': "'Lima'", 'roles': "'Producer'", 'company': 'null', 'linkedin': 'null', 'locale': "'en'",
+    'city': "'Lima'", 'city_id': "(select k.id from public.cities k where k.name = 'Lima' and k.main)", 'roles': "'Producer'", 'company': 'null', 'linkedin': 'null', 'locale': "'en'",
     'avatar_path': 'null', 'searchable': 'false', 'card_photo': 'false',
     'find_level': "'exact'", 'find_by_handle': 'true', 'find_by_email': 'false',
     'auto_accept': 'false', 'onboard_started_at': 'null'})
@@ -1002,6 +1011,8 @@ if public.business_lists_setting() then ok := ok + 1; else bad := bad || ' | the
 add("  -- (c) an ordinary member (Cal)")
 cant('list members who aren\'t findable', 'cl_c', "select count(*) into n from public.profiles where id in (u, v) and not searchable;")
 cant('read the unlisted by asking for them', 'cl_c', "select count(*) into n from public.profiles where id in (u, v) or handle like 'zzsmoke_una_%' or handle like 'zzsmoke_vic_%';")
+cant('read a city\'s map id', 'cl_c', "select count(osm_id) into n from public.cities;")
+cant('read when a city was added', 'cl_c', "select count(created_at) into n from public.cities;")
 cant('filter for the unlisted', 'cl_c', "select count(*) into n from public.profiles where find_level <> 'anyone' and id <> c and not private.are_connected(c, id);")
 # ticket 53: saving or following someone by id doesn't open their details (name and picture only), and search never finds them
 cant('save an unlisted member, then read their handle, role or city', 'cl_c',

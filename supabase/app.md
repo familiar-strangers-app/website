@@ -451,7 +451,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   `name` in English, `region` (state or region, empty where the map gives none), `country_code` (two capitals, ISO 3166-1),
   `osm_type` / `osm_id` (the map service's id, one row each) and `main` (true for a main city, empty for any other). The same
   name, region and country is one row, whatever the capitals. The join form's 125 cities are the main ones, all with a map id.
-  Anyone signed in reads it; strangers read `id`, `name` and `country_code` of main cities only, never a city that isn't
+  Anyone signed in reads `id`, `name`, `region`, `country_code` and `main` of every row (migration `cities_read_columns`; a new
+  column is granted by name); strangers read `id`, `name` and `country_code` of main cities only, never a city that isn't
   one (it can say where a member is or a private event is held). Nobody writes it straight through the API; it grows only
   through `other_city_add_searched` (next entry), never by a main city.
   - `city_id` (a link to the list; a city in use can't be deleted) and `country_code` are on profiles, businesses,
@@ -468,8 +469,9 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     link gets one the next time its form is saved; its nights are linked by name until then.
     `private.fill_series` and `private.series_changed` give nights the series' link and country.
   - Members read both columns (not on signups) and may write `city_id` on their profile, events and series, not on
-    businesses; strangers may send it on a sign-up. Nobody writes `country_code`. `my_signup()` returns `city_id`. No
-    screen, search or filter uses them yet. Deleting an account empties both with the city, on the profile
+    businesses; strangers may send it on a sign-up. Nobody writes `country_code`. `my_signup()` returns `city_id`. The
+    app uses them for a member's main city (`docs/app/cities.js`: the profile, `#/profile/cities`, the page for your name
+    and the first-time form), not yet for events, series, search or filters. Deleting an account empties both with the city, on the profile
     (`private.make_former_member`) and the sign-up (`private.former_member_signup`).
 - Other cities (new-look 104 part 4, migration `other_cities`): a member's cities besides the main one, links to `cities`. No
   screen uses them yet (103 part 1). Only the member reads or changes them, through the calls; no business and no app owner does.

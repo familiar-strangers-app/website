@@ -98,7 +98,7 @@ with sync_playwright() as p:
         # closed
         ctx, pg = open_page(W)
         heads = [x.strip() for x in pg.locator('main h2').all_text_contents()]
-        check(W, heads == ['Birthday', 'Being found', 'Ways to reach me', 'What’s your story?'], 'the headings', heads)
+        check(W, heads == ['Cities', 'Birthday', 'Being found', 'Ways to reach me', 'What’s your story?'], 'the headings', heads)
         on, off = 'On card', 'Not on card'
         want = [['Personal email', 'tim@example.com', on], ['Work email · Box Brats', 'tim@boxbrats.co.nz', on] if wide else ['Work email', 'tim@boxbrats.co.nz', 'Box Brats', on],
                 ['Instagram', 'icecreambuzzz', on], ['Signal', 'timbern.83', on], ['WhatsApp', 'timdbern', off], ['LinkedIn', 'linkedin.com/in/timbern', on]]
@@ -318,8 +318,8 @@ with sync_playwright() as p:
         check(W, pg.url.endswith('#/profile/name') and pg.locator('h1').inner_text() == 'You', 'the top Edit')
         shot(pg, W, 'Profilename')
         pg.locator('input[name=city]').fill(''); pg.locator('input[name=roles]').fill('Producer'); save(pg); wait(pg, 400)
-        check(W, sent(pg, 'profiles')[-1] == {'roles': 'Producer', 'city': None}, 'what "You" sends', sent(pg, 'profiles')[-1])
-        same('"You"', 'profiles', ['city', 'roles']); check(W, pg.url.endswith('#/profile') and 'Producer · Box Brats' in pg.locator('main').inner_text(), 'back on the profile', pg.url)
+        check(W, sent(pg, 'profiles')[-1] == {'roles': 'Producer', 'city': None, 'city_id': None}, 'what "You" sends', sent(pg, 'profiles')[-1])
+        same('"You"', 'profiles', ['city', 'city_id', 'country_code', 'roles']); check(W, pg.url.endswith('#/profile') and 'Producer · Box Brats' in pg.locator('main').inner_text(), 'back on the profile', pg.url)
         ctx.close()
 
         # "You" after another device changed some of it: what's stored is what shows, and only what's changed here is sent
@@ -328,9 +328,9 @@ with sync_playwright() as p:
         pg.locator('#you-edit').click(); wait(pg, 500)
         check(W, [pg.locator(f'input[name={k}]').input_value() for k in ('handle', 'roles', 'company')] == ['newhandle', 'DJ', 'Koze'], '"You" fills from an old copy')
         pg.evaluate("Object.assign(window.__MOCK.tables.profiles[0], { handle: 'newer', aka: 'T' })")
-        pg.locator('input[name=city]').fill('Lima'); save(pg); wait(pg, 400)
+        pg.locator('input[name=city]').fill('Lima'); pg.keyboard.press('Escape'); save(pg); wait(pg, 400)
         p1 = stored(pg, 'profiles')[0]
-        check(W, sent(pg, 'profiles') == [{'city': 'Lima'}] and [p1[k] for k in ('handle', 'aka', 'roles', 'company', 'city')] == ['newer', 'T', 'DJ', 'Koze', 'Lima'], 'changing the city alone', [sent(pg, 'profiles'), p1])
+        check(W, sent(pg, 'profiles') == [{'city': 'Lima', 'city_id': 'city-Lima'}] and [p1[k] for k in ('handle', 'aka', 'roles', 'company', 'city')] == ['newer', 'T', 'DJ', 'Koze', 'Lima'], 'changing the city alone', [sent(pg, 'profiles'), p1])
         n = len(sent(pg, 'profiles')); pg.locator('#you-edit').click(); wait(pg, 500); save(pg); wait(pg, 400)
         check(W, len(sent(pg, 'profiles')) == n and pg.url.endswith('#/profile'), 'Save with nothing changed', sent(pg, 'profiles')[n:])
         # it can't be read: no form over an old copy; Try again
@@ -338,7 +338,7 @@ with sync_playwright() as p:
         check(W, pg.locator('main form').count() == 0 and "Couldn't connect" in pg.locator('main').inner_text(), '"You" opens without the profile')
         pg.evaluate("window.__readFail = {}"); retry = pg.get_by_role('button', name='Try again')
         if retry.count(): retry.click(); wait(pg, 500)
-        check(W, pg.locator('input[name=city]').count() == 1 and pg.locator('input[name=city]').input_value() == 'Lima', '"You", Try again')
+        check(W, pg.locator('input[name=city]').count() == 1 and pg.locator('input[name=city]').input_value() == 'Lima, Peru', '"You", Try again')
         ctx.close()
 
         # "You": the handle's errors, a failed save, the photo's words, leaving

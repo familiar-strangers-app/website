@@ -1,31 +1,32 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20261231231339';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261231231339';
-import { read, sendSame, sameMember, temporary } from './db.js?v=20261231231339';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261231231339';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261231231339';
-import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20261231231339';
-import { placePicker } from './places.js?v=20261231231339';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261231231339';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261231231339';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261231231339';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261231231339';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261231231339';
-import { businessWireSection } from './wire_biz.js?v=20261231231339';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261231231339';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261231231339';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261231231339';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261231231339';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261231231339';
-import { addPeopleButton } from './bizimport.js?v=20261231231339';
-import { noteDoor } from './doors.js?v=20261231231339';
-import { pubHeader, withNode, dayMonth, deletedOn, fullDay } from './pubhead.js?v=20261231231339';
-import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20261231231339';
-import { watchAsks } from './asks.js?v=20261231231339';
-import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20261231231339';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20261231233240';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261231233240';
+import { read, sendSame, sameMember, temporary } from './db.js?v=20261231233240';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261231233240';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261231233240';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20261231233240';
+import { placePicker } from './places.js?v=20261231233240';
+import { cityLine, cityPicker, loadCities } from './cities.js?v=20261231233240';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261231233240';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261231233240';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261231233240';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261231233240';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261231233240';
+import { businessWireSection } from './wire_biz.js?v=20261231233240';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261231233240';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261231233240';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261231233240';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261231233240';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261231233240';
+import { addPeopleButton } from './bizimport.js?v=20261231233240';
+import { noteDoor } from './doors.js?v=20261231233240';
+import { pubHeader, withNode, dayMonth, deletedOn, fullDay } from './pubhead.js?v=20261231233240';
+import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20261231233240';
+import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20261231233240';
+import { watchAsks } from './asks.js?v=20261231233240';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261231231339';
+const STAMP = '20261231233240';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -39,7 +40,7 @@ let adm = NOT_ADMIN;   // admin_status(): on the list, code entered, staff, offi
 let unseenNotes = 0;   // in-app notes not yet seen, for the menu
 
 // Every profile column members may read (the QR token is kept secret)
-const PROFILE_COLS = 'id,handle,first_name,last_name,city,roles,company,linkedin,locale,auto_accept,searchable,find_level,find_by_email,aka,avatar_path,card_photo,pass_on,deleting_at,created_at,updated_at';
+const PROFILE_COLS = 'id,handle,first_name,last_name,city,city_id,country_code,roles,company,linkedin,locale,auto_accept,searchable,find_level,find_by_email,aka,avatar_path,card_photo,pass_on,deleting_at,created_at,updated_at';
 
 // With no screen in the address the app opens your profile; the card is one tap from there, so a share is
 // recorded only when someone chooses to show it (Tim, 18 Dec).
@@ -362,9 +363,9 @@ function editBar(form, cancel) {
 // whileLocked: from the press until its answer nothing in the form can be changed or pressed, so there is never a second
 // save, or a change made after the save was read (Tim, 23 Dec: "Lock the form"). Every control is disabled, and inert
 // covers what arrives meanwhile (place results still being looked up).
-async function whileLocked(form, write) {
-  const at = document.activeElement, off = [...form.elements].filter(el => !el.disabled);
-  off.forEach(el => { el.disabled = true; }); form.inert = true;
+async function whileLocked(form, write, free) {   // free: a button that can still be pressed meanwhile
+  const at = document.activeElement, off = [...form.elements].filter(el => !el.disabled && el !== free);
+  off.forEach(el => { el.disabled = true; }); form.inert = !free;
   try { return await write(); } finally {
     off.forEach(el => { el.disabled = false; }); form.inert = false;
     if (form.contains(at)) at.focus({ preventScroll: true });   // a disabled control loses the focus
@@ -738,7 +739,7 @@ function profileReadView(at) {
         p.roles || p.company ? h('p', { class: 'mypage-role', text: [p.roles, p.company].filter(Boolean).join(' · ') }) : null,
         p.city ? h('p', { class: 'hint mypage-city' }, icon('place', 13), h('span', { text: p.city })) : null,
         h('a', { class: 'btn block withsax', href: '#/card' }, icon('share', 16), h('span', { i18n: 'card.show_share_mine' })),
-        birthday.el),
+        citiesSection(nav, edit), birthday.el),
       h('div', { class: 'mypage-main' },
         h('section', { class: 'editsec titled', id: 'found', 'aria-labelledby': 'found-h' },
           h('div', { class: 'sechead' }, h('h2', { id: 'found-h', i18n: 'profile.found_heading' })),
@@ -749,6 +750,16 @@ function profileReadView(at) {
         storySection(edit),
         h('p', { class: 'hint mypage-foot' }, icon('lock', 12), ' ', t('profile.who_sees') + sentenceGap(), h('a', { href: '#/settings/privacy', i18n: 'profile.who_sees_link' }))))));
   if (at === 'birthday') { birthday.open(); birthday.el.scrollIntoView({ block: 'center' }); }
+}
+
+// Your main city, on the profile (new-look 65c). One that was only ever typed, on no list of ours, shows as typed.
+const mainCity = () => me.city && me.city_id ? cityLine({ name: me.city, country_code: me.country_code }) : null;
+const cityButton = attrs => h('button', { type: 'button', class: 'btn small ghost', 'aria-label': t(me.city ? 'cities.change_label' : 'cities.add_label'), i18n: me.city ? 'settings.change' : 'common.add', ...attrs });
+function citiesSection(nav, edit) {
+  const main = mainCity(), rest = key => [' ', h('span', { class: 'hint', text: '· ' + t(key) })];
+  return h('section', { class: 'editsec titled', id: 'cities', 'aria-labelledby': 'cities-h' },
+    h('div', { class: 'sechead' }, h('h2', { id: 'cities-h', i18n: 'cities.heading' }), edit.opener(cityButton({ onclick: () => nav.go('#/profile/cities') }))),
+    h('p', { class: 'cityline' }, me.city ? [h('strong', { text: main || me.city }), rest(main ? 'cities.main_line' : 'cities.not_ours_pick')] : t('cities.none')));
 }
 
 // Your profile as it is now: another device may have changed it since the app opened. What answers is the copy from then on.
@@ -996,29 +1007,32 @@ async function profileNameView() {
     aka: box('aka', { maxlength: 80, autocomplete: 'nickname', placeholder: t('common.optional') }),
     handle: box('handle', { required: true, maxlength: 31, autocapitalize: 'none', spellcheck: 'false' }),   // no pattern: a handle that won't do gets our words under the box, not the browser's
     roles: box('roles', { maxlength: 500 }),
-    company: box('company', { maxlength: 200, autocomplete: 'organization' }),
-    city: box('city', { maxlength: 120 })
+    company: box('company', { maxlength: 200, autocomplete: 'organization' })
   };
+  const city = cityPicker({ value: p }), cityWas = { city: p.city || null, city_id: p.city_id || null };
   const photo = imageField({ path: p.avatar_path, mode: 'crop', aspect: 1, round: true, hint: 'profile.photo_frame', choose: 'profile.photo_change', tooBig: 'media.too_big', cantRead: 'media.wrong_kind' });
   photo.querySelector('.error').before(hintFor(photo.querySelector('button'), 'profile.photo_size', null, 'p'));
   const said = h('p', { class: 'notsaved', role: 'alert', hidden: true });
-  let dirty = false, saving = false;
+  let dirty = false, saving = false, cancelled = false;
   const mark = () => { dirty = true; };
+  const cancel = h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => { cancelled = true; dirty = false; nav.go('#/profile'); } });
   const wrong = key => { fieldError(f.handle, t(key)); f.handle.focus(); };
   // Only what was changed here is sent, so what another device changes while this page is open stays.
   const typed = k => k === 'handle' ? cleanHandle(f.handle.value) : k === 'first_name' || k === 'last_name' ? f[k].value.trim() : f[k].value.trim() || null;
   const was = Object.fromEntries(Object.keys(f).map(k => [k, typed(k)]));
   const save = async () => {
     const row = Object.fromEntries(Object.keys(f).filter(k => typed(k) !== was[k]).map(k => [k, typed(k)]));
+    const now = city.value();
+    if (now.city !== cityWas.city || now.city_id !== cityWas.city_id) Object.assign(row, { city: now.city, city_id: now.city_id });   // always together
     let old = [];
     if (photo.changed()) {
       const there = picturePath(uid, QUICK), known = p.avatar_path;
       row.avatar_path = await photo.commit('u', uid);
       old = [known, await there];   // the one this page knows, and the one there now
     }
-    const { error } = Object.keys(row).length ? await sb.from('profiles').update(row).eq('id', uid) : {};
-    if (error) return { error };
-    return { row, old };
+    const { data, error } = Object.keys(row).length ? await sb.from('profiles').update(row).eq('id', uid).select('city,city_id,country_code') : {};
+    if (error || (data && !data.length)) return { error: error || new Error('the profile was not saved') };
+    return { row: Object.assign(row, data && data[0]), old };   // the city as it's stored now, with its link and country
   };
   const form = h('form', { class: 'editp', oninput: mark, onchange: mark, onsubmit: async e => {
     e.preventDefault();
@@ -1027,8 +1041,13 @@ async function profileNameView() {
     if (!/^[A-Za-z0-9_]{2,30}$/.test(typed('handle'))) return wrong('profile.handle_invalid');
     if (!me || me.id !== uid) return fail(new Error('another member is signed in'));
     saving = true;
+    const still = sameMember();
+    await whileLocked(form, city.settled, cancel);   // letters that aren't a city yet wait for a list that's on its way
+    if (cancelled || !still()) return;
+    if (!city.check()) { saving = false; return form.isConnected ? undefined : fail(new Error('the city was not a pick')); }   // nothing was saved: said even if they've gone on
     const { error, row, old } = await whileLocked(form, save).catch(x => ({ error: x }));
     if (error) {
+      if (!still()) return;   // they've gone: whoever is here now hears nothing of it
       saving = false;
       if (!form.isConnected) return fail(error);
       if (error.code === '23505') return wrong('profile.handle_taken');
@@ -1055,14 +1074,65 @@ async function profileNameView() {
     field('profile.handle', f.handle, 'profile.handle_keeps'),
     field('profile.roles', f.roles),
     field('profile.company_optional', f.company, 'profile.company_hint'),
-    field('profile.city_optional', f.city),
+    field('profile.city_optional', city, 'cities.closest'),
     said,
-    h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => { dirty = false; nav.go('#/profile'); } }),
+    h('div', { class: 'btns' }, cancel,
       h('button', { type: 'submit', class: 'btn withsax' }, icon('sax'), h('span', { i18n: 'common.save' }))));
   photo.addEventListener('imgchange', mark);
   page(back, h('section', { class: 'card pinned readpage' }, h('h1', { i18n: 'profile.name_heading' }), form));
   leaveGuard = () => dirty && !saving;
   tidyOldPhotos(uid);   // in the background
+}
+
+// ---------- your cities, at #/profile/cities (new-look 65c) ----------
+// The main city: a pick from our list saves at once. It's read again as the page opens, and a save sends the city and its
+// link and nothing else. After one that failed or never answered, the next pick sends only itself, and closing the list
+// reads what's there now.
+async function profileCitiesView() {
+  const nav = here(), { page } = nav, uid = me.id, back = backLink('#/profile', t('nav.profile'));
+  page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const [got, list] = await Promise.all([readMe(uid), loadCities()]);
+  if (!nav.live() || !me || me.id !== uid) return;
+  if (got.state !== 'answered' || !list) return page(back, loadFailedCard(() => nav.run(profileCitiesView)));
+  const said = h('p', { class: 'notsaved', role: 'alert', hidden: true }), spot = h('form', { class: 'maincity', onsubmit: e => e.preventDefault() });
+  const ours = () => !!me && me.id === uid && !!session && session.user.id === uid;
+  let unsure = false;
+  const shut = land => {
+    if (unsure) return nav.run(profileCitiesView, 'again');
+    const change = cityButton({ onclick: () => open(true) });
+    said.hidden = true; spot.replaceChildren(h('div', { class: 'cityrow' }, h('strong', { text: mainCity() || me.city || t('cities.none') }), change));
+    if (land) change.focus();
+  };
+  const open = land => {
+    const picker = cityPicker({ value: me, onPick: save, onClose: () => shut(true) });
+    spot.replaceChildren(picker);
+    picker.input.parentNode.after(said);   // between the box and the list, where a phone's keyboard doesn't cover it
+    if (land) picker.input.focus();
+  };
+  const save = async c => {
+    if (!ours()) return fail(new Error('another member is signed in'));
+    const still = sameMember();
+    said.hidden = true;
+    // the same pick sent twice leaves what sending it once does, so it's tried again like a read
+    const r = await whileLocked(spot, () => sendSame(s => sb.from('profiles').update({ city: c.name, city_id: c.id }).eq('id', uid).select('city,city_id,country_code').abortSignal(s)));
+    if (!still() || !ours()) return;
+    const row = r.data && r.data[0];
+    if (row) {
+      Object.assign(me, row); myCards = null; unsure = false;
+      flash(t('common.saved'));
+      if (nav.live()) shut(true);
+      return;
+    }
+    const error = r.error || new Error('the city was not saved');
+    unsure = true;
+    if (!nav.live()) { readMe(uid); return fail(error); }
+    if (notKept(error) === null) return;
+    said.textContent = t('settings.not_saved'); said.hidden = false;
+    readMe(uid);   // what's there now, for the profile
+  };
+  if (me.city_id) shut(); else open();
+  page(back, h('section', { class: 'card pinned readpage' }, h('h1', { i18n: 'cities.heading' }),
+    h('div', { class: 'citysec' }, h('p', { class: 'label', i18n: 'cities.main_label' }), h('p', { class: 'hint', i18n: 'cities.main_hint' }), spot)));
 }
 
 // ---------- editing in place (new-look 04) ----------
@@ -1684,11 +1754,11 @@ function profileView() {
     last_name: inp('last_name', { maxlength: 80, autocomplete: 'family-name' }),
     aka: inp('aka', { maxlength: 80, autocomplete: 'nickname' }),
     handle: inp('handle', { required: true, maxlength: 31 }),   // no pattern: a handle that won't do gets our words under the box, not the browser's
-    city: inp('city', { maxlength: 120 }),
     roles: inp('roles', { maxlength: 500 }),
     company: inp('company', { maxlength: 200 }),
     linkedin: inp('linkedin', { inputmode: 'url', placeholder: 'https://', maxlength: 300 })   // no type=url: an address that won't do gets our words under the box, not the browser's
   };
+  const city = cityPicker({});
   const workBox = h('div');
   const workReady = workEmailsEditor().then(el => { workBox.replaceWith(el); return el; });
   const chan = Object.fromEntries(CHANNELS.map(k => [k, inp('ch_' + k, { maxlength: 60, autocomplete: 'off' })]));
@@ -1709,7 +1779,7 @@ function profileView() {
   sb.rpc('my_signup').then(({ data: su }) => {
     if (!su) return;
     const fill = (el, v) => { if (v && !el.value) { el.value = String(v).slice(0, Number(el.getAttribute('maxlength')) || 1000); el.dispatchEvent(new Event('input')); } };
-    fill(f.first_name, su.first_name); fill(f.last_name, su.last_name); fill(f.city, su.city);
+    fill(f.first_name, su.first_name); fill(f.last_name, su.last_name); city.set(su);
     fill(f.roles, su.roles); fill(f.company, su.company); fill(f.linkedin, su.linkedin);
     if (su.work_email) workReady.then(w => w.prefill(su.work_email));
     const suggestion = ((su.first_name || '') + (su.last_name || '')).toLowerCase().normalize('NFKD').replace(/[^a-z0-9_]/g, '').slice(0, 30);
@@ -1735,10 +1805,12 @@ function profileView() {
     const linkedin = f.linkedin.value.trim();
     if (/\s/.test(linkedin)) { wrong(f.linkedin, 'profile.linkedin_space'); return; }
     if (linkedin && !wholeUrl(linkedin)) { wrong(f.linkedin, 'profile.linkedin_web'); return; }
+    if (!city.check()) return;
+    const where = city.value();
     const row = {
       id: session.user.id, handle,
       first_name: f.first_name.value.trim(), last_name: f.last_name.value.trim(), aka: f.aka.value.trim() || null,
-      city: f.city.value.trim() || null, roles: f.roles.value.trim() || null,
+      city: where.city, city_id: where.city_id, roles: f.roles.value.trim() || null,
       company: f.company.value.trim() || null, linkedin: linkedin || null,
       locale: locale()
     };
@@ -1783,7 +1855,7 @@ function profileView() {
     h('div', { class: 'row' }, field('profile.first_name', f.first_name), field('profile.last_name', f.last_name)),
     field('profile.aka', f.aka, 'profile.aka_hint'),
     field('profile.handle', h('span', { class: 'at' }, '@', f.handle), 'profile.handle_hint'),
-    h('div', { class: 'row' }, field('profile.city', f.city), field('profile.company', f.company)),
+    h('div', { class: 'row' }, field('profile.city_optional', city, 'cities.closest'), field('profile.company', f.company)),
     field('profile.roles', f.roles, 'profile.roles_hint'),
     field('profile.linkedin', f.linkedin),
     h('div', { class: 'f' }, h('span', { i18n: 'profile.birthday' }), h('div', { class: 'row tight' }, h('label', { class: 'mini' }, h('span', { class: 'hint', i18n: 'profile.birth_day' }), bDay), h('label', { class: 'mini' }, h('span', { class: 'hint', i18n: 'profile.birth_month' }), bMonth)), (hint => (bMonth.setAttribute('aria-describedby', hint.id), hint))(hintFor(bDay, 'profile.birthday_hint', null, 'p'))),
@@ -7642,6 +7714,7 @@ const ROUTES = [
   { path: 'profile/edit', view: () => location.replace('#/profile') },   // the long form's old address
   { path: 'profile/name', view: () => profileNameView() },
   { path: 'profile/work', view: () => profileWorkView() },
+  { path: 'profile/cities', view: () => profileCitiesView() },
   { path: 'profile/:sub?', view: p => profileReadView(p.sub) },   // birthday opens that section
   // Admin: the screens in admin.js and wire_admin.js load only now, after the code check (laterScreen)
   { path: 'admin/feedback', admin: true, office: true, view: () => adminScreen('feedbackInboxView') },
@@ -7693,11 +7766,11 @@ const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions
   rpc: askFirst(adminAwake, rpcTwice) };
 function rpcWithin(fn, args, signal) { return sb.rpc(fn, args).abortSignal(signal); }   // for db.js's read and sendSame, which end a slow try
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261231231339'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261231233240'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261231231339'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261231233240'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
-  areports: { load: () => import('./areports.js?v=20261231231339'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
+  areports: { load: () => import('./areports.js?v=20261231233240'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
     here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {

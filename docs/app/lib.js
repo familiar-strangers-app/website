@@ -1,6 +1,6 @@
 import { createClient } from './vendor/supabase-js-2.49.4.js';
-import { t, locale } from './i18n.js?v=20261231231339';
-import { nextMember, sameMember } from './db.js?v=20261231231339';
+import { t, locale } from './i18n.js?v=20261231233240';
+import { nextMember, sameMember } from './db.js?v=20261231233240';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
@@ -198,13 +198,13 @@ export function field(labelKey, input, hintKey) {
 // was typed is never touched. control is the input, select or textarea itself, once it sits in its form: made with
 // field() or not. Clear it as the form is sent, then show what came back, so the same words twice are read out twice.
 const fieldErrors = new WeakMap();
-export function fieldError(control, words) {
+export function fieldError(control, words, under) {
   let out = fieldErrors.get(control);
   if (!out && !words) return;
   if (!out) fieldErrors.set(control, out = h('span', { class: 'fielderr', id: 'fe' + (++hintSeq), role: 'alert' }));
   const label = control.closest('.f');
-  let box = control;   // or what wraps it inside its label (the @ of a handle)
-  while (label && box.parentNode !== label) box = box.parentNode;
+  let box = under || control;   // or what wraps it inside its label (the @ of a handle); `under` when there's more in there than the box
+  while (!under && label && box.parentNode !== label) box = box.parentNode;
   if (box.nextSibling !== out) box.after(out);
   // the words sit inside the <label>, so the box keeps its own name and has them as its description
   const name = label && label.querySelector(':scope > span');
