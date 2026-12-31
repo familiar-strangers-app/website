@@ -1148,7 +1148,10 @@ function storySection(edit) {
         h('div', { class: 'storylater' }, h('strong', { i18n: 'story.later' }), h('p', { class: 'hint', i18n: 'story.later_text' })),
         h('p', { class: 'hint storymax', i18n: 'story.optional' })],
       save: async () => {
-        const { error } = await sb.from('profile_story').upsert({ id: uid, good_at: good.text.value || null, how_got_good: how.text.value || null, good_at_show: good.show.checked, how_got_good_show: how.show.checked });
+        // only what was changed here is sent, so what another device changes while this is open stays
+        const typed = { good_at: good.text.value || null, how_got_good: how.text.value || null, good_at_show: good.show.checked, how_got_good_show: how.show.checked };
+        const patch = Object.fromEntries(Object.entries(typed).filter(([k, v]) => v !== (k.endsWith('_show') ? !!row[k] : row[k] || null)));
+        const { error } = Object.keys(patch).length ? await sb.from('profile_story').upsert({ id: uid, ...patch }) : {};
         return error ? { error } : true;
       } };
     } });

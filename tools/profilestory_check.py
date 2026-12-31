@@ -2,7 +2,8 @@
 #  - closed: one line under the heading, last on the page but the foot line, the same whether or not anything is written; not on the page for your name
 #  - it opens in place: no boxes and no Save until the read has answered; a failed read offers Try again and never boxes
 #  - "50 left" down to "0 left" under a box, nothing before; placeholders; ticks start off
-#  - Save sends the id, the two answers and the two ticks, an empty box as null, then closes; a failed save keeps what was
+#  - Save sends the id and only what was changed, an empty box as null, then closes (nothing changed: nothing is sent), so
+#    what another device saved while it was open stays; a failed save keeps what was
 #    typed; Cancel drops it; leaving with something typed asks first
 #  - another member signing in in the same tab never sees the last one's answers
 #  - the old answers (about, interests, hosting, sharing) are on no screen and in no profiles read or write
@@ -95,9 +96,21 @@ with sync_playwright() as p:
         check(W, boxes(pg).first.input_value() == 'Finding the song', 'opening again after Cancel shows what was typed')
         # an emptied box is sent as null
         boxes(pg).first.fill(''); save(pg).click(); pg.wait_for_timeout(300)
-        check(W, sent(pg) == [{**STORY, 'good_at': None}], 'an emptied box', sent(pg))
+        check(W, sent(pg) == [{'id': 'u1', 'good_at': None}], 'an emptied box', sent(pg))
         pg.evaluate("location.hash = '#/contacts'"); pg.wait_for_timeout(300)
         check(W, len(pg.asked) == 1 and pg.url.endswith('#/contacts'), 'leaving after a save asks', pg.asked)
+        ctx.close()
+
+        # changed on another device while it's open: only what was changed here is sent, so theirs stays; nothing changed, nothing sent
+        ctx, pg = open_page(W, [STORY]); press(pg)
+        pg.evaluate("Object.assign(window.__MOCK.tables.profile_story[0], { how_got_good: 'From the other device', good_at_show: false })")
+        boxes(pg).first.fill('Hearing it early'); save(pg).click(); pg.wait_for_timeout(300)
+        now = pg.evaluate('window.__MOCK.tables.profile_story[0]')
+        check(W, [now[k] for k in ('good_at', 'how_got_good', 'good_at_show', 'how_got_good_show')] == ['Hearing it early', 'From the other device', False, False], 'a save here put back what another device changed', now)
+        press(pg); n = len(sent(pg)); save(pg).click(); pg.wait_for_timeout(300)
+        check(W, shut(pg) and len(sent(pg)) == n, 'a save with nothing changed sent something', sent(pg)[n:])
+        press(pg); boxes(pg).nth(1).fill('x'); boxes(pg).nth(1).fill('From the other device'); pg.locator('.storybox input[type=checkbox]').nth(1).check(); save(pg).click(); pg.wait_for_timeout(300)
+        check(W, sent(pg)[n:] == [{'id': 'u1', 'how_got_good_show': True}], 'a tick alone', sent(pg)[n:])
         ctx.close()
 
         # the read held back: no boxes and no Save until it answers; then empty boxes
@@ -133,7 +146,7 @@ with sync_playwright() as p:
         save(pg).click(); pg.wait_for_timeout(200)
         check(W, save(pg).is_disabled() and boxes(pg).first.is_disabled(), 'Save can be pressed again while it runs')
         pg.evaluate("window.__release('save profile_story')"); pg.wait_for_timeout(300)
-        check(W, sent(pg) == [{'id': 'u1', 'good_at': 'Hearing a rough cut', 'how_got_good': None, 'good_at_show': True, 'how_got_good_show': False}], 'what Save sends', sent(pg))
+        check(W, sent(pg) == [{'id': 'u1', 'good_at': 'Hearing a rough cut', 'good_at_show': True}], 'what Save sends', sent(pg))
         check(W, shut(pg) and pg.locator('.flash').inner_text() == 'Saved', 'a save does not close the panel and say so')
         check(W, pg.evaluate("!JSON.stringify({ ...localStorage, ...sessionStorage }).includes('Hearing')"), 'an answer is kept in the browser')
         # a failed save keeps the panel and what was typed; the next one sends what is there then

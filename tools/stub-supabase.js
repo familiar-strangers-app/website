@@ -64,9 +64,9 @@ function storySave(r) {
   if (hangs(window.__upsertFail, 'profile_story')) return { message: 'network' };
   if (!S.session || r.id !== S.session.user.id) return { code: '42501', message: 'new row violates row-level security policy for table "profile_story"' };
   const row = { ...r };
-  for (const k of ['good_at', 'how_got_good']) { row[k] = (row[k] || '').trim() || null; if (row[k] && [...row[k]].length > 300) return { code: '23514', message: 'new row violates check constraint' }; }
+  for (const k of ['good_at', 'how_got_good']) if (k in r) { row[k] = (row[k] || '').trim() || null; if (row[k] && [...row[k]].length > 300) return { code: '23514', message: 'new row violates check constraint' }; }
   const T = (S.tables.profile_story = S.tables.profile_story || []), old = T.find(x => x.id === r.id);
-  if (old) Object.assign(old, row); else T.push(row);
+  if (old) Object.assign(old, row); else T.push({ good_at: null, how_got_good: null, good_at_show: false, how_got_good_show: false, ...row });   // a column not sent stays, or starts as the table has it
   return null;
 }
 // remove() answers as Storage does: the files it took, and an empty list with no error when it took none (not allowed,
