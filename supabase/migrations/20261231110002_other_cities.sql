@@ -61,15 +61,20 @@ comment on column public.cities.osm_type is 'The map service''s kind for this pl
 comment on column public.cities.osm_id is 'The map service''s id for this place, with osm_type.';
 
 -- ---------- 2. what the calls share ----------
--- who is asking, one change at a time for each member
+-- Who is asking, one change at a time for each member. The profile is read under the lock and held until the call ends, so a
+-- change and the account's deletion never overlap: private.make_former_member locks the same row for update, first of all.
+-- If it is there first, this waits and then finds the account gone. If this is first, the deletion waits and then removes what
+-- was added. The deletion never takes the advisory lock, so neither can wait for the other in a ring. An ordinary save of the
+-- profile isn't held up by "for key share"; a change of handle waits for the call to end.
 create or replace function private.other_cities_caller() returns uuid
 language plpgsql volatile security definer set search_path to '' as $$
 declare uid uuid := (select auth.uid());
 begin
-  if uid is null or not exists (select 1 from public.profiles p where p.id = uid and p.deleting_at is null and p.deleted_at is null
-                                  and not coalesce(p.backoffice, false)) then
-    raise exception 'not allowed' using errcode = '42501'; end if;
+  if uid is null then raise exception 'not allowed' using errcode = '42501'; end if;
   perform pg_advisory_xact_lock(hashtextextended('member_other_cities:' || uid::text, 0));
+  perform 1 from public.profiles p where p.id = uid and p.deleting_at is null and p.deleted_at is null
+    and not coalesce(p.backoffice, false) for key share;
+  if not found then raise exception 'not allowed' using errcode = '42501'; end if;
   return uid;
 end $$;
 
@@ -109,14 +114,21 @@ language sql stable security definer set search_path to '' as $$
        and c.country_code = p_country));
 $$;
 
--- a name or region as it is stored: the blanks at its ends off, null when nothing is left. Refuses what can't be a name
+-- A name or region as it is stored: the blanks at its ends off, null when nothing is left. Refuses what can't be seen, by
+-- Unicode's own kinds: control characters, format characters (Cf), line and paragraph separators, every code point it calls
+-- default ignorable (the Hangul fillers and variation selectors are among them), and the blank Braille pattern.
+-- The two joiners are format characters that real names are spelled with, so they pass between two letters of the scripts that use
+-- them (Arabic to Sinhala), and nowhere else.
 create or replace function private.city_words(p text) returns text
 language plpgsql immutable set search_path to '' as $$
 declare w text := normalize(private.role_words(p), NFC);
 begin
   if length(w) > 120 then raise exception 'city name too long' using errcode = '22001'; end if;
-  -- control characters, line breaks, and the invisible ones that turn or hide text
-  if w ~ '[\u0001-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff]' then
+  if regexp_replace(w, '([\u0600-\u0dff])[\u200c\u200d](?=[\u0600-\u0dff])', '\1', 'g') ~ ('['
+      || '\u0001-\u001f\u007f-\u009f\u00ad\u034f\u0600-\u0605\u061c\u06dd\u070f\u0890\u0891\u08e2\u115f\u1160\u17b4\u17b5\u180b-\u180f'
+      || '\u200b-\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb'
+      || '\U000110bd\U000110cd\U00013430-\U0001343f\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e0fff'
+      || ']') then
     raise exception 'not a city name' using errcode = '22023'; end if;
   return w;
 end $$;
@@ -146,6 +158,7 @@ declare uid uuid := private.other_cities_caller(); v_name text := private.city_w
 begin
   if not coalesce(p_kind in ('city', 'town'), false) then raise exception 'not a city or town' using errcode = '22023'; end if;
   if v_name is null then raise exception 'a city name' using errcode = '22023'; end if;
+  if v_name !~ '[[:alnum:]]' then raise exception 'not a city name' using errcode = '22023'; end if;   -- a letter or digit, any script
   if not coalesce(p_country ~ '^[A-Z]{2}$', false) then raise exception 'a country code' using errcode = '22023'; end if;
   if not coalesce(p_osm_type in ('N', 'W', 'R') and p_osm_id > 0, false) then raise exception 'a map id' using errcode = '22023'; end if;
 

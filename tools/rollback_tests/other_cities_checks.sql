@@ -1,13 +1,14 @@
 -- Checks for the other_cities migration (new look, ticket 104 part 4): a member's other cities, and adding one the city search
 -- found to the shared list.
 -- People (all through pg_temp.test_member): Ann, who adds cities; Bob, another member; Eve, who reaches the day's limit; Fay,
--- who reaches the most one member can have; Dee, who deletes her account.
+-- who reaches the most one member can have; Dee, who deletes her account;
+-- Gia, who adds places with every kind of name.
 -- Before the migration, members' SELECT on public.cities is made one of columns, as ticket 65c part 1 makes it, so the test holds
 -- with that migration there or not, and sees that this one doesn't give the table-wide one back.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
 -- Two people adding the same city at the same moment can't be tried in one block: that is the insert's "on conflict do nothing"
 -- and the second look-up after it, and check 4 tries each way a place is already there.
--- declare: ann uuid; bob uuid; eve uuid; fay uuid; dee uuid; cl_ann text; cl_bob text; cl_eve text; cl_fay text; cl_dee text; tk uuid; lm uuid; hk uuid; pd uuid; c1 uuid; c2 uuid; c3 uuid; j jsonb; j2 jsonb; got text; n int; n0 int; r record;
+-- declare: ann uuid; bob uuid; eve uuid; fay uuid; dee uuid; gia uuid; cl_gia text; cl_ann text; cl_bob text; cl_eve text; cl_fay text; cl_dee text; tk uuid; lm uuid; hk uuid; pd uuid; c1 uuid; c2 uuid; c3 uuid; j jsonb; j2 jsonb; got text; n int; n0 int; r record;
 
 -- before:
   perform set_config('request.jwt.claims', '{}', true);
@@ -61,11 +62,13 @@
   eve := pg_temp.test_member('zz1044.eve', 'Eve');
   fay := pg_temp.test_member('zz1044.fay', 'Fay');
   dee := pg_temp.test_member('zz1044.dee', 'Dee');
+  gia := pg_temp.test_member('zz1044.gia', 'Gia');
   cl_ann := json_build_object('sub', ann, 'role', 'authenticated')::text;
   cl_bob := json_build_object('sub', bob, 'role', 'authenticated')::text;
   cl_eve := json_build_object('sub', eve, 'role', 'authenticated')::text;
   cl_fay := json_build_object('sub', fay, 'role', 'authenticated')::text;
   cl_dee := json_build_object('sub', dee, 'role', 'authenticated')::text;
+  cl_gia := json_build_object('sub', gia, 'role', 'authenticated')::text;
   select id into tk from public.cities where name = 'Tokyo' and country_code = 'JP' and main;
   select id into lm from public.cities where name = 'Lima' and country_code = 'PE' and main;
   select id into hk from public.cities where name = 'Hong Kong' and country_code = 'HK' and main;
@@ -92,6 +95,12 @@
     if to_regprocedure('public.my_other_cities()') is not null
        and not exists (select 1 from unnest(array['my_other_cities', 'other_city_add', 'other_city_add_searched', 'other_city_remove']) f where private.hold_lets_through('/rpc/' || f))
     then ok := ok + 1; else problems := problems || '1 an account on hold'::text; end if;
+    -- an account can't be deleted between the look at it and the change: its profile is held, after the member's own lock
+    got := pg_get_functiondef(to_regprocedure('private.other_cities_caller()'));
+    if position('pg_advisory_xact_lock' in got) between 1 and position('for key share' in got)
+       and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.other_city_add(uuid)'), to_regprocedure('public.other_city_remove(uuid)'),
+              to_regprocedure('public.other_city_add_searched(text,text,text,text,bigint,text)')) and p.prosrc like '%uid uuid := private.other_cities_caller();%') = 3
+    then ok := ok + 1; else problems := problems || '1 the profile is not held'::text; end if;
     if (select count(*) from private.former_member_rules where tbl in ('private.member_other_cities', 'private.member_city_adds') and col = 'profile_id' and action = 'delete') = 2
     then ok := ok + 1; else problems := problems || '1 the deletion rules'::text; end if;
   exception when others then reset role; problems := problems || ('1 stopped: ' || sqlerrm); end;
@@ -195,6 +204,28 @@
     if got is null then ok := ok + 1; else problems := problems || ('5 not refused as it should be: ' || got); end if;
     if to_regclass('private.member_other_cities') is not null and (select count(*) from public.cities) = n0 and pg_temp.oc_says(pg_temp.oc_json(cl_ann, 'public.my_other_cities()')) = 'ok: Lima, Tokyo, Zz1044 Harbor, Hong Kong, Portland'
     then ok := ok + 1; else problems := problems || '5 a refused one left something'::text; end if;
+    -- what can't be seen, inside a name, as the whole of one, and in a region; and names with no letter or digit
+    select string_agg(x.what || ' ' || coalesce(x.res, 'taken'), '; ') into got from (
+      select 'U+' || to_hex(ascii(v.ch)) || w.how as what, pg_temp.oc_run(cl_gia, 'select ' || pg_temp.oc_place(
+        case w.how when ' inside' then 'Zz1044' || v.ch || 'No' when ' alone' then v.ch else 'Zz1044 No' end,
+        case w.how when ' in a region' then 'Ma' || v.ch || 'ine' end, 'ZZ', 'R', 990104413, 'city')) as res
+      from (values (E'\u0001'), (E'\u0085'), (E'\u00ad'), (E'\u034f'), (E'\u0600'), (E'\u061c'), (E'\u06dd'), (E'\u115f'), (E'\u1160'), (E'\u17b4'), (E'\u180b'), (E'\u180e'),
+        (E'\u200b'), (E'\u200c'), (E'\u200d'), (E'\u200e'), (E'\u200f'), (E'\u202a'), (E'\u202e'), (E'\u2060'), (E'\u2066'), (E'\u2800'), (E'\u3164'), (E'\ufe0f'), (E'\uffa0'),
+        (E'\ufff9'), (E'\U0001d173'), (E'\U000e0001'), (E'\U000e0100')) v(ch), unnest(array[' inside', ' alone', ' in a region']) w(how)
+      union all select 'no letter: ' || v.nm, pg_temp.oc_run(cl_gia, 'select ' || pg_temp.oc_place(v.nm, null, 'ZZ', 'R', 990104413, 'city'))
+      from unnest(array['---', '.', E'\u2019', '( )', E'\u0301', E'\u3000\u3000', E'\u2028', E'\ufeff', E'\u0627\u200c', E'\u200c\u0627']) v(nm)) x where x.res is distinct from 'ERR 22023';
+    if got is null then ok := ok + 1; else problems := problems || ('5 not refused, a name that can''t be seen: ' || got); end if;
+    -- real names, kept as they are, with the letter and its mark made one where they came apart (the tenth here)
+    got := null; n := 0;
+    foreach u in array array['São Paulo', 'Đà Lạt', 'Nikšić', '東京', 'L''Aquila', 'L’Aquila', '''s-Hertogenbosch', 'Saint-Denis', 'Washington, D.C.',
+        E'Sa\u0303o Tome\u0301', '100 Mile House', 'Москва', 'กรุงเทพ', 'नई दिल्ली', '서울', E'\u0646\u062c\u0641\u200c\u0622\u0628\u0627\u062f', E'\u0dc1\u0dca\u200d\u0dbb\u0dd3', E'S\u0331x\u0331wx\u0331'] loop
+      n := n + 1;
+      delete from private.member_city_adds where profile_id = gia;   -- so the day's limit isn't what is tried here
+      j := pg_temp.oc_json(cl_gia, pg_temp.oc_place(u, u, 'ZZ', 'R', 990104460 + n, 'city'));
+      if j ->> 'state' is distinct from 'ok' or j -> 'cities' -> (n - 1) ->> 'name' is distinct from normalize(u, NFC) or j -> 'cities' -> (n - 1) ->> 'region' is distinct from normalize(u, NFC)
+      then got := concat_ws(', ', got, u); end if;
+    end loop;
+    if got is null and n = 18 then ok := ok + 1; else problems := problems || ('5 real names refused or changed: ' || coalesce(got, 'none tried')); end if;
     -- 120 characters, and letters of any language, are fine
     perform pg_temp.oc_json(cl_dee, pg_temp.oc_place(repeat('z', 120), repeat('z', 120), 'US', 'R', 990104411, 'city'));
     j := pg_temp.oc_json(cl_dee, pg_temp.oc_place('Zz1044 東京 Ñandú', 'Đồng', 'VN', 'R', 990104412, 'town'));
