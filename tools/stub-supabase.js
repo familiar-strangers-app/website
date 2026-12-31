@@ -1509,7 +1509,7 @@ function rpcAnswer(name, args) {
       if (!knows(name) || (S.noHolds && HOLD_FNS.includes(name))) return Promise.resolve({ data: null, error: noFn(name).__error });   // no such function (ticket 07)
       // window.__rpcError = { fn: { code, message, status } } answers that function with that error and HTTP status (a 401, say)
       if ((window.__rpcError || {})[name]) { const e = window.__rpcError[name]; return Promise.resolve({ data: null, error: { code: e.code, message: e.message }, status: e.status }); }
-      const counted = window.__rpcFail > 0 && name !== 'my_hold';   // read beside every page as the app opens: it would use up the count
+      const counted = window.__rpcFail > 0 && !['my_hold', 'my_sounds'].includes(name);   // read beside every page as the app opens: they would use up the count
       if (counted || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (counted) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
       if (S.oldDb || (window.__oldInvites && /^(invite_people_to_event|board_invite_people)$/.test(name))) { const o = beforeBatch3(name, args || {});
         if (o) return Promise.resolve(o); }

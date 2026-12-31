@@ -15,6 +15,7 @@
 #  - note text never goes in the URL, localStorage or tracking
 # FS_TEST_PORT=<port> python3 tools/biznotes_check.py [width]
 from chrome import CHROME, BASE
+from fake_audio import FAKE, ON, PLAYED
 from playwright.sync_api import sync_playwright
 import json, sys, copy
 W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
@@ -54,7 +55,7 @@ def mock(role='admin', uid='u1'):
          'business_follows': [], 'events': [], 'rsvps': [], 'event_organizers': [], 'connections': [], 'offline_contacts': [], 'work_emails': [],
          'lists': [{'id': G2, 'owner': None, 'business_id': BIZ, 'name': 'Northside VIPs'}], 'list_members': [],
          'conversations': [], 'conversation_links': []}
-    return {'session': {'user': {'id': uid, 'email': uid + '@example.com'}}, 'tables': T, 'bizContacts': {BIZ: copy.deepcopy(PEOPLE)}, 'bizNotes': {BIZ: copy.deepcopy(NOTES)},
+    return {'session': {'user': {'id': uid, 'email': uid + '@example.com'}}, 'tables': T, 'sounds': {uid: ON}, 'bizContacts': {BIZ: copy.deepcopy(PEOPLE)}, 'bizNotes': {BIZ: copy.deepcopy(NOTES)},
             'rpc': {'am_i_admin': False, 'my_signup': None, 'intros_for_me': [], 'my_contact_tag_names': [], 'business_follower_count': 1, 'business_boards': [],
                     'business_wire_summary': None, 'my_boards': {'mine': [], 'other': []},
                     'business_inbox_page': {'counts': {'open': 0, 'done': 0, 'all': 0}, 'total': 0, 'kinds': {}, 'rows': []},
@@ -97,7 +98,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
 
     # 1. Opening a person's notes: newest first, date, text and writer; who can read them
-    ctx, pg = open_page(b, mock(), '#/b/northside/contacts')
+    ctx, pg = open_page(b, mock(), '#/b/northside/contacts'); pg.evaluate(FAKE)
     check('your own row never shows, nor counts', pg.locator(f'{TBL} [data-id="u1"]').count() == 0
           and ' '.join(pg.locator(f'{TBL} .dt-chip[data-status="all"]').inner_text().split()) == 'All 4', pg.locator(f'{TBL} .dt-chip[data-status="all"]').inner_text())
     check('the row shows how many notes', count_of(pg, 'p1') == '3' and count_of(pg, OLA) == '0', [count_of(pg, 'p1'), count_of(pg, OLA)])
@@ -130,6 +131,7 @@ with sync_playwright() as p:
     n0 = len(rpcs(pg, 'business_contacts_table'))
     save(pg)
     check('sent with the row\'s id and the date', rpcs(pg, 'business_note_add') == [{'p_business': BIZ, 'p_person': 'p1', 'p_body': 'Asked about sync for the film', 'p_noted_on': '2026-12-01'}], rpcs(pg, 'business_note_add'))
+    check('... and plays one, with sound on; the empty one before it none', pg.evaluate(PLAYED) == 1, pg.evaluate(PLAYED))
     check('the dialog stays open with the note at the top, the box empty again', nd(pg).count() == 1 and bodies(pg)[0] == 'Asked about sync for the film' and len(bodies(pg)) == 4
           and ta.input_value() == '' and dt.input_value() == today, bodies(pg))
     check('the table\'s rows load again behind it', len(rpcs(pg, 'business_contacts_table')) > n0)

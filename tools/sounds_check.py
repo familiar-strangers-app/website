@@ -9,6 +9,7 @@
 #  - Every sound is drawn by the browser's own audio, and isn't silence.
 # python3 tools/sounds_check.py [width]     SHOTS=<folder> keeps a picture of each state
 from chrome import CHROME, BASE
+from fake_audio import FAKE
 from playwright.sync_api import sync_playwright
 import json, os, sys
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
@@ -29,23 +30,6 @@ def mock(tables=None, rpc=None, **kw):
          'rpc': {'am_i_admin': False, 'am_i_approved': True, 'my_signup': None, 'my_card_token': 't', **(rpc or {})}}
     m.update(kw)
     return m
-# What it plays goes in __played: one entry a sound, its notes as "type:pitch". __audio is how the browser behaves.
-FAKE = """(() => { window.__played = []; window.__made = 0; const mode = window.__audio || 'ok';
-  if (mode === 'none') { delete window.AudioContext; delete window.webkitAudioContext; return; }
-  const param = () => { const p = { value: 0, first: null }; for (const k of ['setValueAtTime', 'linearRampToValueAtTime', 'exponentialRampToValueAtTime', 'setTargetAtTime']) p[k] = v => { p.first = p.first ?? v; return p; }; return p; };
-  const node = o => ({ connect() {}, ...o });
-  window.AudioContext = window.webkitAudioContext = class {
-    constructor() { window.__made++; window.__presses = window.__pressed; if (mode === 'throws') throw new Error('no audio'); this.state = 'suspended'; this.sampleRate = 8000; this.currentTime = 0; this.destination = { out: true }; }
-    resume() { if (mode === 'refuses') return Promise.reject(new Error('refused')); if (mode === 'stalls') return new Promise(() => {}); if (mode === 'stays') return Promise.resolve(); this.state = 'running'; return Promise.resolve(); }
-    suspend() { this.state = 'suspended'; return Promise.resolve(); }
-    createGain() { return node({ gain: param(), connect(to) { if (to && to.out) window.__played.push([]); } }); }
-    createOscillator() { const f = param(), n = node({ type: 'sine', frequency: f, start() { window.__played.at(-1).push(n.type + ':' + (f.first ?? f.value)); }, stop() {} }); return n; }
-    createBiquadFilter() { return node({ frequency: param(), Q: param(), gain: param() }); }
-    createDelay() { return node({ delayTime: param() }); }
-    createBuffer(c, n) { return { getChannelData: () => new Float32Array(n) }; }
-    createBufferSource() { return node({ start() { window.__played.at(-1).push('noise'); } }); }
-  }; })();
-  addEventListener('click', () => { window.__pressed = (window.__pressed || 0) + 1; }, true);"""
 # The browser's own audio, drawn to a buffer instead of a speaker
 REAL = """window.AudioContext = class extends OfflineAudioContext { constructor() { super(1, 44100 * 3, 44100); window.__ac = this; }
   get state() { return 'running'; } resume() { return Promise.resolve(); } suspend() { return Promise.resolve(); } draw() { return super.startRendering(); } };"""
@@ -150,7 +134,8 @@ with sync_playwright() as p:
     check('... and on again, with one', n(pg) == at + 1 and name(pg) == 'Turn sound off')
     c.close()
 
-    # 3. Done, from every place that says it: the pop-ups' own OK, and a report's or an inbox's "Mark as done"
+    # 3. Done and Save in pop-ups, and the forms with no message of their own (an inbox's Done, a report's Mark as done and a
+    # business's note: their own tests, bizinbox_check, adminreports_check and biznotes_check)
     c, pg = ctx_for(mock(sounds={'u1': {'on': True, 'kind': '80s'}}), path='/app/#/events')
     check('what was stored is there when the app opens', name(pg) == 'Turn sound off'); shut(pg)
     dlg = """async o => { const url = performance.getEntriesByType('resource').map(r => r.name).find(n => /app\\/lib\\.js/.test(n)); const { appDialog, h } = await import(url);
@@ -162,7 +147,12 @@ with sync_playwright() as p:
         if pg.locator('dialog[open]').count(): pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     at = n(pg); pg.evaluate(dlg, {'ok': 'Done'}); pg.wait_for_timeout(200); pg.locator('dialog.appdialog').get_by_role('button', name='Cancel', exact=True).click(); pg.wait_for_timeout(300)
     check('Cancel plays nothing', n(pg) == at)
+    # something you went to: its Save opens its page
+    at = n(pg); pg.get_by_role('button', name='Add something you went to').click(); f = pg.locator('main .newpanel form:visible'); f.locator('input').first.fill('A night out')
+    f.get_by_role('button', name='Save', exact=True).click(); pg.wait_for_timeout(700)
+    check('Save on something you went to plays one', n(pg) == at + 1 and '#/log/' in pg.url, (n(pg) - at, pg.url))
     # a save that asks something in its own pop-up plays once, at the end
+    at = n(pg)
     pg.evaluate("""() => { const f = document.createElement('form'); f.id = 'zz'; f.innerHTML = '<button type="button">Save</button><button type="button" aria-pressed="false">Save</button>'; document.querySelector('main').append(f); }""")
     pg.locator('#zz button').first.click(); pg.evaluate(dlg, {'ok': 'OK', 'say': True}); pg.wait_for_timeout(200)
     pg.locator('dialog.appdialog').get_by_role('button', name='OK', exact=True).click(); pg.wait_for_timeout(300); mid = n(pg)

@@ -15,6 +15,7 @@
 #  - keyboard and focus; the idle lock over an open report; a staff admin has no line, no page and sends no call
 # python3 tools/adminreports_check.py [width]     SHOTS=<folder> keeps a picture of each state
 from chrome import CHROME, BASE
+from fake_audio import FAKE, ON, PLAYED
 from playwright.sync_api import sync_playwright
 import json, os, sys, copy
 from datetime import datetime, timedelta
@@ -41,7 +42,7 @@ KIT = rep('r1', 'Kit Marlow', 'Ana Ruiz', 'unsafe', now, note=NOTE, reported=2, 
 MAX = rep('r2', 'Max Webb', 'Leo Park', 'pretending', now - timedelta(days=12), opened=True, done=True, about_line='Booker')
 DEE = rep('r3', 'Dee Hart', 'Ray Cole', 'unwanted', now - timedelta(days=21), opened=True, done=True, about_line='', reported=4, blocked_by=1)
 def mock(reports=(KIT, MAX, DEE), adm=OWNER, lang='en'):
-    m = copy.deepcopy(base); m['rpc']['am_i_admin'] = True; m['adm'] = dict(adm); m['reports'] = copy.deepcopy(list(reports))
+    m = copy.deepcopy(base); m['rpc']['am_i_admin'] = True; m['adm'] = dict(adm); m['sounds'] = {m['session']['user']['id']: ON}; m['reports'] = copy.deepcopy(list(reports))
     for p in m['tables'].get('profiles', []): p['locale'] = lang
     return m
 LIST = 'main .reportlist'
@@ -182,8 +183,9 @@ with sync_playwright() as p:
     check('Enter opens it, Close closes it, back on its row', pg.locator(DLG).count() == 0 and focus(pg) == 'r1', focus(pg))
     # done, from Open, where it leaves the list
     chip(pg, 'open').click(); pg.wait_for_timeout(250); opened(pg, 'r1'); reads = len(rpcs(pg, 'admin_reports_page'))
-    done(pg).evaluate('x => { x.click(); x.click(); }'); pg.wait_for_selector(DLG, state='detached'); pg.wait_for_timeout(200)
+    pg.evaluate(FAKE); done(pg).evaluate('x => { x.click(); x.click(); }'); pg.wait_for_selector(DLG, state='detached'); pg.wait_for_timeout(200)
     check('Mark as done: one call for a double press', rpcs(pg, 'admin_report_done') == [{'p_id': 'r1'}], rpcs(pg, 'admin_report_done'))
+    check('Mark as done: plays one, with sound on', pg.evaluate(PLAYED) == 1, pg.evaluate(PLAYED))
     check('Mark as done: it leaves Open, and the counts follow', chips(pg) == ['Open 0', 'Done 3', 'All 3'] and words(pg, LIST) == 'No reports.', [chips(pg), words(pg, LIST)])
     check('Mark as done: the menu’s number goes', number(pg) == '', number(pg))
     check('Mark as done: the focus goes to the filter', focus(pg) == 'open', focus(pg))
