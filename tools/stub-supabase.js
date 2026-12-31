@@ -785,7 +785,7 @@ const derived = {
     const mine = uid && (T.rsvps || []).find(r => r.event_id === e.id && r.profile_id === uid), st = mine ? mine.status : null;
     const manages = !!uid && (bizRole(e.business_id, uid) === 'admin' || (T.event_organizers || []).some(o => o.event_id === e.id && o.profile_id === uid));
     const end = e.ends_at ? new Date(e.ends_at) : new Date(new Date(e.starts_at).getTime() + 3 * 3600e3);
-    const words = e.visibility === 'public' || uid ? e.translations || {}   // the translated descriptions go where the description does (20261231100005_event_translations_with_description.sql)
+    const words = e.visibility === 'public' || uid ? e.translations || {}   // the translated descriptions go where the description does (20261231023500_event_translations_with_description.sql)
       : Object.fromEntries(Object.entries(e.translations || {}).map(([k, { description, ...rest }]) => [k, rest]));
     return { id: e.id, title: e.title, translations: words, starts_at: e.starts_at, ends_at: e.ends_at || null, timezone: e.timezone || null,
       venue: e.venue || null, city: e.city || null, address: st === 'going' || st === 'maybe' || manages ? e.address || null : null,
@@ -965,7 +965,7 @@ const derived = {
     if (S.kept) S.kept = S.kept.filter(x => x.id !== a.p_kept);
     return { state: 'off_hold' };
   },
-  // As 20261230233501_account_closing.sql and 20261231100001_hold_last_answers.sql answer. The reports about them go with the account. S.accountsClosed:
+  // As 20261230233501_account_closing.sql and 20261231023504_hold_last_answers.sql answer. The reports about them go with the account. S.accountsClosed:
   // the ids. S.deadEmail = true: their address is known not to work
   admin_account_close(a) {
     if (!readsReports()) return raised('admins only');
@@ -1486,7 +1486,7 @@ function hiddenEvent(name, data) {
   return data;
 }
 // What someone on hold gets from the calls a signed-out visitor may make (20261230225344_hold_answers.sql): on_hold beside what
-// a visitor sees, and no answer to an event. A private event they're still going to (20261231100001_hold_last_answers.sql): the event a
+// a visitor sees, and no answer to an event. A private event they're still going to (20261231023504_hold_last_answers.sql): the event a
 // test gives with visibility 'hidden', as someone going sees it, with no description
 function lookOnly(name, data) {
   if (!S.session || !S.onHold || S.noHolds) return data;

@@ -229,7 +229,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   - Signed in, they may look at a card, an event and a business's page: `open_card`, `public_event` and `public_business` add `on_hold`
     (and `my_rsvp`) for them alone, and `guest_rsvp` refuses them with `FS001`. An RSVP from before stays, and `check_in` takes it.
     A private event they're still going to answers with its title, day and place and `private_going`, no description and no guest
-    (`20261231100001_hold_last_answers.sql`); any other private event stays `private`.
+    (`20261231023504_hold_last_answers.sql`); any other private event stays `private`.
   - `my_hold` adds `email_failed`, and `admin_hold_put` `email: not_sent`, when the email couldn't be sent. `admin_report_open` has
     `reporters` (how many people) and `only_admin` (businesses with no other admin).
   - The gate, `api_request_gate`, asks `private.hold_lets_through(path)`. It refuses their calls with
@@ -252,7 +252,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   part 4). `admin_account_close(member, name)`, `admin_can('reports')`: the name is checked here too, in any capitals. It queues the email, writes one
   line in the admin log and deletes the sign-in, in one transaction, with the hold still open.
   - Answers: `closed` (with `already` for one closed before, or `email: not_sent` when the address is known not to work:
-    `20261231100001_hold_last_answers.sql`, which has the function as it is now) and `only_admin`, with `count` and `businesses`, by name, that have no
+    `20261231023504_hold_last_answers.sql`, which has the function as it is now) and `only_admin`, with `count` and `businesses`, by name, that have no
     other admin: nothing is changed then. `private.only_admin_names` says which, here and in `admin_report_open` (an admin who
     is on hold doesn't count). In Reports: `askClose` in `areports.js`.
   - `account_holds.closing` holds the transaction doing it, and `private.delete_waits` lets only that one past. Nothing else sets it.
@@ -311,7 +311,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
 - events: posted by members. "members" or "public" visibility. `translations`
   holds other-language titles and descriptions, e.g. {"ja": {"title": "..."}}.
   - On the public event page the translated descriptions go to whoever is given the description, and to nobody else
-    (`private.event_page_json`, `20261231100005_event_translations_with_description.sql`).
+    (`private.event_page_json`, `20261231023500_event_translations_with_description.sql`).
   - Hidden events (21 Dec 2026, migration `hidden_events_helper`): a third visibility, `hidden`
     (only people invited), which needs a business (`events_hidden_has_business`). `email_guests` (nullable boolean):
     null or true, an email link is enough; false, in the app only. Members read it through their table-wide select;

@@ -1,7 +1,7 @@
 // What the five pages that open without the app share (card, event, business, email, claim): the header with the logo and
 // the language menu, two small icons, a sentence with a link or a name inside it, and short dates and times.
-import { h } from './lib.js?v=20261231145107';
-import { t, LOCALES, locale } from './i18n.js?v=20261231145107';
+import { h } from './lib.js?v=20261231152829';
+import { t, LOCALES, locale } from './i18n.js?v=20261231152829';
 
 // onLang(code): the page loads that language and draws itself again
 export function pubHeader(onLang) {
