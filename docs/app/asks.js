@@ -3,7 +3,7 @@
 // (Scanyes), or that the request has gone (Scanask_phonegone). One at a time, oldest first.
 // Only a scan of the code on this screen, a moment ago, comes up here: the sheet says "Just scanned your code". Every other
 // request, and one closed without an answer, waits where requests wait (Contacts).
-import { h, icon, fullName, land, noSuchFn } from './lib.js?v=20261231191820';
+import { h, icon, fullName, land, noSuchFn, appDialog } from './lib.js?v=20261231191820';
 import { t } from './i18n.js?v=20261231191820';
 import { avatar } from './media.js?v=20261231191820';
 import { read, sameMember } from './db.js?v=20261231191820';
@@ -84,6 +84,7 @@ export function watchAsks(o) {
   function stop() {
     if (over) return;
     over = true; clearTimeout(timer); document.removeEventListener('visibilitychange', seenAgain);
+    document.querySelectorAll('dialog.notelost').forEach(d => d.close());
     if (sheet) shut();
   }
 
@@ -113,8 +114,16 @@ export function watchAsks(o) {
   function finish() { sheet.kind = null; if (!up()) shut(); }
   // The x, Escape, Close and Done. An ask closed so has no answer. A note that's been started is asked about first.
   // worked: true from Done, which plays its sound as any pop-up's does (sound.js)
-  function leave(worked) {
-    if ([...sheet.dlg.querySelectorAll('form .editor')].some(e => e.textContent.trim()) && !confirm(t('edit.leave'))) return;
+  async function leave(worked) {
+    const s = sheet;
+    if (s.asking) return;
+    if ([...s.dlg.querySelectorAll('form .editor')].some(e => e.textContent.trim())) {
+      s.asking = true;
+      const yes = await appDialog({ title: t('wedit.throw_away_confirm'), ok: t('wedit.throw_away'), cancel: t('reports.keep_writing'), danger: true, cls: 'setdlg persondlg notelost',
+        okLast: true, opened: ({ ok }) => ok.previousElementSibling.focus() });   // Keep writing, the safe one, has the focus
+      s.asking = false;
+      if (!yes || sheet !== s || !on()) return;
+    }
     if (sheet.kind === 'ask') closed.add(keyOf(sheet.ask));
     if (worked === true) sheet.dlg.dispatchEvent(new Event('saved'));
     finish();

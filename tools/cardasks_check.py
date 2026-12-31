@@ -180,8 +180,13 @@ with sync_playwright() as p:
     # ---------- a note, sounds, and what's behind the card ----------
     c, pg = opened(mock([ask()])); press(pg, 'Accept'); press(pg, 'Add a note'); ed = pg.locator(SHEET + ' .editor')
     check('Add a note opens today’s note box in the sheet, with the focus in it', ed.count() == 1 and 'editor' in at(pg), at(pg)); shot(pg, 'Scanyes-note')
-    pg.keyboard.type('Met at the bar'); said = []; pg.once('dialog', lambda d: (said.append(d.message), d.dismiss())); pg.keyboard.press('Escape'); go(pg, 300)
-    check('a note that’s been started isn’t lost to a press', len(said) == 1 and ed.inner_text().strip() == 'Met at the bar', said)
+    pg.keyboard.type('Met at the bar'); pg.keyboard.press('Escape'); go(pg, 300); lost = pg.locator('dialog.notelost')
+    check('a note that’s been started isn’t lost to a press: it asks, with Keep writing first', lost.count() == 1 and 'Keep writing' in at(pg), at(pg)); shot(pg, 'Scanyes-note-ask')
+    pg.keyboard.press('Enter'); go(pg, 300); check('Keep writing keeps it', lost.count() == 0 and ed.inner_text().strip() == 'Met at the bar', text(pg))
+    press(pg, 'Done'); lost.locator('.btn.danger').click(); go(pg, 300); check('thrown away: the card', pg.locator('dialog[open].asksheet').count() == 0); c.close()
+    c, pg = opened(mock([ask()])); press(pg, 'Accept'); press(pg, 'Add a note'); pg.keyboard.type('Met at the bar'); pg.keyboard.press('Escape'); go(pg, 300); pg.evaluate("location.hash = '#/contacts'"); go(pg, 1500)
+    check('leaving the card takes that question too', pg.locator('dialog[open]:not(.showdlg)').count() == 0); c.close()
+    c, pg = opened(mock([ask()])); press(pg, 'Accept'); press(pg, 'Add a note'); pg.keyboard.type('Met at the bar')
     press(pg, 'Save'); w = [x for x in pg.evaluate('window.__writes || []') if x['table'] in ('conversations', 'conversation_links')]
     check('it saves, about Lee, and says so in the sheet', len(w) >= 2 and LEE in json.dumps(w) and pg.locator(SHEET + ' .flash').count() == 1, w); c.close()
     c, pg = opened(mock([ask()])); pg.evaluate("window.__saved = 0; document.addEventListener('saved', () => window.__saved++, true)"); press(pg, 'Accept')
