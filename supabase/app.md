@@ -451,7 +451,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   `name` in English, `region` (state or region, empty where the map gives none), `country_code` (two capitals, ISO 3166-1),
   `osm_type` / `osm_id` (the map service's id, one row each) and `main` (true for a main city, empty for any other). The same
   name, region and country is one row, whatever the capitals. The join form's 125 cities are the main ones, all with a map id.
-  Anyone signed in reads it; strangers read `id`, `name` and `country_code` of main cities only, never a city that isn't
+  Anyone signed in reads `id`, `name`, `region`, `country_code` and `main` of every row (migration `cities_read_columns`; a new
+  column is granted by name); strangers read `id`, `name` and `country_code` of main cities only, never a city that isn't
   one (it can say where a member is or a private event is held). Nobody writes it through the API.
   - `city_id` (a link to the list; a city in use can't be deleted) and `country_code` are on profiles, businesses,
     event_series, events and signups, both nullable. `city` stays on all five and is what everything reads.

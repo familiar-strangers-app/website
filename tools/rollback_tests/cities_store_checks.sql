@@ -191,7 +191,7 @@
   begin
     select string_agg(r || ' ' || p, ', ') into txt from unnest(array['anon', 'authenticated']) r,
       unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN']) p where has_table_privilege(r, 'public.cities', p);
-    if txt is null and has_table_privilege('authenticated', 'public.cities', 'SELECT') and not has_table_privilege('anon', 'public.cities', 'SELECT')
+    if txt is null and has_column_privilege('authenticated', 'public.cities', 'name', 'SELECT') and not has_table_privilege('anon', 'public.cities', 'SELECT')
        and (select relrowsecurity from pg_class where oid = 'public.cities'::regclass)
     then ok := ok + 1; else problems := problems || ('cities: grants or row security wrong: ' || coalesce(txt, 'select or row security')); end if;
     select string_agg(t || '.' || c, ', ') into txt from unnest(array['profiles', 'businesses', 'events', 'event_series']) t,

@@ -139,6 +139,7 @@ LATER = {
     'find_three_choices': '20261231030746',
     'sounds': '20261231040257',
     'roles_store': '20261231064424',
+    'cities_read_columns': '20261231110001',   # a placeholder until production has it
 }
 
 MIG = 'supabase/migrations'

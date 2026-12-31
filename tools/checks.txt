@@ -18,6 +18,8 @@ profilestory_check.py 390
 profilestory_check.py 1280
 workemail_check.py 390
 workemail_check.py 1280
+maincity_check.py 390
+maincity_check.py 1280
 hints_check.py 390
 hints_check.py 1280
 typing_check.py

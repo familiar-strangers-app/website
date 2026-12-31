@@ -1,5 +1,6 @@
 """Checks, without a database, that the migration files leave anon and authenticated (or public, which reaches both)
-holding no TRUNCATE, REFERENCES, TRIGGER or MAINTAIN on any table or view, and no "grant all" on one (CLAUDE.md,
+holding no TRUNCATE, REFERENCES, TRIGGER or MAINTAIN on any table or view, no "grant all" on one, and no SELECT on the
+whole of a table in COLUMNS_ONLY (CLAUDE.md,
 rule 3: those four are never granted to anon or authenticated, and every grant names its columns).
 
   python3 tools/table_grants_check.py                  check supabase/migrations/
@@ -32,6 +33,8 @@ KNOWN = {}
 
 IDENT, QNAME = sqlscan.IDENT, sqlscan.QNAME
 PRIVS = ('select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger', 'maintain')
+# Read by a list of columns: SELECT on the whole of one of these is a fault (cities_read_columns: no map id, no day added)
+COLUMNS_ONLY = ('public.cities',)
 BAD = ('truncate', 'references', 'trigger', 'maintain')
 WATCHED = ('anon', 'authenticated', 'public')
 OTHER_OBJECTS = re.compile(r'(?:all )?(?:functions?|procedures?|routines?|sequences?|schema|database|type|domain|'
@@ -200,6 +203,8 @@ def faults(model):
         for p in BAD:
             if p in privs:
                 out[f'{r} holds {p.upper()} on {t}'] = privs[p]
+        if t in COLUMNS_ONLY and 'select' in privs:
+            out[f'{r} holds SELECT on the whole of {t}'] = privs['select']
     for (t, r), src in sorted(model.all.items()):
         if r in WATCHED and t in model.tables:
             out[f'grant all on {t} to {r}'] = src
@@ -293,6 +298,12 @@ CASES = [
                   "do $$ begin\n  if to_regclass('private.t_x') is not null then\n"
                   "    grant truncate on private.t_x to authenticated;\n  end if;\nend $$;")],
      {'authenticated holds TRUNCATE on private.t_x'}),
+    ('SELECT on a whole table that is read by columns fails, until it is a list of columns',
+     [('1_a.sql', "create table public.cities (id int, a text);\ngrant select on public.cities to authenticated;\ngrant select (id) on public.cities to anon;")],
+     {'authenticated holds SELECT on the whole of public.cities'}),
+    ('... and passes once it is',
+     [('1_a.sql', "create table public.cities (id int, a text);\ngrant select on public.cities to authenticated;"),
+      ('2_b.sql', "revoke select on public.cities from authenticated;\ngrant select (id) on public.cities to authenticated;")], set()),
     ('a dropped table passes',
      [('1_a.sql', "create table private.t_x (id int);\ngrant truncate on private.t_x to anon;\ndrop table private.t_x;")],
      set()),
