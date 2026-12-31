@@ -163,7 +163,10 @@ with sync_playwright() as p:
     t = main(pg)
     check('both re-reads fail after a save: the profile shows what was saved', pg.url.endswith('#/profile') and 'Tokyo' in t and 'Auckland' not in t and 'timig' in t, (pg.url, t[:300]))
     pg.locator('#you-edit').click(); pg.wait_for_timeout(600)
-    check('profile re-read still failing: the page has what was saved', pg.locator('input[name=city]').count() == 1 and pg.locator('input[name=city]').input_value() == 'Tokyo', main(pg)[:200])
+    pg.wait_for_timeout(1500)
+    check('profile re-read still failing: no form over a copy that may be old', pg.locator('main form').count() == 0 and en['app.load_failed'] in main(pg), main(pg)[:200])
+    pg.evaluate('window.__readFail = {}'); pg.locator('main button', has_text=en['common.try_again']).click(); pg.wait_for_timeout(900)
+    check('it answers: the page has what was saved', pg.locator('input[name=city]').count() == 1 and pg.locator('input[name=city]').input_value() == 'Tokyo', main(pg)[:200])
     pg.locator('input[name=aka]').fill('Timmy'); pg.locator('form button[type=submit]').click(); pg.wait_for_timeout(3500)
     prof = pg.evaluate('window.__MOCK.tables')['profiles'][0]
     check('second save: the city is still Tokyo in the database, and the new aka is there', prof.get('city') == 'Tokyo' and prof.get('aka') == 'Timmy', prof)

@@ -658,6 +658,13 @@ function profileReadView(at) {
   if (at === 'birthday') { birthday.open(); birthday.el.scrollIntoView({ block: 'center' }); }
 }
 
+// Your profile as it is now: another device may have changed it since the app opened. What answers is the copy from then on.
+async function readMe(uid) {
+  const r = await read(s => sb.from('profiles').select(PROFILE_COLS).eq('id', uid).maybeSingle().abortSignal(s));
+  if (r.state === 'answered' && !r.data) return { state: 'failed' };
+  if (r.state === 'answered' && session && session.user.id === uid && me && me.id === uid) Object.assign(me, r.data);
+  return r;
+}
 // Your private details as they are now. What answers is the copy from then on.
 async function readPriv(uid) {
   const r = await read(s => sb.from('profile_private').select('*').eq('id', uid).maybeSingle().abortSignal(s));
@@ -709,7 +716,8 @@ function waysSection(edit) {
   };
   return edit.section({ id: 'ways', title: 'profile.ways', side: 'profile.card_shows', view,
     read: async () => {
-      const [r, ok] = await Promise.all([readPriv(uid), loadMyWork()]);
+      const [r, ok, mine] = await Promise.all([readPriv(uid), loadMyWork(), readMe(uid)]);
+      if (mine.state !== 'answered') return mine;
       return r.state === 'answered' && !ok ? { state: 'failed' } : r;   // work emails that couldn't be read are not "none"
     },
     form: data => {
@@ -755,31 +763,41 @@ function waysSection(edit) {
         }
         return true;
       },
-      // Two tables: LinkedIn is on the profile, the rest with the private details. Those are read again first, and only what was
-      // changed here changes in them, so another tab's save stays. A failure at any step leaves the section open, and Save does
-      // all of it again.
+      // Two tables: LinkedIn is on the profile; the rest, and every switch, with the private details. Both are read again
+      // first, and only what was changed here changes in them, so another device's save stays. The switches go before
+      // LinkedIn, its own always among them, so a save that stops halfway never shows more on the card than was asked. A
+      // failure at any step leaves the section open, and Save does what's left.
       save: async () => {
-        const linkedin = typed('linkedin') || null;
-        if (edited('linkedin')) {
-          const { error } = await sb.from('profiles').update({ linkedin }).eq('id', uid);
-          if (error) return { error };
-          me.linkedin = linkedin;
-        }
-        const [r, ok] = await Promise.all([readPriv(uid), loadMyWork()]);
-        if (r.state !== 'answered' || !ok || !edit.ours()) return { error: r.error || new Error('private details not loaded') };
-        const now = r.data || {}, channels = { ...now.channels }, card_shows = { ...now.card_shows, work_email: false, work_emails: {} };
+        const same = sameMember();
+        const [r, ok, mine] = await Promise.all([readPriv(uid), loadMyWork(), readMe(uid)]);
+        if (r.state !== 'answered' || !ok || mine.state !== 'answered' || !same()) return { error: r.error || mine.error || new Error('your details not loaded') };
+        const now = r.data || {}, there = mine.data.linkedin || null, linkedin = edited('linkedin') ? typed('linkedin') || null : there;
+        const channels = { ...now.channels }, card_shows = { ...now.card_shows, work_email: false, work_emails: {} };
         for (const k of CHANNELS) if (edited(k)) { if (typed(k)) channels[k] = typed(k); else delete channels[k]; }
         const at = (key, box, before) => changed.has(key) ? box.checked : before;
         card_shows.email = at('email', email.box, onMyCard(now.card_shows, 'email'));
-        for (const k of CARD_WAYS) card_shows[k] = !!(k === 'linkedin' ? me.linkedin : channels[k])
+        for (const k of CARD_WAYS) card_shows[k] = !!(k === 'linkedin' ? linkedin : channels[k])
           && (saved(k) || !edited(k) ? at(k, boxes[k].sw.box, onMyCard(now.card_shows, k)) : boxes[k].sw.box.checked);   // one typed here for the first time is as its switch stands
         for (const w of myWork) {
           const x = works.find(y => y.w.id === w.id);
           card_shows.work_emails[w.id] = at('work_' + w.id, x && x.sw.box, onMyCard(now.card_shows, 'work_email', w.id));
         }
-        const { error } = await sb.from('profile_private').upsert({ id: uid, channels, card_shows });
+        const keep = async on => {
+          card_shows.linkedin = on;
+          const { error } = await sb.from('profile_private').upsert({ id: uid, channels, card_shows });
+          if (!error && same()) priv = Object.assign(priv || {}, { id: uid, channels, card_shows: { ...card_shows } });
+          return error;
+        };
+        // an address kept off the card, with a new one here that goes on it: the switch waits until the new one is stored
+        const on = card_shows.linkedin, moving = linkedin !== there, waits = on && moving && !!there && !onMyCard(now.card_shows, 'linkedin');
+        let error = await keep(on && !waits);
         if (error) return { error };
-        priv = Object.assign(priv || {}, { id: uid, channels, card_shows });
+        if (moving) {
+          ({ error } = await sb.from('profiles').update({ linkedin }).eq('id', uid));
+          if (error) return { error };
+          if (same()) me.linkedin = linkedin;
+        }
+        if (waits && (error = await keep(true))) return { error };
         track('ways_save'); return true;
       } };
     } });
@@ -833,7 +851,10 @@ function birthdaySection(edit) {
         if (y == null) {   // all three empty (check() lets no half date through): no birthday
           const { error } = await sb.from('profile_private').upsert({ id: uid, birth_day: null, birth_month: null });
           if (error) return { error };
-          priv = Object.assign(priv || {}, { id: uid, birth_day: null, birth_month: null }); return true;
+          // a year saved from another tab meanwhile keeps the date (birth_date_lock), and the save says nothing about it
+          const r = await readPriv(uid);
+          if (r.state !== 'answered') return { error: r.error || new Error('private details not loaded') };
+          return r.data && r.data.birth_year ? 'again' : true;
         }
         const { data: got, error } = await sb.rpc('birthday_save', { p_day: d, p_month: m, p_year: y });
         const state = got && got.state;
@@ -868,8 +889,13 @@ function birthdaySection(edit) {
 }
 
 // ---------- your name, photo and what you do, at #/profile/name (new-look 04) ----------
-function profileNameView() {
-  const nav = here(), { page } = nav, uid = me.id, p = me;
+async function profileNameView() {
+  const nav = here(), { page } = nav, uid = me.id, back = backLink('#/profile', t('nav.profile'));
+  page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const got = await readMe(uid);
+  if (!nav.live() || !me || me.id !== uid) return;
+  if (got.state !== 'answered') return page(back, loadFailedCard(() => nav.run(profileNameView)));   // never a form over a copy that may be old
+  const p = me;
   const box = (name, attrs) => h('input', { name, value: p[name] || '', ...attrs });
   const f = {
     first_name: box('first_name', { required: true, maxlength: 80, autocomplete: 'given-name' }),
@@ -886,18 +912,18 @@ function profileNameView() {
   let dirty = false, saving = false;
   const mark = () => { dirty = true; };
   const wrong = key => { fieldError(f.handle, t(key)); f.handle.focus(); };
-  // Only what's on this page is sent. The picture only when it changed here, so a page opened before another tab changed it
-  // can't put the old one back.
-  const save = async handle => {
-    const row = { handle, first_name: f.first_name.value.trim(), last_name: f.last_name.value.trim() };
-    for (const k of ['aka', 'roles', 'company', 'city']) row[k] = f[k].value.trim() || null;
+  // Only what was changed here is sent, so what another device changes while this page is open stays.
+  const typed = k => k === 'handle' ? cleanHandle(f.handle.value) : k === 'first_name' || k === 'last_name' ? f[k].value.trim() : f[k].value.trim() || null;
+  const was = Object.fromEntries(Object.keys(f).map(k => [k, typed(k)]));
+  const save = async () => {
+    const row = Object.fromEntries(Object.keys(f).filter(k => typed(k) !== was[k]).map(k => [k, typed(k)]));
     let old = [];
     if (photo.changed()) {
       const there = picturePath(uid, QUICK), known = p.avatar_path;
       row.avatar_path = await photo.commit('u', uid);
       old = [known, await there];   // the one this page knows, and the one there now
     }
-    const { error } = await sb.from('profiles').update(row).eq('id', uid);
+    const { error } = Object.keys(row).length ? await sb.from('profiles').update(row).eq('id', uid) : {};
     if (error) return { error };
     return { row, old };
   };
@@ -905,11 +931,10 @@ function profileNameView() {
     e.preventDefault();
     if (saving) return;
     fieldError(f.handle); said.hidden = true;
-    const handle = cleanHandle(f.handle.value);
-    if (!/^[A-Za-z0-9_]{2,30}$/.test(handle)) return wrong('profile.handle_invalid');
+    if (!/^[A-Za-z0-9_]{2,30}$/.test(typed('handle'))) return wrong('profile.handle_invalid');
     if (!me || me.id !== uid) return fail(new Error('another member is signed in'));
     saving = true;
-    const { error, row, old } = await whileLocked(form, () => save(handle)).catch(x => ({ error: x }));
+    const { error, row, old } = await whileLocked(form, save).catch(x => ({ error: x }));
     if (error) {
       saving = false;
       if (!form.isConnected) return fail(error);
@@ -942,7 +967,7 @@ function profileNameView() {
     h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => { dirty = false; nav.go('#/profile'); } }),
       h('button', { type: 'submit', class: 'btn withsax' }, icon('sax'), h('span', { i18n: 'common.save' }))));
   photo.addEventListener('imgchange', mark);
-  page(backLink('#/profile', t('nav.profile')), h('section', { class: 'card pinned readpage' }, h('h1', { i18n: 'profile.name_heading' }), form));
+  page(back, h('section', { class: 'card pinned readpage' }, h('h1', { i18n: 'profile.name_heading' }), form));
   leaveGuard = () => dirty && !saving;
   tidyOldPhotos(uid);   // in the background
 }

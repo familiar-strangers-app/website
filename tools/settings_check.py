@@ -116,9 +116,9 @@ with sync_playwright() as p:
     txt = pg.locator('main').inner_text()
     check('Make a new code is gone from Edit profile', 'Make a new code' not in txt)
     check('privacy switches moved out of Edit profile', 'Let other members find me' not in txt)
-    pg.locator('form button[type=submit]').last.click(); pg.wait_for_timeout(1000)
+    pg.locator('input[name=city]').fill('Lima'); pg.locator('form button[type=submit]').last.click(); pg.wait_for_timeout(1000)
     upd = [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'profiles' and w['op'] == 'update']
-    check('profile save leaves privacy alone', upd and not any(k in upd[0] for k in ('searchable', 'find_level', 'find_by_handle', 'find_by_email', 'card_photo', 'pass_on')), upd)
+    check('profile save leaves privacy alone', upd == [{'city': 'Lima'}], upd)
     c.close()
 
     # 4. settings
