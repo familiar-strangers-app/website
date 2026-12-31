@@ -1,9 +1,9 @@
 // Step 7b: the lock in front of Admin, and the switch between your member profile and the office account.
 // The database decides who is admin (on the list, and an authenticator code entered in the last 12 hours);
 // this screen asks for the code, sets the authenticator up the first time, and asks again after 30 minutes idle.
-import { sb, h, field } from './lib.js?v=20270101003235';
-import { read } from './db.js?v=20270101003235';
-import { t } from './i18n.js?v=20270101003235';
+import { sb, h, field } from './lib.js?v=20270101090901';
+import { read } from './db.js?v=20270101090901';
+import { t } from './i18n.js?v=20270101090901';
 
 const IDLE = 30 * 60 * 1000;
 const SEEN = 'fs_admin_seen';          // last time Admin was used in this tab

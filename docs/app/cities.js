@@ -12,9 +12,9 @@
 //   cityPicker(...)      the box with the list under it, below
 //   cityFinder(...)      the box that finds any city or town, below
 //   otherCities()        the other cities of whoever is signed in, below
-import { sb, h, icon, fieldError } from './lib.js?v=20270101003235';
-import { read, sameMember } from './db.js?v=20270101003235';
-import { t, locale } from './i18n.js?v=20270101003235';
+import { sb, h, icon, fieldError } from './lib.js?v=20270101090901';
+import { read, sameMember } from './db.js?v=20270101090901';
+import { t, locale } from './i18n.js?v=20270101090901';
 
 let known = null;
 export async function loadCities() {
