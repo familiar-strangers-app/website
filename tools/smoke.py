@@ -997,6 +997,17 @@ if exists (select 1 from public.find_member(q => 'zzsmoke.dov@example.test') f w
 update public.profiles set find_level = 'exact' where id = d;
 {as_('cl_c')}
 if not exists (select 1 from public.find_member(q => 'zzsmoke.dov@example.test')) then ok := ok + 1; else bad := bad || ' | find me by email, on: an email finds someone a stranger does not see in full'; end if;""")
+# new-look 111 part 1c: the whole address finds Dov on the middle choice while the switch is on, and with it off he is nobody
+step('someone by their whole email address', f"""{as_('cl_c')}
+j := public.member_by_email(p_email => 'zzsmoke.dov@example.test');
+if j ->> 'state' = 'found' and j -> 'person' ->> 'id' = d::text and position('@' in j::text) = 0 then ok := ok + 1; else bad := bad || ' | by whole address, on: ' || coalesce(j::text, 'null'); end if;
+{BACK}
+update public.profiles set find_by_email = false where id = d;
+{as_('cl_c')}
+if public.member_by_email(p_email => 'zzsmoke.dov@example.test') = '{{"state": "nobody"}}' and public.member_by_email(p_email => 'zzsmoke.nobody@example.test') = '{{"state": "nobody"}}'
+then ok := ok + 1; else bad := bad || ' | by whole address, off: not nobody'; end if;""")
+cant('look someone up by address as a stranger', 'anon', "perform public.member_by_email(p_email => 'zzsmoke.dov@example.test');\nn := 1;")
+cant('read who looked up how many addresses', 'cl_c', "select count(*) into n from private.email_lookups;")
 add("  delete from public.guest_invites where event_id = ev_h and offline_id = tk;", "  update public.profiles set find_level = 'exact', find_by_email = false where id = d;")
 # ticket 46: the guest list belongs to the event, so Bea can delete her contact who is a guest, and the guest stays
 step('delete a contact on a guest list', f"""{as_('cl_b')}

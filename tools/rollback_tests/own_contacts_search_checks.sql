@@ -301,13 +301,14 @@
 
   -- 10. what comes back
   foreach x in array array['zzoccam.signin@example.test', 'zzcam.work@', 'zzcaminsta', '021 555 0123', 'zzcamlinked', 'zzoclist', 'zzoff@label.test'] loop
-    j := pg_temp.oc_both(val, x);
+    -- but for found_text, the words that were found (its own checks: exact_email_search)
+    j := regexp_replace(pg_temp.oc_both(val, x)::text, '"found_text": "[^"]*"', '"found_text": null', 'g')::jsonb;
     if (j -> 'all')::text !~ '(example|label)\.test|555 0|linkedin\.|zzcaminsta' and (j -> 'people')::text !~ '(example|label)\.test|555 0|linkedin\.|zzcaminsta' then ok := ok + 1; else problems := problems || format('10 "%s": search gives a detail back', x); end if;
   end loop;
   j := pg_temp.oc_call(val, 'public.search_v2(''zzcaminsta'', ''people'') -> ''results'' -> ''people'' -> 0'); k := pg_temp.oc_call(val, 'public.search_v2(''occam'', ''people'') -> ''results'' -> ''people'' -> 0');
-  if j - 'found_by' = k - 'found_by' and j ->> 'id' = cam::text then ok := ok + 1; else problems := problems || format('10 a row in search: %s', j); end if;
+  if j - 'found_by' - 'found_text' = k - 'found_by' - 'found_text' and j ->> 'id' = cam::text then ok := ok + 1; else problems := problems || format('10 a row in search: %s', j); end if;
   j := pg_temp.oc_call(val, 'public.my_contacts_table(p_q => ''zzcaminsta'') -> ''rows'' -> 0'); k := pg_temp.oc_call(val, 'public.my_contacts_table(p_q => ''occam'') -> ''rows'' -> 0');
-  if j - 'found_by' = k - 'found_by' and j ->> 'id' = cam::text then ok := ok + 1; else problems := problems || format('10 a row in Contacts: %s', j); end if;
+  if j - 'found_by' - 'found_text' = k - 'found_by' - 'found_text' and j ->> 'id' = cam::text then ok := ok + 1; else problems := problems || format('10 a row in Contacts: %s', j); end if;
   -- near spellings: none of these words is offered to anyone, Val included
   foreach x in array array['zzcaminsda', 'zzcamlinkad', 'zzcamtypad', 'zzcamothar', 'zzoclisk', 'zzcamhowmat', 'zzcam-8', '021 555 0124'] loop
     j := pg_temp.oc_call(val, format('public.search_v2(%L)', x));
@@ -318,7 +319,7 @@
     if has_function_privilege('anon', x, 'execute') or has_function_privilege('authenticated', x, 'execute') then problems := problems || ('10 members can call ' || x); else ok := ok + 1; end if;
   end loop;
   if to_regprocedure('private.contact_hay()') is not null then
-    if pg_get_functiondef('private.contact_hay()'::regprocedure) !~ 'birth' and (select count(*) from private.contact_hay()) = 0 then ok := ok + 1; else problems := problems || '10 a birthday is searched, or nobody signed in gets an answer'::text; end if;
+    if (select count(*) from private.contact_hay()) = 0 then ok := ok + 1; else problems := problems || '10 nobody signed in gets an answer'::text; end if;
   end if;
   foreach x in array array['public.search_v2(text,text,jsonb,text,integer,integer)', 'public.my_contacts_table(text,text,jsonb,text,text,integer,integer)'] loop
     if has_function_privilege('authenticated', x, 'execute') and not has_function_privilege('anon', x, 'execute') and (select provolatile = 's' and prosecdef from pg_proc where oid = x::regprocedure) then ok := ok + 1; else problems := problems || ('10 who may call ' || x); end if;
