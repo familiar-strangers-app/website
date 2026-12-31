@@ -190,10 +190,11 @@ function addressMember(email) {
   if (!e) return null;
   return u && low(u.email) === e ? u.id : ((S.tables.work_emails || []).find(w => low(w.email) === e) || {}).profile_id || null;
 }
-// ...and found by email: "Anyone on the app", or the middle level (null reads as it) with the email tick on
+// ...and found by email, as private.found_by_email answers (20261231100002_find_three_choices.sql): the switch is on, and the
+// choice isn't "Nobody"
 function foundByEmail(email) {
   const id = addressMember(email), p = id && (S.tables.profiles || []).find(x => x.id === id);
-  return p && (p.find_level === 'anyone' || ((p.find_level ?? 'exact') === 'exact' && p.find_by_email === true)) ? id : null;
+  return p && p.find_level !== 'nobody' && p.find_by_email === true ? id : null;
 }
 // ---- Hidden events 06: who reads a hidden event, as private.can_see_event answers (20261222031033_hidden_event_settings.sql) ----
 // An event in S.tables.events with visibility 'hidden' is read only by a signed-in member who is invited to it
@@ -981,7 +982,7 @@ const derived = {
   // true only for someone on hold you have nothing to do with; by handle, only where the handle would find them
   member_unavailable(a) {
     const uid = S.session && S.session.user.id, T = S.tables;
-    const p = (T.profiles || []).find(x => a.p_member ? x.id === a.p_member : (x.handle || '').toLowerCase() === String(a.p_handle || '').toLowerCase() && x.find_level !== 'nobody' && x.find_by_handle !== false);
+    const p = (T.profiles || []).find(x => a.p_member ? x.id === a.p_member : (x.handle || '').toLowerCase() === String(a.p_handle || '').toLowerCase() && x.find_level !== 'nobody');
     if (!p || !(S.heldMembers || []).includes(p.id) || blockOf(p.id) || shutOut(p.id)) return false;
     return !(T.connections || []).some(c => [c.requester, c.addressee].includes(uid) && [c.requester, c.addressee].includes(p.id))
       && !(T.saved_contacts || []).some(s => s.owner === uid && s.member === p.id && !s.removed_at);
@@ -989,7 +990,7 @@ const derived = {
   // As 20261230225344_hold_answers.sql answers: null for anyone not on hold, and with a block either way
   member_away(a) {
     const uid = S.session && S.session.user.id, T = S.tables, two = x => [x.requester, x.addressee];
-    const p = (T.profiles || []).concat(S.names || []).find(x => a.p_member ? x.id === a.p_member : (x.handle || '').toLowerCase() === String(a.p_handle || '').toLowerCase() && x.find_level !== 'nobody' && x.find_by_handle !== false);
+    const p = (T.profiles || []).concat(S.names || []).find(x => a.p_member ? x.id === a.p_member : (x.handle || '').toLowerCase() === String(a.p_handle || '').toLowerCase() && x.find_level !== 'nobody');
     if (!p || !isHeldMember(p.id) || blockOf(p.id) || shutOut(p.id)) return null;
     const c = (T.connections || []).find(x => two(x).includes(uid) && two(x).includes(p.id)), live = c && c.status === 'pending' && askLive(c) && !(S.notNows || []).includes(c.id);
     const state = (c && c.status === 'accepted') || (T.saved_contacts || []).some(s => s.owner === uid && s.member === p.id && !s.removed_at) ? 'details'

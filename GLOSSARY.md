@@ -97,8 +97,10 @@ _Avoid_: promoter, organiser, seller as a kind of account.
 **Who can find you**
 Each member's choice of how other members can come across them. There are three levels:
 - _Anyone on the app_: you're in the directory and in search.
-- _Only people who know my handle or email_: you aren't listed. Someone who types your handle exactly, or your email exactly (each has its own switch), can send you an invitation to connect.
+- _Only people with my handle_: you aren't listed. Someone who types your handle exactly can ask to connect.
 - _Nobody_: there is no way to find you. You connect only by reaching out yourself or by showing your card.
+
+**Find me by email** is a switch of its own: someone who types your exact email finds you while it's on, on the first two levels alike. On _Nobody_ it's off.
 
 Whatever the level, your name still shows where you chose to appear (a board post, a team, an RSVP you chose to show). Unless you're on the first level, your profile opens only for people you're connected to.
 _Avoid_: searchable, opt-in search (the old single switch).
