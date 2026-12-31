@@ -1,10 +1,10 @@
 // A business's public page: what someone sees after scanning its QR. Works without signing in.
-import { sb, h, safeUrl, loadQR } from './lib.js?v=20261231233310';
-import { t, setLocale, pickLocale, locale, formatDate } from './i18n.js?v=20261231233310';
-import { pubHeader, withNode, dayParts, shortTime } from './pubhead.js?v=20261231233310';
-import { logoBox } from './media.js?v=20261231233310';
-import { youOnHold } from './scan.js?v=20261231233310';
-import { noteDoor } from './doors.js?v=20261231233310';
+import { sb, h, safeUrl, loadQR } from './lib.js?v=20270101090901';
+import { t, setLocale, pickLocale, locale, formatDate } from './i18n.js?v=20270101090901';
+import { pubHeader, withNode, dayParts, shortTime } from './pubhead.js?v=20270101090901';
+import { logoBox } from './media.js?v=20270101090901';
+import { youOnHold } from './scan.js?v=20270101090901';
+import { noteDoor } from './doors.js?v=20270101090901';
 
 const root = document.getElementById('app');
 const handle = (new URLSearchParams(location.search).get('h') || '').replace(/^@/, '').trim();

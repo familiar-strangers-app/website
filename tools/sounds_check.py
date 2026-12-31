@@ -335,7 +335,7 @@ with sync_playwright() as p:
     for what, path, change, stops, many, hold in OWN:
         asks = 'under 18' in what
         def go_on(pg, ms=1100):
-            pg.locator('main form').get_by_role('button', name='Save', exact=True).click(); pg.wait_for_timeout(400)
+            pg.locator('main form').get_by_role('button', name='Save', exact=True).click(); pg.wait_for_timeout(600)   # longer than a double tap: the question can open right under Save (lib.js, DOUBLE_TAP)
             if asks: pg.locator('dialog.birthask .btn').last.click()
             pg.wait_for_timeout(ms)
         c, pg = ctx_for(mine(), path='/app/' + path); change(pg); pg.evaluate(stops); go_on(pg, 2500)

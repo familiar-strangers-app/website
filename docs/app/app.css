@@ -1937,4 +1937,17 @@ dialog.rolepick .btn[aria-disabled=true]{opacity:.45;cursor:default}
 .citytag:has(.cityx){padding-right:0}
 .citywas{margin-top:8px}.citywas:empty{display:none}
 .citywas .hint{margin:4px 0 0;font-size:var(--text-small);font-weight:700}
+/* other cities (new-look 103): the tags, on the profile and the cities page, and what stands under the search's rows */
+.citynote p{margin:4px 0 0;font-size:var(--text-note)}
+.citynote.under{border-bottom:0}.citynote.under .hint{font-size:var(--text-small)}.citynote.plain{background:var(--white)}
+[role=listbox]:not(:empty)+.citynote.under{border-top:var(--line-thin) solid var(--grey-line)}
+.citytags{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.citytags:focus{outline:0}
+.citytags .citytag{max-width:100%}.citytags .citytag>span{min-width:0}
+.citytags>.btn{min-height:44px}.citytags>.hint{margin:0;align-self:center}
+.cityfail{flex-basis:100%}.cityfail p{margin:0 0 8px}
+.othercity{margin-top:10px}.othercity:empty{display:none}.othercity .citypick.open .citybox{margin-top:0}
+.citysec+.citysec{margin-top:28px}.citysec>h2.label{border:0;padding:0;font:400 var(--text-label)/1.5 var(--mono);letter-spacing:.08em}
+.mypage .cityothers{margin:14px 0 0;font:700 var(--text) var(--mono)}
+.mypage .citytags{margin-top:8px}.mypage .citytags .citytag{min-height:32px}.mypage .citytags .cityx{width:32px;height:32px}.mypage .citytags .cityx .icon{width:12px;height:12px}.mypage .citytags>.btn{min-height:36px}
+.mypage #cities .notsaved{margin:10px 0 0}
 /* ==== end of cities ==== */

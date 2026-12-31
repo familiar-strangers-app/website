@@ -1,33 +1,33 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20261231233310';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261231233310';
-import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20261231233310';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261231233310';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261231233310';
-import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20261231233310';
-import { placePicker } from './places.js?v=20261231233310';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261231233310';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261231233310';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261231233310';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261231233310';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261231233310';
-import { businessWireSection } from './wire_biz.js?v=20261231233310';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261231233310';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261231233310';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261231233310';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261231233310';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261231233310';
-import { addPeopleButton } from './bizimport.js?v=20261231233310';
-import { noteDoor } from './doors.js?v=20261231233310';
-import { pubHeader, withNode, dayMonth, deletedOn, fullDay } from './pubhead.js?v=20261231233310';
-import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20261231233310';
-import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE } from './roles.js?v=20261231233310';
-import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20261231233310';
-import { cityLine, cityPicker, loadCities } from './cities.js?v=20261231233310';
-import { watchAsks } from './asks.js?v=20261231233310';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20270101090901';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20270101090901';
+import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270101090901';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20270101090901';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20270101090901';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270101090901';
+import { placePicker } from './places.js?v=20270101090901';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20270101090901';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20270101090901';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20270101090901';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270101090901';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270101090901';
+import { businessWireSection } from './wire_biz.js?v=20270101090901';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270101090901';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270101090901';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270101090901';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20270101090901';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270101090901';
+import { addPeopleButton } from './bizimport.js?v=20270101090901';
+import { noteDoor } from './doors.js?v=20270101090901';
+import { pubHeader, withNode, dayMonth, deletedOn, fullDay } from './pubhead.js?v=20270101090901';
+import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270101090901';
+import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE } from './roles.js?v=20270101090901';
+import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20270101090901';
+import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270101090901';
+import { watchAsks } from './asks.js?v=20270101090901';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261231233310';
+const STAMP = '20270101090901';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -759,9 +759,45 @@ const mainCity = () => me.city && me.city_id ? cityLine({ name: me.city, country
 const cityButton = attrs => h('button', { type: 'button', class: 'btn small ghost', 'aria-label': t(me.city ? 'cities.change_label' : 'cities.add_label'), i18n: me.city ? 'settings.change' : 'common.add', ...attrs });
 function citiesSection(nav, edit) {
   const main = mainCity(), rest = key => [' ', h('span', { class: 'hint', text: '· ' + t(key) })];
+  const others = cityTags(nav, edit.opener(h('button', { type: 'button', class: 'btn small ghost', i18n: 'cities.other_add', onclick: () => nav.go('#/profile/cities/add') })));
   return h('section', { class: 'editsec titled', id: 'cities', 'aria-labelledby': 'cities-h' },
     h('div', { class: 'sechead' }, h('h2', { id: 'cities-h', i18n: 'cities.heading' }), edit.opener(cityButton({ onclick: () => nav.go('#/profile/cities') }))),
-    h('p', { class: 'cityline' }, me.city ? [h('strong', { text: main || me.city }), rest(main ? 'cities.main_line' : 'cities.not_ours_pick')] : t('cities.none')));
+    h('p', { class: 'cityline' }, me.city ? [h('strong', { text: main || me.city }), rest(main ? 'cities.main_line' : 'cities.not_ours_pick')] : t('cities.none')),
+    h('h3', { class: 'cityothers', i18n: 'cities.other_heading' }), others.el, others.said, h('p', { class: 'hint', i18n: 'cities.other_hint' }));
+}
+// Your other cities as tags (new-look 103), on the profile and the cities page: only you ever see them. A tag's X takes the
+// city off at once. `add` is the button after the tags. They're read again as the page opens, and nothing waits for them.
+//   .el, .said   the tags, and the line for what didn't save, each to go where the page has it
+//   .tell(r)     says how a change went (otherCities' answer), here or, once they've left the page, in the bar; true when it saved
+function cityTags(nav, add) {
+  const mine = otherCities(), own = !!session && session.user.id === me.id;   // someone else can have signed in under this page: theirs isn't read into it
+  const el = h('div', { class: 'citytags', tabindex: '-1' }), said = h('div');
+  const tell = r => {
+    if (r.state === 'gone') return false;
+    if (r.state === 'ok') { flash(t('common.saved')); return true; }
+    if (r.error && notKept(r.error) === null) return false;
+    const words = t({ limit: 'cities.limit', full: 'cities.full' }[r.state] || 'settings.not_saved');
+    if (nav.live() && said.isConnected) said.replaceChildren(h('p', { class: 'notsaved', role: 'alert', text: words })); else flash(words, 'bad', 8000);
+    return false;
+  };
+  const remove = async (c, at) => {
+    said.replaceChildren();
+    const done = mine.remove(c), xs = el.querySelectorAll('.cityx');
+    (xs[at] || xs[at - 1] || [add, el.closest('section').querySelector('.othercity input')].find(b => b && !b.hidden && !b.disabled) || el).focus({ preventScroll: true });
+    tell(await done);
+  };
+  const tag = (c, i) => { const words = mine.tag(c);
+    return h('span', { class: 'citytag', 'data-key': c.id }, h('span', { text: words }), h('button', { type: 'button', class: 'cityx', 'aria-label': t('cities.remove', { city: words }), onclick: () => remove(c, i) }, icon('x', 16))); };
+  const draw = () => {
+    const on = document.activeElement, key = on && el.contains(on) && on !== add && on.closest('.citytag') ? on.closest('.citytag').dataset.key : null, was = on === add;
+    el.replaceChildren(...own && mine.list ? mine.list.map(tag)
+      : !own || mine.failed ? [h('div', { class: 'cityfail', role: 'alert' }, h('p', { i18n: 'app.load_failed' }), h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => { if (!own) return location.reload(); el.focus({ preventScroll: true }); mine.load(); } }))]
+      : [h('p', { class: 'hint', role: 'status', i18n: 'common.loading' })], add);
+    if (was) add.focus({ preventScroll: true });
+    else if (key) { const b = el.querySelector(`[data-key="${CSS.escape(key)}"] .cityx`); if (b) b.focus({ preventScroll: true }); }
+  };
+  if (own) { mine.drawn = draw; mine.load(); } else draw();
+  return { el, said, tell, add: mine.add };
 }
 
 // Your profile as it is now: another device may have changed it since the app opened. What answers is the copy from then on.
@@ -1093,16 +1129,16 @@ async function profileNameView() {
   tidyOldPhotos(uid);   // in the background
 }
 
-// ---------- your cities, at #/profile/cities (new-look 65c) ----------
+// ---------- your cities, at #/profile/cities (new-look 65c), and with the search for another open at #/profile/cities/add ----------
 // The main city: a pick from our list saves at once. It's read again as the page opens, and a save sends the city and its
 // link and nothing else. After one that failed or never answered, the next pick sends only itself, and closing the list
 // reads what's there now.
-async function profileCitiesView() {
+async function profileCitiesView(adding) {
   const nav = here(), { page } = nav, uid = me.id, back = backLink('#/profile', t('nav.profile'));
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const [got, list] = await Promise.all([readMe(uid), loadCities()]);
   if (!nav.live() || !me || me.id !== uid) return;
-  if (got.state !== 'answered' || !list) return page(back, loadFailedCard(() => nav.run(profileCitiesView)));
+  if (got.state !== 'answered' || !list) return page(back, loadFailedCard(() => nav.run(() => profileCitiesView(adding))));
   const said = h('p', { class: 'notsaved', role: 'alert', hidden: true }), spot = h('form', { class: 'maincity', onsubmit: e => e.preventDefault() });
   const ours = () => !!me && me.id === uid && !!session && session.user.id === uid;
   let unsure = false;
@@ -1140,8 +1176,22 @@ async function profileCitiesView() {
     readMe(uid);   // what's there now, for the profile
   };
   if (me.city_id) shut(); else open();
+  // Other cities: a pick saves at once and closes the search; one that didn't save leaves it open, with why under it
+  const add = h('button', { type: 'button', class: 'btn small ghost', i18n: 'cities.other_add', onclick: () => find() }), found = h('form', { class: 'othercity', onsubmit: e => e.preventDefault() });
+  const others = cityTags(nav, add);
+  const close = () => { others.said.replaceChildren(); found.replaceChildren(); add.hidden = false; add.focus({ preventScroll: true }); };
+  const find = () => {
+    const finder = cityFinder({ onClose: close, onPick: async c => {
+      if (!ours()) return fail(new Error('another member is signed in'));
+      others.said.replaceChildren();
+      if (others.tell(await whileLocked(found, () => others.add(c))) && finder.isConnected) close();
+    } });
+    others.said.replaceChildren(); add.hidden = true; found.replaceChildren(finder); finder.input.focus();
+  };
   page(back, h('section', { class: 'card pinned readpage' }, h('h1', { i18n: 'cities.heading' }),
-    h('div', { class: 'citysec' }, h('p', { class: 'label', i18n: 'cities.main_label' }), h('p', { class: 'hint', i18n: 'cities.main_hint' }), spot)));
+    h('div', { class: 'citysec' }, h('p', { class: 'label', i18n: 'cities.main_label' }), h('p', { class: 'hint', i18n: 'cities.main_hint' }), spot),
+    h('section', { class: 'citysec', 'aria-labelledby': 'others-h' }, h('h2', { class: 'label', id: 'others-h', i18n: 'cities.other_heading' }), h('p', { class: 'hint', i18n: 'cities.other_hint' }), others.el, found, others.said)));
+  if (adding) find();
 }
 
 // ---------- editing in place (new-look 04) ----------
@@ -7815,8 +7865,8 @@ const ROUTES = [
   { path: 'profile/edit', view: () => location.replace('#/profile') },   // the long form's old address
   { path: 'profile/name', view: () => profileNameView() },
   { path: 'profile/work', view: () => profileWorkView() },
+  { path: 'profile/cities/:sub?', view: p => profileCitiesView(p.sub === 'add') },
   { path: 'profile/roles', view: () => profileRolesView() },
-  { path: 'profile/cities', view: () => profileCitiesView() },
   { path: 'profile/:sub?', view: p => profileReadView(p.sub) },   // birthday opens that section
   // Admin: the screens in admin.js and wire_admin.js load only now, after the code check (laterScreen)
   { path: 'admin/feedback', admin: true, office: true, view: () => adminScreen('feedbackInboxView') },
@@ -7868,11 +7918,11 @@ const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions
   rpc: askFirst(adminAwake, rpcTwice) };
 function rpcWithin(fn, args, signal) { return sb.rpc(fn, args).abortSignal(signal); }   // for db.js's read and sendSame, which end a slow try
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261231233310'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20270101090901'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261231233310'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20270101090901'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
-  areports: { load: () => import('./areports.js?v=20261231233310'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
+  areports: { load: () => import('./areports.js?v=20270101090901'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
     here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {

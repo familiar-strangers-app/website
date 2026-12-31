@@ -99,7 +99,7 @@ function storageList(folder, o) {
 const CITY_READS = ['id', 'name', 'region', 'country_code', 'main'];
 if (S.tables && !S.tables.cities) S.tables.cities = [['Adelaide', 'AU'], ['Auckland', 'NZ'], ['Bogotá', 'CO'], ['Buenos Aires', 'AR'], ['Hong Kong', 'HK'], ['Lima', 'PE'], ['London', 'GB'],
   ['Los Angeles', 'US'], ['Melbourne', 'AU'], ['Mexico City', 'MX'], ['New York City', 'US'], ['Osaka', 'JP'], ['São Paulo', 'BR'], ['Seoul', 'KR'], ['Singapore', 'SG'], ['Tokyo', 'JP'],
-  ['Washington DC', 'US'], ['Wellington', 'NZ'], ['Zztown', 'NZ', null]].map(([name, country_code, main = true]) => ({ id: 'city-' + name, name, region: null, country_code, main, osm_type: 'R', osm_id: 1 }));
+  ['Washington DC', 'US'], ['Wellington', 'NZ'], ['Zztown', 'NZ', null]].map(([name, country_code, main = true]) => ({ id: 'city-' + name, name, region: null, country_code, main, osm_type: 'R', osm_id: null }));
 // private.city_link on profiles (20261226191221_cities_main.sql): what a save of `set` makes of a row's city, link and country
 function cityLink(old, set) {
   if (!['city', 'city_id'].some(k => k in set)) return null;
@@ -463,8 +463,44 @@ function roleGiven(a) {
 const otherWords = o => o.words || (roleRows().find(i => i.id === o.role_id) || {}).name_en;
 const myRow = () => S.tables.profiles.find(x => x.id === S.session.user.id);
 const mainRole = g => { Object.assign(myRow(), { roles: g.words, role_id: g.role_id }); S.otherRoles = (S.otherRoles || []).filter(o => roleKey(otherWords(o)) !== roleKey(g.words)); };
+// Other cities (new-look 104 part 4), as 20261231093459_other_cities.sql answers. S.otherCities = { member id: [city ids] };
+// S.cityAdds = { member id: how many of theirs were new to the shared list today }, ten at most.
+const otherIds = () => { const u = S.session && S.session.user.id; return u && (S.otherCities = S.otherCities || {})[u] || (u ? S.otherCities[u] = [] : null); };
+const otherAnswer = state => ({ state, cities: otherIds().map(id => S.tables.cities.find(c => c.id === id)).map(c => ({ id: c.id, name: c.name, region: c.region, country_code: c.country_code, main: c.main === true })) });
+const otherShut = () => { const p = S.session && (S.tables.profiles || []).find(x => x.id === S.session.user.id); return !p || !!p.deleting_at; };
+function otherLink(id) {
+  const ids = otherIds();
+  if (!ids.includes(id)) { if (ids.length >= 200) return otherAnswer('full'); ids.push(id); }
+  return otherAnswer('ok');
+}
 // Paged functions, worked out from the fake tables when a test doesn't give them directly.
 const derived = {
+  my_other_cities() { return S.session ? otherAnswer('ok') : raised('not allowed', '42501'); },
+  other_city_add(a) {
+    if (otherShut()) return raised('not allowed', '42501');
+    return S.tables.cities.some(c => c.id === a.p_city) ? otherLink(a.p_city) : raised('no such city', '22023');
+  },
+  other_city_add_searched(a) {
+    if (otherShut()) return raised('not allowed', '42501');
+    if (!['city', 'town'].includes(a.p_kind)) return raised('not a city or town', '22023');
+    if (!String(a.p_name || '').trim()) return raised('a city name', '22023');
+    if (!/^[A-Z]{2}$/.test(a.p_country || '')) return raised('a country code', '22023');
+    if (!/^[NWR]$/.test(a.p_osm_type || '') || !(a.p_osm_id > 0)) return raised('a map id', '22023');
+    const low = s => String(s || '').toLowerCase(), T = S.tables.cities, uid = S.session.user.id, adds = S.cityAdds = S.cityAdds || {};
+    let c = T.find(x => x.osm_type === a.p_osm_type && x.osm_id === a.p_osm_id) || T.find(x => low(x.name) === low(a.p_name) && low(x.region) === low(a.p_region) && x.country_code === a.p_country);
+    if (!c) {
+      if (otherIds().length >= 200) return otherAnswer('full');
+      if ((adds[uid] || 0) >= 10) return otherAnswer('limit');
+      T.push(c = { id: 'city-' + a.p_osm_type + a.p_osm_id, name: a.p_name, region: a.p_region, country_code: a.p_country, main: null, osm_type: a.p_osm_type, osm_id: a.p_osm_id });
+      adds[uid] = (adds[uid] || 0) + 1;
+    }
+    return otherLink(c.id);
+  },
+  other_city_remove(a) {
+    if (otherShut()) return raised('not allowed', '42501');
+    const ids = otherIds(), at = ids.indexOf(a.p_city); if (at >= 0) ids.splice(at, 1);
+    return otherAnswer('ok');
+  },
   my_roles() {
     const T = S.tables, uid = S.session.user.id, p = myRow(), ids = [...new Set([...(T.business_members || []), ...(T.work_emails || [])].filter(x => x.profile_id === uid && x.business_id).map(x => x.business_id))];
     return { main: roleJson(p.role_id, p.roles), others: (S.otherRoles || []).map(o => ({ id: o.id, ...roleJson(o.role_id, otherWords(o)) })), offer: null,
