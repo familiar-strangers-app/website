@@ -103,7 +103,6 @@ LISTED = {
     'function public.event_invite_people(uuid)': 'only for those who run the event: asks can_manage_event, which is narrower',
     'function public.event_invite_stats(uuid)': 'only for those who run the event: asks can_manage_event, which is narrower',
     'function public.event_visibility_counts(uuid)': 'only for those who run the event: asks can_manage_event, which is narrower',
-    'function public.events_together(uuid)': 'only events the caller went to',
     'function public.find_member(text)': "searches businesses' text only, never an event's",
     'function public.guest_invite_emails_due(integer)': 'the invite email job: writes to the invited guest',
     'function public.guest_invite_view(uuid)': "the guest's own link: the event they were invited to",
