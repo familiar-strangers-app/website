@@ -768,7 +768,7 @@ const derived = {
   },
   my_table_prefs(a) { return ((S.prefs || {})[a.p_table]) || {}; },
   set_table_prefs(a) { S.prefs = S.prefs || {}; S.prefs[a.p_table] = a.p_prefs; return true; },
-  // the member's sounds (new-look 104 part 3, 20261231100003_sounds.sql), kept by member: S.sounds = { member id: { on, kind } }
+  // the member's sounds (new-look 104 part 3, 20261231040257_sounds.sql), kept by member: S.sounds = { member id: { on, kind } }
   my_sounds() { return { on: false, kind: 'jazzy', ...(S.sounds || {})[S.session && S.session.user.id] }; },
   my_sounds_save(a) {
     if (!S.session) return raised('members only', '42501');
