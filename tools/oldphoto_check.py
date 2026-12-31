@@ -73,7 +73,7 @@ with sync_playwright() as p:
     def drop(pg): pg.locator('.imgfield .link', has_text=EN['common.remove']).first.click()
     def save(pg, ms=900): pg.locator('main form button[type=submit]').last.click(); pg.wait_for_timeout(ms)
     def edit(fail=None, change=drop, ms=900, **kw):
-        ctx, pg = start('profile/edit', **kw)
+        ctx, pg = start('profile/name', **kw)
         if fail: pg.evaluate(fail)
         change(pg); save(pg, ms)
         return ctx, pg
@@ -100,11 +100,7 @@ with sync_playwright() as p:
 
     def taken(pg): drop(pg); pg.locator('input[name=handle]').fill('ana')
     ctx, pg = edit(change=taken)
-    check('a save that fails: the old file stays', removes(pg) == [] and pg.url.endswith('/edit') and pg.evaluate('window.__MOCK.tables.profiles[0].avatar_path') == OLD, removes(pg))
-    ctx.close()
-
-    ctx, pg = edit('window.__upsertFail = { profile_private: 1 }')
-    check('a later part of the save fails: the picture was saved, so its old file still goes', removes(pg) == [[OLD]] and pg.url.endswith('/edit'), (removes(pg), pg.url))
+    check('a save that fails: the old file stays', removes(pg) == [] and pg.url.endswith('/name') and pg.evaluate('window.__MOCK.tables.profiles[0].avatar_path') == OLD, removes(pg))
     ctx.close()
 
     for what, fail in (('storage fails', 'window.__removeFail = true'), ('storage takes nothing and says so with an empty list', 'window.__removeNone = true'),
@@ -113,7 +109,7 @@ with sync_playwright() as p:
         check(what + ': three tries', removes(pg) == [[OLD]] * 3, removes(pg))
         check(what + ': the save stands and the profile says so', pg.url.endswith('#/profile') and note(pg).count() == 1 and all(EN['profile.' + k] in note(pg).inner_text() for k in ('old_photo_left', 'old_photo_body', 'old_photo_help'))
               and pg.evaluate('window.__MOCK.tables.profiles[0].avatar_path') is None, pg.url)
-        check(what + ': it is inside the profile card, above the photo, and leads to Send us a message', pg.locator('.mycard > .photospot:first-child .oldphoto').count() == 1 and note(pg).locator('a[href="#/feedback"]').inner_text() == EN['nav.feedback'])
+        check(what + ': it is inside the profile card, above the photo, and leads to Send us a message', pg.locator('.mypage > .photospot:first-child .oldphoto').count() == 1 and note(pg).locator('a[href="#/feedback"]').inner_text() == EN['nav.feedback'])
         shot(pg, 'Profile_phoneoldphoto'); fits(pg, what)
         again = note(pg).locator('button')
         check(what + ': the note is in sight', pg.evaluate("(() => { const r = document.querySelector('.oldphoto').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()"))
@@ -126,20 +122,20 @@ with sync_playwright() as p:
         check(what + ': Try again works, says it is gone, and the note goes', gone_box(pg).count() == 1 and note(pg).count() == 0 and pg.evaluate('window.__storageGone') == [OLD], removes(pg))
         check(what + ': and those words have the focus', pg.evaluate("document.activeElement.className").endswith('oldphotogone'))
         shot(pg, 'Profile_phoneoldphoto_gone')
-        pg.evaluate("location.hash = '#/profile/edit'"); pg.wait_for_timeout(400); pg.evaluate("location.hash = '#/profile'"); pg.wait_for_timeout(400)
+        pg.evaluate("location.hash = '#/profile/name'"); pg.wait_for_timeout(400); pg.evaluate("location.hash = '#/profile'"); pg.wait_for_timeout(400)
         check(what + ': said once', gone_box(pg).count() == 0 and note(pg).count() == 0)
         ctx.close()
 
     ctx, pg = edit("window.__hold = { 'storage remove': true }", ms=3200, gone=True)
     check('no answer to any try, and the photo is not at its address any more: nothing is claimed', note(pg).count() == 0 and gone_box(pg).count() == 0 and pg.locator('.flash.bad').count() == 0 and state['looks'] > 0, state); ctx.close()
-    ctx, pg = start('profile/edit')
+    ctx, pg = start('profile/name')
     ctx.route('**/storage/v1/object/public/media/**', lambda r: r.abort()); pg.evaluate('window.__removeFail = true'); drop(pg); save(pg, 1500)
     unsure = lambda pg: all(EN['profile.old_photo_' + k] in note(pg).inner_text() for k in ('unsure', 'unsure_body')) and EN['profile.old_photo_left'] not in note(pg).inner_text() and EN['profile.old_photo_body'] not in note(pg).inner_text()
     check('the address does not answer either: the note says it could not be checked', note(pg).count() == 1 and unsure(pg), note(pg).all_inner_texts()); shot(pg, 'Profile_phoneoldphoto_unsure'); fits(pg, 'not checked')
     note(pg).locator('button').click(); pg.wait_for_timeout(1500); check('Try again, still no answer: the same, and nothing is claimed', note(pg).count() == 1 and unsure(pg) and note(pg).locator('button').is_enabled(), note(pg).all_inner_texts())
     ctx.unroute('**/storage/v1/object/public/media/**'); ctx.route('**/storage/v1/object/public/media/**', pictures); note(pg).locator('button').click(); pg.wait_for_timeout(1500)
     check('Try again, and now it is seen still there: says that', note(pg).locator('strong').inner_text() == EN['profile.old_photo_failed'] and EN['profile.old_photo_body'] in note(pg).inner_text(), note(pg).all_inner_texts()); ctx.close()
-    ctx, pg = start('profile/edit')
+    ctx, pg = start('profile/name')
     ctx.route('**/storage/v1/object/public/media/**', lambda r: r.fulfill(status=503, body='busy')); pg.evaluate('window.__removeFail = true'); drop(pg); save(pg, 1500)
     check('a server in trouble at the address says nothing either way', note(pg).count() == 1 and unsure(pg), note(pg).all_inner_texts()); ctx.close()
 
@@ -180,7 +176,7 @@ with sync_playwright() as p:
     ctx.close()
 
     # the read of the picture there now never answers: the save goes on after 2 s, with the one this page knows
-    ctx, pg = start('profile/edit')
+    ctx, pg = start('profile/name')
     pg.evaluate("window.__hold = { profiles: 1 }"); drop(pg); save(pg, 2900)
     check('the read before the save stalls: saved all the same, the old file removed', removes(pg) == [[OLD]] and pg.url.endswith('#/profile'), (removes(pg), pg.url))
     ctx.close()
@@ -228,10 +224,10 @@ with sync_playwright() as p:
     ctx.close()
 
     ctx, pg = start('profile', broken=True)
-    check('a picture that is gone: the initials on the profile', pg.locator('.mycard .avatar').inner_text() == 'TB' and pg.locator('.mycard .avatar img').count() == 0)
+    check('a picture that is gone: the initials on the profile', pg.locator('.mypage .avatar').inner_text() == 'TB' and pg.locator('.mypage .avatar img').count() == 0)
     pg.goto(BASE + '/app/#/m/ana'); pg.wait_for_timeout(700)
     check('a picture that is gone: the initials on a member\'s page', pg.locator('.who .avatar').inner_text() == 'AR')
-    pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(700)
+    pg.goto(BASE + '/app/#/profile/name'); pg.wait_for_timeout(700)
     check('a picture that is gone: No picture in the form', pg.locator('.imgfield .imgprev').first.inner_text().strip() == EN['media.none'])
     web = pg.evaluate("""async path => { const { graph } = await import(document.querySelector('script[type=module][src*="app.js"]').src.replace('app.js', 'network.js'));
         const el = graph([{ id: 'a', label: 'Ana Ruiz', kind: 'person', href: '#', avatar_path: path }], [], {}); document.body.append(el);
@@ -246,67 +242,67 @@ with sync_playwright() as p:
     lists = lambda pg: pg.evaluate('window.__lists || []')
     quiet = lambda pg: pg.locator('.flash').count() == 0 and note(pg).count() == 0
 
-    ctx, pg = start('profile/edit', files=some)
+    ctx, pg = start('profile/name', files=some)
     check('left from before: gone when the form opens, in one go, and the current one stays', removes(pg) == [[LEFT, LEFT2]] and lists(pg) == [f'u/{ME}'], (removes(pg), lists(pg)))
-    check('left from before: nothing said, no focus taken, no unsaved bar', quiet(pg) and pg.evaluate("document.activeElement.tagName") == 'BODY' and not pg.locator('.savebar').is_visible())
+    check('left from before: nothing said, no focus taken, no unsaved bar', quiet(pg) and pg.evaluate("document.activeElement.tagName") == 'BODY' )
     ctx.close()
 
-    ctx, pg = start('profile/edit', files=[current, file('new.webp', 0.5), file('left.webp', 3)])
+    ctx, pg = start('profile/name', files=[current, file('new.webp', 0.5), file('left.webp', 3)])
     check('a file under an hour old stays', removes(pg) == [[LEFT]], removes(pg)); ctx.close()
-    ctx, pg = start('profile/edit', files=[current, file('new.webp', 0)], before="const real = Date.now; Date.now = () => real() + 5 * 36e5")
+    ctx, pg = start('profile/name', files=[current, file('new.webp', 0)], before="const real = Date.now; Date.now = () => real() + 5 * 36e5")
     check('a device clock five hours fast changes nothing', removes(pg) == [], removes(pg)); ctx.close()
-    ctx, pg = start('profile/edit', files=[current, file('left.webp', 1.5)], signed=time.time() - 0.9 * HOUR)
+    ctx, pg = start('profile/name', files=[current, file('left.webp', 1.5)], signed=time.time() - 0.9 * HOUR)
     check('an hour is counted from the sign-in\'s own time, so an older sign-in leaves more', removes(pg) == [], removes(pg)); ctx.close()
-    ctx, pg = start('profile/edit', files=some, before="window.__MOCK.session.access_token = 'nonsense'")
+    ctx, pg = start('profile/name', files=some, before="window.__MOCK.session.access_token = 'nonsense'")
     check('a sign-in whose time can\'t be read: nothing removed', removes(pg) == [], removes(pg)); ctx.close()
     odd = [current, file('left.webp', 40, created_at=None), file('left2.webp', 40, updated_at='soon'), file('a b.webp', 40), file('noend', 40), file('folder.x', 40, id=None),
            file('again.webp', 40, updated_at=file('x', 0.2)['created_at'])]
-    ctx, pg = start('profile/edit', files=odd)
+    ctx, pg = start('profile/name', files=odd)
     check('a time or a name that can\'t be read, a folder, a file written over just now: left', removes(pg) == [] and lists(pg) == [f'u/{ME}'], removes(pg)); ctx.close()
 
-    ctx, pg = start('profile/edit', files=some, before='window.__listFail = true')
+    ctx, pg = start('profile/name', files=some, before='window.__listFail = true')
     check('the list fails: nothing removed, nothing said', removes(pg) == [] and len(lists(pg)) == 3 and quiet(pg), (removes(pg), lists(pg))); ctx.close()
     # the profile answers the form's own reads, then not: changed while the list is held
     held = "window.__hold = { 'storage list': 1 }"
     for what, js in (('the profile can\'t be read', "window.__readFail = { profiles: true }"),
                      ('there is no profile row', "window.__MOCK.tables.profiles = []")):
-        ctx, pg = start('profile/edit', files=some, before=held, limit=8000)
+        ctx, pg = start('profile/name', files=some, before=held, limit=8000)
         n = len(removes(pg)); pg.evaluate(js); pg.evaluate("window.__release('storage list')"); pg.wait_for_timeout(700)
         check(what + ': nothing removed, nothing said', n == 0 and removes(pg) == [] and quiet(pg), removes(pg)); ctx.close()
     set_to = lambda path: "{ const T = window.__MOCK.tables; T.profiles = T.profiles.map(p => p.id === '%s' ? { ...p, avatar_path: '%s' } : p); }" % (ME, path)
-    ctx, pg = start('profile/edit', files=some, before=held, limit=8000)
+    ctx, pg = start('profile/name', files=some, before=held, limit=8000)
     pg.evaluate(set_to(LEFT)); pg.evaluate("window.__release('storage list')"); pg.wait_for_timeout(700)
     check('two tabs: a file another tab put on the profile after the form opened stays', removes(pg) == [[OLD, LEFT2]], removes(pg)); ctx.close()
-    ctx, pg = start('profile/edit', files=some, before=held, limit=8000)
+    ctx, pg = start('profile/name', files=some, before=held, limit=8000)
     pg.evaluate("window.__hold.profiles = 2; window.__release('storage list')"); pg.wait_for_timeout(300)   # the first of the two reads is waiting, its answer made already
     pg.evaluate(set_to(LEFT)); pg.evaluate("window.__release('profiles')"); pg.wait_for_timeout(700)
     check('two tabs: changed between the two reads, both files stay', removes(pg) == [[LEFT2]], removes(pg)); ctx.close()
 
-    ctx, pg = start('profile/edit', files=some, before=held, limit=8000)
+    ctx, pg = start('profile/name', files=some, before=held, limit=8000)
     pg.locator('input[name=city]').fill('Lima'); save(pg)
     check('a slow list: Save works meanwhile', len(saved(pg)) == 1 and pg.url.endswith('#/profile') and removes(pg) == [], pg.url)
     pg.evaluate("window.__release('storage list')"); pg.wait_for_timeout(500)
     check('a slow list: the files go when it answers, without a word', removes(pg) == [[LEFT, LEFT2]] and note(pg).count() == 0, removes(pg)); ctx.close()
-    ctx, pg = start('profile/edit', files=some, before=held, limit=8000)
+    ctx, pg = start('profile/name', files=some, before=held, limit=8000)
     pg.evaluate(f"window.__authCb('SIGNED_IN', {{ user: {{ id: '{ANA}' }} }})"); pg.evaluate("window.__release('storage list')"); pg.wait_for_timeout(900)
     check('somebody else signed in meanwhile: nothing removed', removes(pg) == [], removes(pg)); ctx.close()
 
-    ctx, pg = start('profile/edit', files=some, before='window.__removeFail = 1')
+    ctx, pg = start('profile/name', files=some, before='window.__removeFail = 1')
     check('the removal fails: one try, nothing said', len(removes(pg)) == 1 and quiet(pg), removes(pg))
     pg.evaluate("location.hash = '#/profile'"); pg.wait_for_timeout(400); check('and no note on the profile', note(pg).count() == 0)
-    pg.evaluate("location.hash = '#/profile/edit'"); pg.wait_for_timeout(600)
+    pg.evaluate("location.hash = '#/profile/name'"); pg.wait_for_timeout(600)
     check('the next time the form opens it goes', len(removes(pg)) == 2 and pg.evaluate('window.__storageGone') == [LEFT, LEFT2], removes(pg)); ctx.close()
 
     many = [current] + [file(f'm{i:03}.webp', 300 - i) for i in range(130)]
-    ctx, pg = start('profile/edit', files=many)
-    first = removes(pg); pg.evaluate("location.hash = '#/profile'"); pg.wait_for_timeout(400); pg.evaluate("location.hash = '#/profile/edit'"); pg.wait_for_timeout(600)
+    ctx, pg = start('profile/name', files=many)
+    first = removes(pg); pg.evaluate("location.hash = '#/profile'"); pg.wait_for_timeout(400); pg.evaluate("location.hash = '#/profile/name'"); pg.wait_for_timeout(600)
     check('more than one list holds: the rest go the next time', [len(r) for r in first] == [100] and [len(r) for r in removes(pg)] == [100, 30] and not any(OLD in r for r in removes(pg)), [len(r) for r in removes(pg)]); ctx.close()
 
-    ctx, pg = start('profile/edit', files=some, profile=False)
+    ctx, pg = start('profile/name', files=some, profile=False)
     check('first set-up: nothing listed, nothing removed', pg.locator('form.newform').count() == 1 and lists(pg) == [] and removes(pg) == [], lists(pg)); ctx.close()
     ctx, pg = start('m/ana', admin=True, files=[file('hers-old.webp', 40, who=ANA)] + some)
     check("an admin on someone's page: nothing listed, nothing removed", lists(pg) == [] and removes(pg) == [], lists(pg))
-    pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(800)
+    pg.goto(BASE + '/app/#/profile/name'); pg.wait_for_timeout(800)
     check("an admin's own form: their own folder only", lists(pg) == [f'u/{ME}'] and removes(pg) == [[LEFT, LEFT2]], (lists(pg), removes(pg))); ctx.close()
     b.close()
 print('errors:', errs)

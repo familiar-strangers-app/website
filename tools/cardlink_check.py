@@ -51,7 +51,7 @@ with sync_playwright() as p:
         if face: pg.screenshot(path=f'/tmp/k/cardlink_{size}.png', full_page=True)
         c.close()
 
-    # Editing your profile: a non-web LinkedIn is refused with a plain line, before anything is saved
+    # Ways to reach me on your profile: a non-web LinkedIn is refused with a plain line, before anything is saved
     me = {'id': 'u1', 'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern', 'about': {}, 'locale': 'en', 'interests': []}
     pm = {'session': {'user': {'id': 'u1'}}, 'tables': {'profiles': [me], 'profile_private': [], 'businesses': [], 'business_members': [], 'work_emails': []},
           'rpc': {'am_i_admin': False, 'am_i_approved': True, 'my_signup': None, 'my_card_token': 't'}}
@@ -60,7 +60,8 @@ with sync_playwright() as p:
     for val, saved in (('mailto:tim@example.com', False), ('javascript:alert(1)', False), ('linkedin.com/in/tim', False), ('https://', False),
                        ('https://linkedin.com/in/tim b', False), ('https://www.linkedin.com/in/tim', True)):
         c, pg = ctx_for(pm)
-        pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(1200)
+        pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(1200)
+        pg.locator('#ways-edit').click(); pg.wait_for_timeout(300); pg.get_by_role('button', name=en['profile.add_way']).click()
         pg.locator('input[name=linkedin]').press_sequentially(val)
         pg.locator('form button[type=submit]').first.click(); pg.wait_for_timeout(900)
         ups = [w for w in pg.evaluate('window.__writes || []') if w['table'] == 'profiles']

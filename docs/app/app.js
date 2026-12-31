@@ -585,8 +585,9 @@ function switchRow(label, on, save, sub) {
 //   save         Settings and the profile: each change saves at once. save({ find_level }) or save({ find_by_email }), only
 //                what changed, answers true when it worked. Without it nothing is saved, and el.value() is what to save.
 //   nobodyHint   the switch's line while the third choice is picked, as a key. Without it the line never changes.
+//   hint         the switch's line otherwise, as a key: the profile's is shorter.
 // With the third choice picked the switch shows off and can't be pressed; what it was stays, and any other choice shows it.
-function findControl(p, { save, nobodyHint } = {}) {
+function findControl(p, { save, nobodyHint, hint: hintKey = 'profile.find_email_hint' } = {}) {
   const LEVELS = [['anyone', 'profile.find_anyone', 'profile.find_anyone_hint'], ['exact', 'profile.find_handle'], ['nobody', 'profile.find_nobody', 'profile.find_nobody_hint']];
   let level = LEVELS.some(([v]) => v === p.find_level) ? p.find_level : 'exact', byEmail = !!p.find_by_email;
   const radios = LEVELS.map(([v]) => h('input', { type: 'radio', name: 'find_level', value: v }));
@@ -597,7 +598,7 @@ function findControl(p, { save, nobodyHint } = {}) {
     const off = level === 'nobody';
     radios.forEach(r => { r.checked = r.value === level; });
     box.checked = byEmail && !off; box.disabled = off;
-    hint.textContent = t(off && nobodyHint || 'profile.find_email_hint');
+    hint.textContent = t(off && nobodyHint || hintKey);
   };
   const choices = h('div', { role: 'radiogroup', 'aria-label': t('profile.find_heading') }, LEVELS.map(([, key, sub], i) =>
     h('label', { class: 'ch' }, radios[i], h('span', {}, h('span', { i18n: key }), sub ? h('span', { class: 'hint', i18n: sub }) : null))));
@@ -616,49 +617,329 @@ function findControl(p, { save, nobodyHint } = {}) {
   el.value = () => ({ find_level: level, find_by_email: byEmail });
   return el;
 }
-async function profileReadView() {
-  const nav = here(), { page } = nav;
-  const p = me, pv = priv || {};
-  const shows = Object.assign({ email: false, work_email: false, channels: true }, pv.card_shows || {});
-  const saveShows = async (k, on) => {
-    if (!(await privReady())) return notKept(new Error('private details not loaded'));   // never over details we couldn't read
-    const next = Object.assign({ email: false, work_email: false, channels: true }, priv && priv.card_shows, { [k]: on });
-    const { error } = await sb.from('profile_private').upsert({ id: me.id, card_shows: next });
-    if (error) return notKept(error);
-    shows[k] = on; priv = Object.assign(priv || {}, { card_shows: next }); track('card_shows_' + k + (on ? '_on' : '_off')); return true;
+// Saves who can find you, only what changed: findControl's save on the profile and in Settings
+async function saveFind(v) {
+  const { error } = await sb.from('profiles').update(v).eq('id', me.id);
+  if (error) return notKept(error);
+  Object.assign(me, v);
+  if (v.find_level) { me.searchable = v.find_level === 'anyone'; track('find_level_' + v.find_level); } else track('setting_find_by_email' + (v.find_by_email ? '_on' : '_off'));
+  return true;
+}
+// A line of words with a link where it says {link}
+const withLink = (key, link) => { const [before, after] = t(key).split('{link}'); return [before, link, after]; };
+
+// ---------- your profile, at #/profile (new-look 04) ----------
+// `at`: the section to open, for a link that leads to it (#/profile/birthday)
+function profileReadView(at) {
+  const nav = here(), { page } = nav, p = me, edit = editInPlace(nav);
+  const birthday = birthdaySection(edit), ways = waysSection(edit);
+  page(h('section', { class: 'card pinned mypage' },
+    oldPhotoSpot(),
+    h('div', { class: 'mypage-cols' },
+      h('div', {},
+        h('div', { class: 'mypage-top' }, avatar(p, 'lg'),
+          edit.opener(h('button', { type: 'button', class: 'btn small ghost withicon', id: 'you-edit', 'aria-labelledby': 'you-edit you-name', onclick: () => nav.go('#/profile/name') }, icon('pen', 14), h('span', { i18n: 'common.edit' })))),
+        h('h1', { class: 'profname', id: 'you-name', text: fullName(p) }),
+        p.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: p.aka }) }) : null,
+        h('p', { class: 'handle', text: '@' + p.handle }),
+        p.roles || p.company ? h('p', { class: 'mypage-role', text: [p.roles, p.company].filter(Boolean).join(' · ') }) : null,
+        p.city ? h('p', { class: 'hint mypage-city' }, icon('place', 13), h('span', { text: p.city })) : null,
+        h('a', { class: 'btn block withsax', href: '#/card' }, icon('share', 16), h('span', { i18n: 'card.show_share_mine' })),
+        birthday.el),
+      h('div', { class: 'mypage-main' },
+        h('section', { class: 'editsec titled', id: 'found', 'aria-labelledby': 'found-h' },
+          h('div', { class: 'sechead' }, h('h2', { id: 'found-h', i18n: 'profile.found_heading' })),
+          h('p', { class: 'label', 'aria-hidden': 'true', i18n: 'profile.find_heading' }),
+          findControl(me, { save: saveFind, nobodyHint: 'profile.find_off', hint: 'profile.find_email_own' }),
+          h('p', { class: 'hint' }, withLink('profile.found_same', h('a', { href: '#/settings/privacy', i18n: 'nav.settings' })))),
+        ways.el,
+        storySection(edit),
+        h('p', { class: 'hint mypage-foot' }, icon('lock', 12), ' ', t('profile.who_sees') + ' ', h('a', { href: '#/settings/privacy', i18n: 'profile.who_sees_link' }))))));
+  if (at === 'birthday') { birthday.open(); birthday.el.scrollIntoView({ block: 'center' }); }
+}
+
+// Your private details as they are now. What answers is the copy from then on.
+async function readPriv(uid) {
+  const r = await read(s => sb.from('profile_private').select('*').eq('id', uid).maybeSingle().abortSignal(s));
+  if (r.state === 'answered' && session && session.user.id === uid) { priv = r.data; privLoaded = true; }
+  return r;
+}
+
+// ---------- ways to reach you, and which of them are on your card ----------
+// Whether a way is on the card, as the card's own read has it (20261229101249_card_way_switches.sql): its own switch, or
+// until that was ever saved the older one that covered it
+const CARD_WAYS = [...CHANNELS, 'linkedin'];
+function onMyCard(shows, way, workId) {
+  const s = shows || {}, each = s.work_emails;
+  if (way === 'work_email') return each && typeof each === 'object' && !Array.isArray(each) ? each[workId] === true : s.work_email === true;
+  if (way === 'email') return s.email === true;
+  if (typeof s[way] === 'boolean') return s[way];
+  return way === 'linkedin' || (typeof s.channels === 'boolean' ? s.channels : true);
+}
+const wayName = way => t(way === 'linkedin' ? 'profile.linkedin' : 'channel.' + way);
+const workName = w => w.biz ? w.biz.name : w.business_typed || '';
+// A whole web address: http or https, and a host (a space is asked about before this). Stricter than safeUrl, which only asks how it starts
+const wholeUrl = v => { try { return !!safeUrl(v) && !!new URL(v).host; } catch (e) { return false; } };
+// What's wrong with a way as typed, as a key, or null
+const wayWrong = (way, v) => way !== 'linkedin' ? (looksLikePhone(v) ? 'profile.phone_rejected' : null)
+  : /\s/.test(v) ? 'profile.linkedin_space' : v && !wholeUrl(v) ? 'profile.linkedin_web' : null;
+const wayTyped = (way, box) => way === 'linkedin' ? box.value.trim() : cleanHandle(box.value);
+
+function waysSection(edit) {
+  const uid = me.id, myEmail = (session.user && session.user.email) || '';
+  const mark = on => on ? h('span', { class: 'cardmark on' }, icon('check', 14), h('span', { i18n: 'profile.on_card' })) : h('span', { class: 'cardmark', i18n: 'profile.not_on_card' });
+  const line = (label, value, end) => h('div', { class: 'wayline' }, h('div', {}, label, h('div', { class: 'wayval' }, value)), end);
+  const label = text => h('div', { class: 'label', text });
+  // a work email's business is beside the label on a computer and under the address on a phone: a link, or plain words with no page
+  const bizNode = w => w.biz ? h('a', { href: '#/b/' + w.biz.handle, text: w.biz.name }) : h('span', { text: workName(w) });
+  const workLineOf = (w, end) => line(
+    h('div', { class: 'label' }, t('profile.way_work_email'), workName(w) ? h('span', { class: 'waybiz-wide' }, ' · ', bizNode(w)) : null),
+    [w.email, workName(w) ? h('div', { class: 'hint waybiz' }, bizNode(w)) : null], end);
+  const waitTag = () => h('a', { class: 'pill', href: '#/profile/work', i18n: 'profile.work_waiting' });
+  const view = () => {
+    const shows = priv && priv.card_shows, chans = (priv && priv.channels) || {}, url = me.linkedin;
+    return [
+      line(label(t('profile.way_email')), myEmail, mark(onMyCard(shows, 'email'))),
+      myWork.map(w => workLineOf(w, mark(onMyCard(shows, 'work_email', w.id)))),
+      myWaiting.map(w => workLineOf(w, waitTag())),
+      CHANNELS.filter(k => chans[k]).map(k => line(label(wayName(k)), chans[k], mark(onMyCard(shows, k)))),
+      url ? line(label(wayName('linkedin')), safeUrl(url) ? h('a', { href: safeUrl(url), target: '_blank', rel: 'noopener', text: url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '') }) : url, mark(onMyCard(shows, 'linkedin'))) : null,
+      h('p', { class: 'hint', i18n: 'profile.card_note' })];
   };
-  const chans = Object.entries(pv.channels || {}).filter(([, v]) => v);
-  const email = (session.user && session.user.email) || '';
-  page(
-    h('section', { class: 'card pinned mycard' },
-      oldPhotoSpot(),
-      h('div', { class: 'mycard-head' }, avatar(p, 'lg'),
-        h('div', { class: 'mycard-id' }, h('h1', { class: 'profname', text: fullName(p) }),
-          p.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: p.aka }) }) : null,
-          h('p', { class: 'handle', text: '@' + p.handle }),
-          h('p', { class: 'hint', text: [p.roles, p.city].filter(Boolean).join(' · ') })),
-        h('a', { class: 'btn small ghost withicon', href: '#/profile/edit' }, icon('pen', 16), h('span', { i18n: 'common.edit' }))),
-      h('a', { class: 'btn block', href: '#/card' }, icon('share'), h('span', { i18n: 'card.show_share_mine' })),
-      h('p', { class: 'hint center', i18n: 'card.show_share_hint' })),
-    h('section', { class: 'card' },
-      p.avatar_path ? null : h('p', { class: 'nudge' }, t('profile.photo_nudge') + ' ', h('a', { href: '#/profile/edit', i18n: 'profile.add_photo' })),
-      h('h2', { class: 'first', i18n: 'profile.about' }),
-      kv('person.role', p.roles), kv('person.company', p.company), kv('profile.city', p.city),
-      pv.birth_month ? kv('profile.birthday', new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long' }).format(new Date(2024, pv.birth_month - 1, pv.birth_day))) : null,
-      myWork.length || myWaiting.length ? [h('h2', { i18n: 'work.heading' }), myWork.map(workLine), myWaiting.map(w => waitingLine(w)),
-        myWaiting.length ? h('p', { class: 'hint', i18n: 'work.waiting_hint' }) : null] : null,
+  return edit.section({ id: 'ways', title: 'profile.ways', side: 'profile.card_shows', view,
+    read: async () => {
+      const [r, ok] = await Promise.all([readPriv(uid), loadMyWork()]);
+      return r.state === 'answered' && !ok ? { state: 'failed' } : r;   // work emails that couldn't be read are not "none"
+    },
+    form: data => {
+      const pv = data || {}, was = pv.card_shows, chans = pv.channels || {}, linkedWas = me.linkedin || '', saved = k => k === 'linkedin' ? linkedWas : chans[k] || '';
+      const changed = new Set();   // the switches pressed here; the others are saved as they are by then
+      const toggle = (key, name, on) => {
+        const box = h('input', { type: 'checkbox', role: 'switch', name: 'on_' + key, checked: on, 'aria-label': t('profile.way_on_card', { way: name }), onchange: () => changed.add(key) });
+        return { box, el: h('label', { class: 'switchrow wayswitch' }, box, h('span', { class: 'sw', 'aria-hidden': 'true' })) };
+      };
+      const row = (left, end) => h('div', { class: 'wayrow' }, left, end);
+      const fixed = (text, value, more) => h('div', { class: 'wayfix' }, label(text), h('div', { class: 'wayval' }, value), more);
+      const email = toggle('email', t('profile.way_email'), onMyCard(was, 'email'));
+      const works = myWork.map(w => ({ w, name: [t('profile.way_work_email'), workName(w)].filter(Boolean).join(' · ') })).map(x => ({ ...x, sw: toggle('work_' + x.w.id, x.name + ', ' + x.w.email, onMyCard(was, 'work_email', x.w.id)) }));
+      const change = () => h('div', { class: 'hint' }, h('a', { href: '#/profile/work', i18n: 'profile.change_work' }));
+      const workRows = [...works.map(x => [x.name, x.w, x.sw.el]), ...myWaiting.map(w => [[t('profile.way_work_email'), workName(w)].filter(Boolean).join(' · '), w, waitTag()])];
+      const boxes = Object.fromEntries(CARD_WAYS.map(k => {
+        const box = h('input', { name: k, value: saved(k), maxlength: k === 'linkedin' ? 300 : 60, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', inputmode: k === 'linkedin' ? 'url' : null, placeholder: k === 'linkedin' ? 'https://' : null });
+        const sw = toggle(k, wayName(k), !!saved(k) && onMyCard(was, k));
+        return [k, { box, sw, el: row(h('label', { class: 'f' }, h('span', { text: wayName(k) }), box), sw.el) }];
+      }));
+      // The add button shows an empty box for each way not filled in, and one that leads to the work emails page, where a new
+      // address is confirmed. Pressed again, the ones still empty go; none of them is ever saved.
+      const another = row(h('a', { class: 'f waywork', href: '#/profile/work' }, h('span', { i18n: works.length || myWaiting.length ? 'profile.another_work' : 'profile.way_work_email' }), h('span', { class: 'waybox' })),
+        h('span', { class: 'switchrow wayswitch', 'aria-hidden': 'true' }, h('span', { class: 'sw' })));
+      const empty = CARD_WAYS.filter(k => !saved(k)), extra = h('div', { id: 'ways-extra' }, empty.map(k => boxes[k].el), another);
+      const add = h('button', { type: 'button', class: 'btn small ghost withicon', 'aria-controls': 'ways-extra', onclick: () => {
+        const on = add.getAttribute('aria-expanded') !== 'true'; add.setAttribute('aria-expanded', String(on)); showExtra(on);
+        if (on) (empty.length ? boxes[empty[0]].box : another.querySelector('a')).focus();
+      } }, icon('plus', 14), h('span', { i18n: 'profile.add_way' }));
+      const showExtra = on => { empty.forEach(k => { boxes[k].el.hidden = !on && !boxes[k].box.value.trim(); }); another.hidden = !on; };
+      add.setAttribute('aria-expanded', 'false'); showExtra(false);
+      const typed = k => wayTyped(k, boxes[k].box), edited = k => typed(k) !== saved(k);
+      return { kids: [
+        h('p', { class: 'hint', i18n: 'profile.switch_note' }),
+        row(fixed(t('profile.way_email'), myEmail), email.el),
+        workRows.map(([name, w, end], i) => row(fixed(name, w.email, i === workRows.length - 1 ? change() : null), end)),
+        CARD_WAYS.filter(k => saved(k)).map(k => boxes[k].el), extra, add],
+      check: () => {
+        CARD_WAYS.forEach(k => fieldError(boxes[k].box));
+        for (const k of CARD_WAYS) {
+          const wrong = edited(k) && wayWrong(k, typed(k));
+          if (wrong) return { show: () => { fieldError(boxes[k].box, t(wrong)); boxes[k].box.focus(); } };
+        }
+        return true;
+      },
+      // Two tables: LinkedIn is on the profile, the rest with the private details. Those are read again first, and only what was
+      // changed here changes in them, so another tab's save stays. A failure at any step leaves the section open, and Save does
+      // all of it again.
+      save: async () => {
+        const linkedin = typed('linkedin') || null;
+        if (edited('linkedin')) {
+          const { error } = await sb.from('profiles').update({ linkedin }).eq('id', uid);
+          if (error) return { error };
+          me.linkedin = linkedin;
+        }
+        const [r, ok] = await Promise.all([readPriv(uid), loadMyWork()]);
+        if (r.state !== 'answered' || !ok || !edit.ours()) return { error: r.error || new Error('private details not loaded') };
+        const now = r.data || {}, channels = { ...now.channels }, card_shows = { ...now.card_shows, work_email: false, work_emails: {} };
+        for (const k of CHANNELS) if (edited(k)) { if (typed(k)) channels[k] = typed(k); else delete channels[k]; }
+        const at = (key, box, before) => changed.has(key) ? box.checked : before;
+        card_shows.email = at('email', email.box, onMyCard(now.card_shows, 'email'));
+        for (const k of CARD_WAYS) card_shows[k] = !!(k === 'linkedin' ? me.linkedin : channels[k])
+          && (saved(k) || !edited(k) ? at(k, boxes[k].sw.box, onMyCard(now.card_shows, k)) : boxes[k].sw.box.checked);   // one typed here for the first time is as its switch stands
+        for (const w of myWork) {
+          const x = works.find(y => y.w.id === w.id);
+          card_shows.work_emails[w.id] = at('work_' + w.id, x && x.sw.box, onMyCard(now.card_shows, 'work_email', w.id));
+        }
+        const { error } = await sb.from('profile_private').upsert({ id: uid, channels, card_shows });
+        if (error) return { error };
+        priv = Object.assign(priv || {}, { id: uid, channels, card_shows });
+        track('ways_save'); return true;
+      } };
+    } });
+}
 
-      h('h2', { i18n: 'profile.ways' }),
-      h('p', { class: 'hint', i18n: 'profile.ways_hint' }),
-      switchRow(t('profile.way_email'), shows.email, on => saveShows('email', on), email),
-      myWork.length ? switchRow(t('profile.way_work_email'), shows.work_email, on => saveShows('work_email', on), myWork.map(w => w.email).join(', ')) : null,
-      chans.length ? switchRow(t('profile.way_channels'), shows.channels !== false, on => saveShows('channels', on), chans.map(([k, v]) => `${t('channel.' + k)} · ${v}`).join(', ')) : null,
-      p.linkedin ? kv('profile.linkedin', h('a', { href: safeUrl(p.linkedin) || '#', target: '_blank', rel: 'noopener', text: hostOf(p.linkedin) })) : null,
-      h('p', {}, h('a', { class: 'iconlink', href: '#/profile/edit' }, icon('plus', 16), h('span', { i18n: 'profile.add_way' }))),
+// ---------- your birthday ----------
+// The day and month can be changed. Once the year is saved, the date can't be (birthday_save, 20261229181725_birth_year.sql):
+// the section shows it as words. `ageOn`: how old that makes someone today, by the database's day (UTC).
+const monthName = m => new Intl.DateTimeFormat(locale(), { month: 'long' }).format(new Date(2024, m - 1, 1));
+// "3 May" or "3 May 1988", the day first in English, as drawn
+const birthWords = (d, m, y) => new Intl.DateTimeFormat(locale() === 'en' ? 'en-GB' : locale(), { day: 'numeric', month: 'long', year: y ? 'numeric' : undefined }).format(new Date(y || 2024, m - 1, d));
+function ageOn(d, m, y) {
+  const now = new Date(), before = now.getUTCMonth() + 1 < m || (now.getUTCMonth() + 1 === m && now.getUTCDate() < d);
+  return now.getUTCFullYear() - y - (before ? 1 : 0);
+}
+const realDate = (d, m, y) => { const on = new Date(Date.UTC(y, m - 1, d)); return on.getUTCFullYear() === y && on.getUTCMonth() === m - 1 && on.getUTCDate() === d; };
+// Asked before a date of birth is saved, when it makes someone under 18; wherever someone types their own. Answers true once
+// save() has: save answers true, or the key of what to say, and the question stays up. Go back leaves what was typed as it is.
+const under18Dialog = (d, m, y, save) => appDialog({ title: t('birth.right'), cls: 'setdlg persondlg cancelask birthask', ok: t('birth.yes'), cancel: t('birth.back'), okLast: true, submit: save,
+  body: [h('div', { class: 'saybox white' }, h('strong', { text: birthWords(d, m, y) }), h('p', { class: 'hint', text: t('birth.makes', { age: ageOn(d, m, y) }) })), h('p', { i18n: 'birth.final' })] });
 
-      h('p', { class: 'hint' }, t('profile.who_sees_hint') + ' ', h('a', { href: '#/help/privacy-who-sees-what', i18n: 'profile.what_each_means' })),
+function birthdaySection(edit) {
+  const uid = me.id, has = v => !!(v && v.birth_day && v.birth_month);
+  const note = () => withLink('profile.birthday_note', h('a', { href: '#/settings/privacy', i18n: 'nav.settings' }));
+  const view = btn => {
+    const locked = !!(priv && priv.birth_year), words = btn.querySelector('span');
+    words.textContent = t(locked ? 'common.open' : has(priv) || !privLoaded ? 'common.edit' : 'profile.birthday_add');
+    btn.querySelector('.icon').style.display = locked ? 'none' : '';
+    return has(priv) ? [h('p', { class: 'birthline' }, birthWords(priv.birth_day, priv.birth_month), ' ',
+      h('span', { class: 'hint', text: '· ' + t(priv.birthday_shown ? 'profile.birthday_connections' : 'profile.birthday_only_you') }))] : [];
+  };
+  return edit.section({ id: 'birthday', title: 'profile.birthday', view, read: () => readPriv(uid),
+    form: data => {
+      const pv = data || {};
+      if (pv.birth_year) return { tag: 'common.open', kids: [
+        h('p', { class: 'birthline', text: birthWords(pv.birth_day, pv.birth_month, pv.birth_year) }),
+        h('p', { class: 'hint' }, withLink('profile.birthday_locked', h('a', { href: '#/feedback', i18n: 'nav.feedback' }))),
+        h('p', { class: 'hint' }, note())] };
+      const num = (name, v, len) => h('input', { name, value: v || '', inputmode: 'numeric', maxlength: len, autocomplete: 'off' });
+      const day = num('birth_day', pv.birth_day, 2), year = num('birth_year', '', 4);
+      const month = h('select', { name: 'birth_month' }, h('option', { value: '', text: '' }), [...Array(12)].map((_, i) => h('option', { value: String(i + 1), selected: pv.birth_month === i + 1, text: monthName(i + 1) })));
+      const wrong = h('p', { class: 'fielderr', id: 'birthday-err', role: 'alert' }), all = [day, month, year];
+      const mark = on => { wrong.textContent = on ? t('profile.birthday_wrong') : ''; all.forEach(b => { if (on) { b.setAttribute('aria-invalid', 'true'); b.setAttribute('aria-describedby', wrong.id + ' birthday-hint'); } else { b.removeAttribute('aria-invalid'); b.setAttribute('aria-describedby', 'birthday-hint'); } }); };
+      mark(false);
+      const bad = { show: () => { mark(true); day.focus(); } };
+      const n = b => { const v = b.value.normalize('NFKC').trim(); return !v ? null : /^\d+$/.test(v) ? Number(v) : NaN; };
+      const typed = () => all.map(n);
+      const save = async () => {
+        const [d, m, y] = typed();
+        if (y == null) {   // no year: the day and month alone, or neither
+          const { error } = await sb.from('profile_private').upsert({ id: uid, birth_day: d, birth_month: m });
+          if (error) return { error };
+          priv = Object.assign(priv || {}, { id: uid, birth_day: d, birth_month: m }); return true;
+        }
+        const { data: got, error } = await sb.rpc('birthday_save', { p_day: d, p_month: m, p_year: y });
+        const state = got && got.state;
+        if (state === 'saved') { priv = Object.assign(priv || {}, { id: uid, birth_day: d, birth_month: m, birth_year: y }); return true; }
+        if (state === 'locked') return 'again';   // saved from another tab: show the one that's there
+        return ['missing', 'not_a_date', 'out_of_range'].includes(state) ? bad : { error: error || new Error('birthday_save: ' + state) };
+      };
+      const field3 = (key, box) => h('label', { class: 'f' }, h('span', { i18n: key }), box);
+      return { save, kids: [
+        h('div', { class: 'birth3' }, field3('profile.birth_day', day), field3('profile.birth_month', month), field3('profile.birth_year', year)), wrong,
+        h('p', { class: 'hint', id: 'birthday-hint' }, t('profile.birthday_check') + ' ', note())],
+      check: async () => {
+        mark(false);
+        const [d, m, y] = typed(), none = d == null && m == null && y == null;
+        if (none) return true;
+        if (!d || !m || (y != null && !(y >= 1900)) || !realDate(d, m, y == null ? 2024 : y) || (y != null && Date.UTC(y, m - 1, d) > Date.now())) return bad;
+        if (y == null || ageOn(d, m, y) >= 18) return true;
+        let end = 'saved';
+        const yes = await under18Dialog(d, m, y, async () => {
+          const r = await save();
+          if (r === true) return true;
+          if (r === 'again') { end = r; return true; }
+          if (r.error) notKept(r.error);
+          return r.show ? 'profile.birthday_wrong' : 'common.error';
+        });
+        return yes && end;
+      } };
+    } });
+}
 
-      storySection(editInPlace(nav))));
+// ---------- your name, photo and what you do, at #/profile/name (new-look 04) ----------
+function profileNameView() {
+  const nav = here(), { page } = nav, uid = me.id, p = me;
+  const box = (name, attrs) => h('input', { name, value: p[name] || '', ...attrs });
+  const f = {
+    first_name: box('first_name', { required: true, maxlength: 80, autocomplete: 'given-name' }),
+    last_name: box('last_name', { maxlength: 80, autocomplete: 'family-name' }),
+    aka: box('aka', { maxlength: 80, autocomplete: 'nickname', placeholder: t('common.optional') }),
+    handle: box('handle', { required: true, maxlength: 31, autocapitalize: 'none', spellcheck: 'false' }),   // no pattern: a handle that won't do gets our words under the box, not the browser's
+    roles: box('roles', { maxlength: 500 }),
+    company: box('company', { maxlength: 200, autocomplete: 'organization' }),
+    city: box('city', { maxlength: 120 })
+  };
+  const photo = imageField({ path: p.avatar_path, mode: 'crop', aspect: 1, round: true, hint: 'profile.photo_frame', choose: 'profile.photo_change', tooBig: 'media.too_big', cantRead: 'media.wrong_kind' });
+  photo.querySelector('.error').before(hintFor(photo.querySelector('button'), 'profile.photo_size', null, 'p'));
+  const said = h('p', { class: 'notsaved', role: 'alert', hidden: true });
+  let dirty = false, saving = false;
+  const mark = () => { dirty = true; };
+  const wrong = key => { fieldError(f.handle, t(key)); f.handle.focus(); };
+  // Only what's on this page is sent. The picture only when it changed here, so a page opened before another tab changed it
+  // can't put the old one back.
+  const save = async handle => {
+    const row = { handle, first_name: f.first_name.value.trim(), last_name: f.last_name.value.trim() };
+    for (const k of ['aka', 'roles', 'company', 'city']) row[k] = f[k].value.trim() || null;
+    let old = [];
+    if (photo.changed()) {
+      const there = picturePath(uid, QUICK), known = p.avatar_path;
+      row.avatar_path = await photo.commit('u', uid);
+      old = [known, await there];   // the one this page knows, and the one there now
+    }
+    const { error } = await sb.from('profiles').update(row).eq('id', uid);
+    if (error) return { error };
+    return { row, old };
+  };
+  const form = h('form', { class: 'editp', oninput: mark, onchange: mark, onsubmit: async e => {
+    e.preventDefault();
+    if (saving) return;
+    fieldError(f.handle); said.hidden = true;
+    const handle = cleanHandle(f.handle.value);
+    if (!/^[A-Za-z0-9_]{2,30}$/.test(handle)) return wrong('profile.handle_invalid');
+    if (!me || me.id !== uid) return fail(new Error('another member is signed in'));
+    saving = true;
+    const { error, row, old } = await whileLocked(form, () => save(handle)).catch(x => ({ error: x }));
+    if (error) {
+      saving = false;
+      if (!form.isConnected) return fail(error);
+      if (error.code === '23505') return wrong('profile.handle_taken');
+      notKept(error); said.textContent = t('common.error'); said.hidden = false;
+      return;
+    }
+    dirty = false;
+    if (!me || me.id !== uid) return;
+    Object.assign(me, row); myCards = null;   // what was just saved is the copy now
+    const removing = clearPictures(uid, old);   // the save has gone through, so the old file goes, whatever comes of the rest
+    // Usually it's gone in a moment. A storage that stalls holds nothing up: the profile says so when it's known
+    const inTime = await Promise.race([removing.then(() => true), new Promise(ok => setTimeout(() => ok(false), 2000))]);
+    if (!inTime) removing.then(({ state }) => {   // said over the page too when the note came in above what they're looking at
+      const spot = (state === 'left' || state === 'unsure') && me && photoSpotOf(me.id);
+      if (spot && spot.getBoundingClientRect().bottom < 0) flash(t(state === 'left' ? 'profile.old_photo_left' : 'profile.old_photo_unsure'), 'bad');
+    });
+    flash(t('common.saved'));
+    if (!nav.live()) return;   // not if they went elsewhere while the old picture was being removed
+    nav.go('#/profile'); scrollTo(0, 0);
+  } },
+    h('div', { class: 'namephoto' }, photo),
+    h('div', { class: 'name2' }, field('profile.first_name', f.first_name), field('profile.last_name', f.last_name)),
+    field('profile.aka', f.aka, 'profile.aka_what'),
+    field('profile.handle', f.handle, 'profile.handle_keeps'),
+    field('profile.roles', f.roles),
+    field('profile.company_optional', f.company, 'profile.company_hint'),
+    field('profile.city_optional', f.city),
+    said,
+    h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => { dirty = false; nav.go('#/profile'); } }),
+      h('button', { type: 'submit', class: 'btn withsax' }, icon('sax'), h('span', { i18n: 'common.save' }))));
+  photo.addEventListener('imgchange', mark);
+  page(backLink('#/profile', t('nav.profile')), h('section', { class: 'card pinned readpage' }, h('h1', { i18n: 'profile.name_heading' }), form));
+  leaveGuard = () => dirty && !saving;
+  tidyOldPhotos(uid);   // in the background
 }
 
 // ---------- editing in place (new-look 04) ----------
@@ -671,7 +952,8 @@ async function profileReadView() {
 //               heading, with the panel (class `panel`) opening in the button's place.
 //   view()      what the closed section shows; asked again each time it closes. It may relabel edit's own button (`btn`).
 //   read()      what the form needs, read again each time it opens: db.js's answer. No form and no Save until it has answered.
-//   form(data)  answers { kids, save, check, tag }. Without save there is only Close.
+//   side        words over the right-hand column of the open section, as a key; they stay in view with the heading
+//   form(data)  answers { kids, save, check, tag }. Without save there is only Close. tag: the word beside the heading, for "Editing".
 //     check()   before saving: true to go on, 'saved' when it was saved on the way, 'again' to read it all again, or what's
 //               wrong as { show }, called once the boxes can be used again. False: stay, and say nothing.
 //     save()    true once it's saved, or { error }. The same answers as check() work too.
@@ -684,7 +966,7 @@ function editInPlace(nav) {
   const ours = () => nav.live() && !!me && me.id === uid && !!session && session.user.id === uid;
   const nowOpen = on => { isOpen = on; openers.forEach(b => { b.disabled = on; }); };
   const opener = b => { openers.add(b); b.disabled = isOpen; return b; };
-  const section = ({ id, title, button, panel: panelCls, view = () => [], read, form }) => {
+  const section = ({ id, title, side, button, panel: panelCls, view = () => [], read, form }) => {
     const hid = id + '-h', under = !!button, heading = h('h2', { id: hid, i18n: title });
     const btn = opener(button || h('button', { type: 'button', class: 'btn small ghost withicon', id: id + '-edit', 'aria-labelledby': `${id}-edit ${hid}` }, icon('pen', 14), h('span', { i18n: 'common.edit' })));
     const head = end => h('div', { class: 'sechead' }, heading, end);
@@ -739,11 +1021,11 @@ function editInPlace(nav) {
             notKept(r.error); said.textContent = t('common.error'); said.hidden = false;
           } else if (!panel.isConnected) return;
           else if (r === 'again') again();
-          else if (r && r.show) r.show();
+          else if (r && r.show) { r.show(); document.activeElement.scrollIntoView({ block: 'center' }); }   // a box above Save can be behind the top bar on a phone
         };
       };
       if (under) btn.replaceWith(panel); else el.replaceChildren(panel);
-      panel.append(...(under ? [] : [head(tag)]), body);
+      panel.append(...(under ? [] : [side ? h('div', { class: 'stay' }, head(tag), h('p', { class: 'label', i18n: side })) : head(tag)]), body);
       dropOpen = () => { if (nav.live()) close(); };
       nowOpen(true); panel.focus({ preventScroll: true });
       load();
@@ -902,42 +1184,40 @@ function adminPhotoSpot(p, face) {
     } }) : null]);
 }
 
-// ---------- profile form (also used for first-time setup) ----------
-function profileView(first) {
+// ---------- the first-time form: someone with no profile yet ----------
+function profileView() {
   const nav = here(), { page } = nav;
   // Remember when the card form first opened, so we can see how long setup takes
-  if (first) { try { if (!localStorage.getItem('fs_onboard_started')) localStorage.setItem('fs_onboard_started', new Date().toISOString()); } catch (e) {} }
-  const p = me || {};
-  const pv = priv || { channels: {}, card_shows: { email: false, work_email: false, channels: true } };
-  const inp = (name, val, attrs) => h('input', Object.assign({ name, value: val || '' }, attrs || {}));
+  try { if (!localStorage.getItem('fs_onboard_started')) localStorage.setItem('fs_onboard_started', new Date().toISOString()); } catch (e) {}
+  const inp = (name, attrs) => h('input', Object.assign({ name }, attrs));
   const f = {
-    first_name: inp('first_name', p.first_name, { required: true, maxlength: 80, autocomplete: 'given-name' }),
-    last_name: inp('last_name', p.last_name, { maxlength: 80, autocomplete: 'family-name' }),
-    aka: inp('aka', p.aka, { maxlength: 80, autocomplete: 'nickname' }),
-    handle: inp('handle', p.handle, { required: true, maxlength: 31 }),   // no pattern: a handle that won't do gets our words under the box, not the browser's
-    city: inp('city', p.city, { maxlength: 120 }),
-    roles: inp('roles', p.roles, { maxlength: 500 }),
-    company: inp('company', p.company, { maxlength: 200 }),
-    linkedin: inp('linkedin', p.linkedin, { inputmode: 'url', placeholder: 'https://', maxlength: 300 })   // no type=url: an address that won't do gets our words under the box, not the browser's
+    first_name: inp('first_name', { required: true, maxlength: 80, autocomplete: 'given-name' }),
+    last_name: inp('last_name', { maxlength: 80, autocomplete: 'family-name' }),
+    aka: inp('aka', { maxlength: 80, autocomplete: 'nickname' }),
+    handle: inp('handle', { required: true, maxlength: 31 }),   // no pattern: a handle that won't do gets our words under the box, not the browser's
+    city: inp('city', { maxlength: 120 }),
+    roles: inp('roles', { maxlength: 500 }),
+    company: inp('company', { maxlength: 200 }),
+    linkedin: inp('linkedin', { inputmode: 'url', placeholder: 'https://', maxlength: 300 })   // no type=url: an address that won't do gets our words under the box, not the browser's
   };
   const workBox = h('div');
   const workReady = workEmailsEditor().then(el => { workBox.replaceWith(el); return el; });
-  const chan = Object.fromEntries(CHANNELS.map(k => [k, inp('ch_' + k, (pv.channels || {})[k], { maxlength: 60, autocomplete: 'off' })]));
+  const chan = Object.fromEntries(CHANNELS.map(k => [k, inp('ch_' + k, { maxlength: 60, autocomplete: 'off' })]));
   const shows = {
-    email: h('input', { type: 'checkbox', checked: pv.card_shows?.email }),
-    work_email: h('input', { type: 'checkbox', checked: pv.card_shows?.work_email }),
-    channels: h('input', { type: 'checkbox', checked: pv.card_shows?.channels !== false })
+    email: h('input', { type: 'checkbox' }),
+    work_email: h('input', { type: 'checkbox' }),
+    channels: h('input', { type: 'checkbox', checked: true })
   };
-  const auto = h('input', { type: 'checkbox', checked: p.auto_accept });
+  const auto = h('input', { type: 'checkbox' });
   const bMonth = h('select', { 'aria-label': t('profile.birth_month') }, h('option', { value: '', text: '—' }),
-    [...Array(12)].map((_, i) => h('option', { value: String(i + 1), selected: pv.birth_month === i + 1, text: new Intl.DateTimeFormat(locale(), { month: 'long' }).format(new Date(2024, i, 1)) })));
+    [...Array(12)].map((_, i) => h('option', { value: String(i + 1), text: new Intl.DateTimeFormat(locale(), { month: 'long' }).format(new Date(2024, i, 1)) })));
   const bDay = h('select', { 'aria-label': t('profile.birth_day') }, h('option', { value: '', text: '—' }),
-    [...Array(31)].map((_, i) => h('option', { value: String(i + 1), selected: pv.birth_day === i + 1, text: String(i + 1) })));
-  const findCtl = first ? findControl(p) : null;
-  const photo = imageField({ path: p.avatar_path, mode: 'crop', aspect: 1, round: true, hint: 'profile.photo_hint' });
-  const cardPhoto = h('input', { type: 'checkbox', checked: !!p.card_photo });
+    [...Array(31)].map((_, i) => h('option', { value: String(i + 1), text: String(i + 1) })));
+  const findCtl = findControl({});
+  const photo = imageField({ mode: 'crop', aspect: 1, round: true, hint: 'profile.photo_hint' });
+  const cardPhoto = h('input', { type: 'checkbox' });
   // First time: fill in what they already told us on the join form
-  if (first) sb.rpc('my_signup').then(({ data: su }) => {
+  sb.rpc('my_signup').then(({ data: su }) => {
     if (!su) return;
     const fill = (el, v) => { if (v && !el.value) { el.value = String(v).slice(0, Number(el.getAttribute('maxlength')) || 1000); el.dispatchEvent(new Event('input')); } };
     fill(f.first_name, su.first_name); fill(f.last_name, su.last_name); fill(f.city, su.city);
@@ -945,15 +1225,13 @@ function profileView(first) {
     if (su.work_email) workReady.then(w => w.prefill(su.work_email));
     const suggestion = ((su.first_name || '') + (su.last_name || '')).toLowerCase().normalize('NFKD').replace(/[^a-z0-9_]/g, '').slice(0, 30);
     if (suggestion.length >= 2) fill(f.handle, suggestion);
-    if (prefillNote) prefillNote.hidden = false;
+    prefillNote.hidden = false;
   });
-  const prefillNote = first ? h('p', { class: 'hint', i18n: 'onboard.prefilled', hidden: true }) : null;
-  // A whole web address: http or https, and a host (a space is asked about before this). Stricter than safeUrl, which only asks how it starts
-  const wholeUrl = v => { try { return !!safeUrl(v) && !!new URL(v).host; } catch (e) { return false; } };
+  const prefillNote = h('p', { class: 'hint', i18n: 'onboard.prefilled', hidden: true });
   const wrong = (box, key) => { fieldError(box, t(key)); box.focus(); };   // what's wrong shows under its own box
   const check = (labelKey, box) => h('label', { class: 'ch' }, box, h('span', { i18n: labelKey }));
 
-  const form = h('form', { class: 'card pinned' + (first ? ' newform' : ''), 'data-guard': me ? '#/profile' : '', onsubmit: async e => {
+  const form = h('form', { class: 'card pinned newform', 'data-guard': '', onsubmit: async e => {
     e.preventDefault(); [f.handle, f.linkedin, ...Object.values(chan)].forEach(box => fieldError(box));
     const handle = cleanHandle(f.handle.value);
     if (!/^[A-Za-z0-9_]{2,30}$/.test(handle)) { wrong(f.handle, 'profile.handle_invalid'); return; }
@@ -977,58 +1255,36 @@ function profileView(first) {
     };
     const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
     if (!(await privReady())) { btn.disabled = false; return fail(new Error('private details not loaded')); }   // never over details we couldn't read
-    // The picture is sent only when it changed here, so a form opened before another tab changed it can't put the old one back
-    let old = [];
-    if (photo.changed()) {
-      const there = me ? picturePath(me.id, QUICK) : null, known = me && me.avatar_path;
-      try { row.avatar_path = await photo.commit('u', session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
-      old = [known, await there];   // the one this page knows, and the one there now
-    }
-    if (first) { Object.assign(row, findCtl.value()); row.card_photo = cardPhoto.checked; row.auto_accept = auto.checked; }   // after setup these switch on the profile, and who can find you in Settings
-    if (!me) { try { row.onboard_started_at = localStorage.getItem('fs_onboard_started') || null; } catch (e) {} }
-    // An update must not send the id: members can't change it, so the database refuses the whole save
-    const q = me ? sb.from('profiles').update(Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'id'))).eq('id', me.id) : sb.from('profiles').insert(row);
-    const { error } = await q;
+    if (photo.changed()) { try { row.avatar_path = await photo.commit('u', session.user.id); } catch (x) { btn.disabled = false; return fail(x); } }
+    Object.assign(row, findCtl.value()); row.card_photo = cardPhoto.checked; row.auto_accept = auto.checked;   // after setup these switch in Settings, and who can find you there and on the profile
+    try { row.onboard_started_at = localStorage.getItem('fs_onboard_started') || null; } catch (e) {}
+    const { error } = await sb.from('profiles').insert(row);
     if (error) {
       btn.disabled = false;
       if (error.code === '23505') { wrong(f.handle, 'profile.handle_taken'); return; }
       return fail(error);
     }
-    // what was just saved is the copy now, so a re-read that fails below keeps it, never the one from before the save (ticket 38)
-    if (me) Object.assign(me, Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'id')));
-    const removing = clearPictures(session.user.id, old);   // the save has gone through, so the old file goes, whatever comes of the rest
-    let workRes = null;
-    try { const w = await workReady; workRes = await w.save(session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
-    const cardShows = first ? { email: shows.email.checked, work_email: shows.work_email.checked, channels: shows.channels.checked } : Object.assign({ email: false, work_email: false, channels: true }, pv.card_shows || {});
+    try { const w = await workReady; await w.save(session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
+    // what is there now, with only these three changed: another tab may have saved others since
+    const at = await read(s => sb.from('profile_private').select('card_shows').eq('id', session.user.id).maybeSingle().abortSignal(s));
+    const kept = at.state === 'answered' ? at.data : priv;
+    const cardShows = Object.assign({}, kept && kept.card_shows, { email: shows.email.checked, work_email: shows.work_email.checked, channels: shows.channels.checked });
     const bd = bDay.value && bMonth.value ? Number(bDay.value) : null, bm = bDay.value && bMonth.value ? Number(bMonth.value) : null;
     // the row is written out here, not built first, so the smoke test can read which columns the app sends
     const { error: e2 } = await sb.from('profile_private').upsert({ id: session.user.id, channels, card_shows: cardShows, birth_day: bd, birth_month: bm });
     if (e2) { btn.disabled = false; return fail(e2); }
     priv = Object.assign(priv || {}, { id: session.user.id, channels, card_shows: cardShows, birth_day: bd, birth_month: bm });   // the same for the private details
     form.dispatchEvent(new Event('saved'));
-    // Usually it's gone in a moment. A storage that stalls holds nothing up: the profile says so when it's known
-    const inTime = await Promise.race([removing.then(() => true), new Promise(ok => setTimeout(() => ok(false), 2000))]);
-    if (!inTime) removing.then(({ state }) => {   // said over the page too when the note came in above what they're looking at
-      const spot = (state === 'left' || state === 'unsure') && me && photoSpotOf(me.id);
-      if (spot && spot.getBoundingClientRect().bottom < 0) flash(t(state === 'left' ? 'profile.old_photo_left' : 'profile.old_photo_unsure'), 'bad');
-    });
     btn.disabled = false;
     await loadMe();
-    if (first) {
-      startTracking(); track('profile_create'); try { localStorage.removeItem('fs_onboard_started'); } catch (e) {}
-      if (!toKeptCard()) nav.run(doneView);   // back to the card they opened before they had a profile, or the welcome
-      return;
-    }
-    flash(workRes && workRes.limit ? t('work.limit') : workRes && workRes.sent ? t('work.saved_sent') : t('common.saved'), workRes && workRes.limit ? 'bad' : undefined);
-    if (!nav.live()) return;   // not if they went elsewhere while the old picture was being removed
-    location.hash = '#/profile';
-    if (me && (!inTime || leftOf(me.id).length)) scrollTo(0, 0);   // the note about it is at the top, and Save is at the foot
+    startTracking(); track('profile_create'); try { localStorage.removeItem('fs_onboard_started'); } catch (e) {}
+    if (!toKeptCard()) nav.run(doneView);   // back to the card they opened before they had a profile, or the welcome
   } },
-    h('h1', { i18n: first ? 'onboard.heading' : 'profile.heading' }),
-    first ? h('p', { class: 'typed', i18n: 'onboard.intro' }) : null,
-    first ? h('p', { class: 'hint' }, t('legal.agree') + ' ', h('a', { href: '../terms.html', target: '_blank', i18n: 'legal.terms_lower' }), '.') : null,
+    h('h1', { i18n: 'onboard.heading' }),
+    h('p', { class: 'typed', i18n: 'onboard.intro' }),
+    h('p', { class: 'hint' }, t('legal.agree') + ' ', h('a', { href: '../terms.html', target: '_blank', i18n: 'legal.terms_lower' }), '.'),
     prefillNote,
-    h('div', { class: 'photo-edit' }, h('h2', { i18n: 'profile.photo' }), photo, first ? h('label', { class: 'ch' }, cardPhoto, h('span', { i18n: 'profile.card_photo' })) : null),
+    h('div', { class: 'photo-edit' }, h('h2', { i18n: 'profile.photo' }), photo, h('label', { class: 'ch' }, cardPhoto, h('span', { i18n: 'profile.card_photo' }))),
     h('div', { class: 'row' }, field('profile.first_name', f.first_name), field('profile.last_name', f.last_name)),
     field('profile.aka', f.aka, 'profile.aka_hint'),
     field('profile.handle', h('span', { class: 'at' }, '@', f.handle), 'profile.handle_hint'),
@@ -1041,15 +1297,12 @@ function profileView(first) {
     h('h2', { i18n: 'profile.reach' }), h('p', { class: 'hint', i18n: 'profile.reach_hint' }),
     h('div', { class: 'row' }, CHANNELS.map(k => field('channel.' + k, chan[k]))),
     h('hr', { class: 'rule' }),
-    first ? [h('h2', { i18n: 'profile.card_shows' }),
+    h('h2', { i18n: 'profile.card_shows' }),
       check('profile.card_email', shows.email), check('profile.card_work_email', shows.work_email), check('profile.card_channels', shows.channels),
       h('h2', { i18n: 'profile.connections' }), check('profile.auto_accept', auto),
-      h('h2', { i18n: 'profile.find_heading' }), findCtl]
-      : h('p', { class: 'hint' }, t('profile.switches_moved') + ' ', h('a', { href: '#/profile', i18n: 'nav.profile' })),
-    h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'submit', i18n: 'common.save' }),
-      first ? null : h('a', { class: 'btn ghost', href: '#/profile', i18n: 'common.cancel' })));
+      h('h2', { i18n: 'profile.find_heading' }), findCtl,
+    h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'submit', i18n: 'common.save' })));
   page(form);
-  if (!first && me) tidyOldPhotos(me.id);   // in the background
 }
 
 function doneView() {
@@ -6320,8 +6573,7 @@ async function settingsView() {
   // With no birthday saved (and only when that's known) the line says so, with the way to add one
   const birthdayHint = [t('settings.birthday_shown_hint')];
   if (privLoaded && !(priv && priv.birth_day && priv.birth_month)) {
-    const [before, after] = t('settings.birthday_none').split('{link}');
-    birthdayHint.push(' ' + before, h('a', { href: '#/profile/edit', i18n: 'settings.birthday_add' }), after);
+    birthdayHint.push(' ', ...withLink('settings.birthday_none', h('a', { href: '#/profile/birthday', i18n: 'settings.birthday_add' })));
   }
   // Account: sign-in email (Supabase sends a confirmation link) and language
   const email = (session.user && session.user.email) || '';
@@ -6371,14 +6623,8 @@ async function settingsView() {
       h('div', { class: 'settwo' },
         h('div', {},
           h('h2', { i18n: 'settings.account' }), emailRow, emailNote, langRow,
-          h('h2', { i18n: 'settings.privacy' }),
-          label('profile.find_heading'), findControl(me, { save: async v => {
-            const { error } = await sb.from('profiles').update(v).eq('id', me.id);
-            if (error) return notKept(error);
-            Object.assign(me, v);
-            if (v.find_level) { me.searchable = v.find_level === 'anyone'; track('find_level_' + v.find_level); } else track('setting_find_by_email' + (v.find_by_email ? '_on' : '_off'));
-            return true;
-          } }),
+          h('h2', { id: 'privacy', i18n: 'settings.privacy' }),
+          label('profile.find_heading'), findControl(me, { save: saveFind }),
           switchRow(t('profile.auto_accept'), me.auto_accept, on => saveCol('auto_accept', on), t('profile.auto_accept_hint')),
           label('settings.your_card'),
           switchRow(t('settings.pass_on'), me.pass_on, on => saveCol('pass_on', on)),
@@ -6921,11 +7167,10 @@ const ROUTES = [
   { path: 'b/:handle/:sub?', view: p => businessView(p.handle, p.sub),
     signedOut: p => { if (!session) noteDoor({ b: (decodeOr(p.handle) || '').replace(/^@/, '') }); return false; },
     held: p => !p.sub && (location.replace('business.html?h=' + encodeURIComponent((decodeOr(p.handle) || '').replace(/^@/, ''))), true) },
-  // the form opens only with your private details read, so it never shows (and saves) empty ones (ticket 38)
-  { path: 'profile/edit', view: () => { const nav = here(); return privReady().then(ok => ok ? nav.run(() => profileView(false)) : nav.page(loadFailedCard(() => render()))); } },
+  { path: 'profile/edit', view: () => location.replace('#/profile') },   // the long form's old address
+  { path: 'profile/name', view: () => profileNameView() },
   { path: 'profile/work', view: () => profileWorkView() },
-  { path: 'profile/name', view: () => location.replace('#/profile/edit') },   // until its page is built
-  { path: 'profile', view: () => profileReadView() },
+  { path: 'profile/:sub?', view: p => profileReadView(p.sub) },   // birthday opens that section
   // Admin: the screens in admin.js and wire_admin.js load only now, after the code check (laterScreen)
   { path: 'admin/feedback', admin: true, office: true, view: () => adminScreen('feedbackInboxView') },
   { path: 'admin/reports', admin: true, office: true, view: () => laterScreen('areports', 'reportsView') },   // the office account only, as Private events
@@ -6947,7 +7192,7 @@ const ROUTES = [
   { path: 'work-email/:token', view: p => workEmailConfirmView(p.token) },
   { path: 'feedback', view: () => yourFeedbackView() },
   { path: 'settings/feedback', view: () => yourFeedbackView() },
-  { path: 'settings/:sub?', view: p => { const nav = here(); return settingsView().then(() => { if (p.sub === 'emails' && nav.live()) { const el = document.getElementById('emails'); if (el) el.scrollIntoView(); } }); } },
+  { path: 'settings/:sub?', view: p => { const nav = here(); return settingsView().then(() => { if (['emails', 'privacy'].includes(p.sub) && nav.live()) { const el = document.getElementById(p.sub); if (el) el.scrollIntoView(); } }); } },
   { path: 'help/:slug?/:anchor?', open: true, office: true, view: p => p.slug ? helpArticleView(p.slug, p.anchor) : helpHomeView() },
 ];
 function matchRoute(parts) {
@@ -7030,7 +7275,7 @@ async function render() {
     // back here only when the database says member: true, so this can't bounce.
     if (row.signedOut && nav.run(() => row.signedOut(hit.p))) return;
     const { data: ok } = await sb.rpc('am_i_approved');
-    return nav.run(() => ok ? profileView(true) : waitingView());
+    return nav.run(() => ok ? profileView() : waitingView());
   }
   if (me && moreReads && !row.card) { await moreReads; if (!nav.live()) return; }   // left over from opening on a card
   if (me && me.deleting_at && !row.card) return nav.run(() => deletingView());

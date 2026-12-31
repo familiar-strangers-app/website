@@ -41,45 +41,16 @@ with sync_playwright() as p:
         if not ok: errs.append(f'{W}: {what}')
 
     for W in widths:
-        # 1. Profile: the waiting address shows as waiting, not as a face; Send it again says it went, then the limit
+        # 1. Profile: the waiting address shows as waiting, and leads to the work emails page; it's not a face
         ctx, pg, dialogs = open_ctx(W, mock())
         pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(900)
         txt = text(pg)
-        check(W, 'tim@waiting.com' in txt and 'Waiting to be confirmed' in txt and 'Send it again' in txt, f'profile: no waiting line: {txt[:400]!r}')
-        check(W, 'Open it from that inbox' in txt, 'profile: no hint about the link')
+        tag = pg.locator('#ways .wayline', has_text='tim@waiting.com').locator('a[href="#/profile/work"]')
+        check(W, tag.count() == 1 and tag.inner_text() == 'Waiting for you to confirm', f'profile: no waiting line: {txt[:400]!r}')
+        pg.screenshot(path=f'/tmp/k/workemail_profile{W}.png')
         pg.goto(BASE + '/app/#/card'); pg.wait_for_timeout(900)
         faces = pg.locator('.facetabs').inner_text() if pg.locator('.facetabs').count() else ''
         check(W, 'tim@waiting.com' not in faces, f'a waiting address is a card face: {faces!r}')
-        pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(900)
-        pg.locator('.work.waiting button', has_text='Send it again').click(); pg.wait_for_timeout(400)
-        check(W, rpcs(pg, 'work_email_send') == [{'p_request': 'req-a'}], f'send again: {rpcs(pg, "work_email_send")}')
-        check(W, 'Sent. Check that inbox for the link.' in text(pg), 'send again: no "sent" line')
-        pg.evaluate('window.__MOCK.workLimit = true')
-        pg.locator('.work.waiting button', has_text='Send it again').click(); pg.wait_for_timeout(400)
-        check(W, "That's enough emails for today. Try again tomorrow." in text(pg), 'send again over the limit: no limit line')
-        pg.screenshot(path=f'/tmp/k/workemail_profile{W}.png')
-        ctx.close()
-
-        # 2. Edit: a new address and a changed one go through work_email_add; nothing is inserted into work_emails;
-        #    the face's other fields save at once without its address; the waiting one can be removed
-        ctx, pg, dialogs = open_ctx(W, mock())
-        pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
-        check(W, pg.locator('.workwaiting').inner_text().count('Waiting to be confirmed') == 1, 'edit: waiting address not shown')
-        pg.locator('.workwaiting button', has_text='Remove').click(); pg.wait_for_timeout(400)
-        check(W, rpcs(pg, 'work_email_withdraw') == [{'p_request': 'req-a'}] and 'tim@waiting.com' not in pg.locator('.workwaiting').inner_text(),
-              f'edit: remove a waiting address: {rpcs(pg, "work_email_withdraw")}')
-        pg.locator('.workrow').nth(0).locator('input[type=email]').fill('tim@new-old.com')
-        pg.locator('button', has_text='Add a work email').click(); pg.wait_for_timeout(200)
-        pg.locator('.workrow').nth(1).locator('input[type=email]').fill('tim@acme.com')
-        pg.locator('.savebar .btn', has_text='Save').click(); pg.wait_for_timeout(1200)
-        adds = rpcs(pg, 'work_email_add')
-        check(W, [(a.get('p_email'), a.get('p_replaces')) for a in adds] == [('tim@new-old.com', 'w1'), ('tim@acme.com', None)], f'edit: adds {adds}')
-        check(W, not writes(pg, 'work_emails', 'insert'), 'edit: a work email was inserted straight into work_emails')
-        ups = writes(pg, 'work_emails', 'update')
-        check(W, ups and all('email' not in u for u in ups), f'edit: the face update sent its address: {ups}')
-        flash = pg.locator('.flash, .toast, [role=status]').all_inner_texts()
-        check(W, any('Open the link we sent' in f for f in flash) or 'Open the link we sent' in pg.content(), f'edit: no "check your inbox" line on saving: {flash}')
-        check(W, not dialogs, f'edit: browser pop-up: {dialogs}')
         ctx.close()
 
         # 3. The link, signed in: confirmed

@@ -1,5 +1,5 @@
 # "What's your story?" on your profile (new-look 82b): two answers, for someone introducing you.
-#  - closed: one line under the heading, last on the page, the same whether or not anything is written; not on the edit form
+#  - closed: one line under the heading, last on the page but the foot line, the same whether or not anything is written; not on the page for your name
 #  - it opens in place: no boxes and no Save until the read has answered; a failed read offers Try again and never boxes
 #  - "50 left" down to "0 left" under a box, nothing before; placeholders; ticks start off
 #  - Save sends the id, the two answers and the two ticks, an empty box as null, then closes; a failed save keeps what was
@@ -71,12 +71,10 @@ with sync_playwright() as p:
             ctx.close()
         check(W, looks[0] == looks[1], 'closed looks different once something is written', looks)
         heads = [x.strip() for x in pg.locator('main h2').all_text_contents()]
-        check(W, heads[-1] == 'What’s your story?' and 'About' in heads and heads[-2] == 'Ways to reach me', 'the headings', heads)
-        o = pg.evaluate("""() => { const y = e => e.getBoundingClientRect(), hint = [...document.querySelectorAll('main p.hint')].find(p => p.textContent.startsWith('Changes save as you go.'));
-          const s = document.querySelector('.story'), l = y(document.querySelector('.storyopen')), c = y(s);
-          return { above: y(hint).bottom <= y(s.querySelector('h2')).top, last: s === s.parentElement.lastElementChild, full: Math.abs(l.width - c.width) < 1, tall: l.height, gap: l.top - y(s.querySelector('h2')).bottom, size: getComputedStyle(document.querySelector('.storyopen')).fontSize }; }""")
-        check(W, o['above'], '"Changes save as you go" is not above the story heading')
-        check(W, o['last'] and o['full'] and o['tall'] >= 40, 'the closed line is not last, full width and tall enough', o)
+        check(W, heads[-1] == 'What’s your story?' and 'Ways to reach me' in heads, 'the headings', heads)
+        o = pg.evaluate("""() => { const y = e => e.getBoundingClientRect(), s = document.querySelector('.story'), l = y(document.querySelector('.storyopen')), c = y(s);
+          return { last: s.nextElementSibling.matches('.mypage-foot') && s.nextElementSibling === s.parentElement.lastElementChild, full: Math.abs(l.width - c.width) < 1, tall: l.height, gap: l.top - y(s.querySelector('h2')).bottom, size: getComputedStyle(document.querySelector('.storyopen')).fontSize }; }""")
+        check(W, o['last'] and o['full'] and o['tall'] >= 40, 'the closed line is not last but the foot line, full width and tall enough', o)
         check(W, [round(o['gap']), o['size'], round(o['tall'])] == ([10, '13px', 60] if W < 900 else [16, '14px', 40]), 'the closed line is not as drawn', o)
         text = pg.locator('main').inner_text()
         for gone in ('OLDANSWER', 'OLDGIG', 'Sync pitching', 'hosting an event', 'share your knowledge', 'Add what you do'):
@@ -178,8 +176,8 @@ with sync_playwright() as p:
                 else: check(W, boxes(pg).count() == 0 and save(pg).count() == 0, "boxes on the last member's page")
                 ctx.close()
 
-        # the edit form: no story section, no old questions; its save sends none of the four
-        ctx, pg = open_page(W, path='#/profile/edit')
+        # the name and photo page: no story section, no old questions; its save sends none of the four
+        ctx, pg = open_page(W, path='#/profile/name')
         text = pg.locator('main').inner_text().lower()
         check(W, pg.locator('.story').count() == 0 and 'your story' not in text, 'the story is on the edit form')
         check(W, pg.locator('main form textarea').count() == 0 and pg.locator('main form input[type=radio]').count() == 0, 'old questions on the edit form')

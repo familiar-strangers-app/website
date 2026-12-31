@@ -60,8 +60,8 @@ with sync_playwright() as p:
     check('dates, one person shows theirs: their birthday and nobody else\'s', one['cal'] == ['Sam'] and [('Sam' in x) for x in one['coming'] if 'Birthday' in x] == [True], one)
     pg.goto(BASE + '/app/#/b/familiarstrangers'); pg.wait_for_timeout(900)
     print('business timeline:', pg.locator('.timeline .tl-item').count())
-    pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
-    pg.locator('select[aria-label="Day"]').select_option('12'); pg.locator('select[aria-label="Month"]').select_option('3')
+    pg.goto(BASE + '/app/#/profile/birthday'); pg.wait_for_timeout(900)
+    pg.locator('input[name=birth_day]').fill('12'); pg.locator('select[name=birth_month]').select_option('3')
     pg.locator('form button[type=submit]').last.click(); pg.wait_for_timeout(900)
     up = [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'profile_private']
     print('birthday saved:', bool(up and up[-1].get('birth_day') == 12 and up[-1].get('birth_month') == 3))
