@@ -135,6 +135,7 @@ SIGNED_IN = {
     '#/help': ['#/help', ['helpHomeView']],
     '#/help/getting-started': ['#/help/getting-started', ['helpArticleView', 'getting-started', None]],
     '#/help/getting-started/x': ['#/help/getting-started/x', ['helpArticleView', 'getting-started', 'x']],
+    '#/help/icons': ['#/help/icons', ['iconsView']],
 }
 # Signed out
 SIGNED_OUT = {
@@ -142,6 +143,7 @@ SIGNED_OUT = {
     '#/help': ['#/help', ['helpHomeView']],
     '#/help/getting-started': ['#/help/getting-started', ['helpArticleView', 'getting-started', None]],
     '#/help/getting-started/x': ['#/help/getting-started/x', ['helpArticleView', 'getting-started', 'x']],
+    '#/help/icons': ['#/help/icons', ['iconsView']],
     '#/event/' + EV: ['event.html?id=' + EV, None],
     '#/event/e1': ['#/event/e1', ['signInView', None]],
     '#/profile': ['#/profile', ['signInView', None]],

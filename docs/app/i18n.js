@@ -78,6 +78,8 @@ export async function setLocale(code) {
 }
 
 export function locale() { return current; }
+// Between two sentences side by side: Japanese has no space there
+export const sentenceGap = () => current === 'ja' ? '' : ' ';
 
 // t('events.going_count', { count: 3 })
 export function t(key, vars) {

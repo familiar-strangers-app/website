@@ -37,7 +37,8 @@ export function sayBox(title, body, { cls, big, live, kids } = {}) {
 }
 export const sentSay = (name, o) => sayBox(t('scan.sent'), t('scan.sent_body', { name }), { live: true, ...o });
 // A person's picture with where you stand on its corner: 'asked' or 'link' (connected)
-export const badged = (pic, kind) => h('span', { class: 'badged' }, pic, kind ? h('span', { class: 'badge ' + kind, 'aria-hidden': 'true' }, icon(kind, 13)) : null);
+export const badge = (kind, size) => h('span', { class: 'badge ' + kind, 'aria-hidden': 'true' }, icon(kind, size));
+export const badged = (pic, kind) => h('span', { class: 'badged' }, pic, kind ? badge(kind, 13) : null);
 export const detail = (label, value) => h('div', { class: 'detail' }, h('span', { class: 'label', text: label }), h('div', {}, value));
 
 // A request that couldn't be sent: you took the last one back and can't ask again until a day, or it's the day's limit.

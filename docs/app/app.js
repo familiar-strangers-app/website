@@ -2,7 +2,8 @@ import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandl
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20270101090901';
 import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270101090901';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20270101090901';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20270101090901';
+import { iconsCard, iconsRow } from './icons.js?v=20270101090901';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate, sentenceGap } from './i18n.js?v=20270101090901';
 import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270101090901';
 import { placePicker } from './places.js?v=20270101090901';
 import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20270101090901';
@@ -49,7 +50,6 @@ const partsOf = hash => (hash.replace(/^#\/?/, '') || 'profile').split('/');
 // While a card is over a page (new-look 04), that page and its menu still go by the page's own address
 const route = () => partsOf(navNow && navNow.base ? navNow.base.at : location.hash);
 
-const sentenceGap = () => locale() === 'ja' ? '' : ' ';   // two sentences side by side: Japanese has no space there
 function flash(msg, kind, ms = 3500) {
   const el = h('p', { class: 'flash ' + (kind || ''), role: 'status', text: msg });
   (document.querySelector('dialog.asksheet[open]') || showing || document.body).append(el);   // an open card, or what it asks, is over everything else, so it's said in there
@@ -138,6 +138,11 @@ function navLogo(b, size) {
 // The speaker at the top of every menu (new-look 104 part 3): one setting with the switch in Settings. A save that fails
 // leaves it as it was and says so under the row it's in, or by the ordinary message when that's no longer on screen.
 Object.assign(ICONS, { speaker: 'M3 9v6h4l5 4V5L7 9z', speakeroff: 'M3 9v6h4l5 4V5L7 9zM15.5 9l6 6M21.5 9l-6 6', waves: 'M15.5 9.2a4 4 0 0 1 0 5.6M18.3 6.4a8 8 0 0 1 0 11.2' });
+function speakerIcon(on) {
+  const ic = icon(on ? 'speaker' : 'speakeroff', 20);
+  if (on) { const waves = icon('waves').firstChild; waves.setAttribute('class', 'waves'); ic.append(waves); }
+  return ic;
+}
 // Saves a change to it: true when it worked, false when it didn't, null when there's nothing to say here (notKept, or
 // whoever pressed has gone and someone else may be signed in)
 async function keepSounds(change) {
@@ -156,10 +161,9 @@ function speaker(row) {
     else if (ok) track('setting_sounds' + (sounds().on ? '_on' : '_off'));
   } });
   b.draw = () => {
-    const { on } = sounds(), ic = icon(on ? 'speaker' : 'speakeroff', 20);
-    if (on) { const waves = icon('waves').firstChild; waves.setAttribute('class', 'waves'); ic.append(waves); }
+    const { on } = sounds();
     b.setAttribute('aria-label', t(on ? 'sounds.turn_off' : 'sounds.turn_on')); b.title = t(on ? 'sounds.is_on' : 'sounds.is_off');
-    b.replaceChildren(ic);
+    b.replaceChildren(speakerIcon(on));
   };
   b.draw();
   return b;
@@ -7075,8 +7079,9 @@ const helpPage = nav => (...kids) => me ? nav.page(...kids) : nav.run(() => { cl
 async function helpHomeView() {
   const nav = here(), page = helpPage(nav);
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const list = await loadHelp();
-  if (!list) return page(h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'help.load_failed' }), h('button', { class: 'btn', i18n: 'common.try_again', onclick: () => nav.run(helpHomeView) })));
+  const articles = await loadHelp();
+  if (!articles) return page(h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'help.load_failed' }), h('button', { class: 'btn', i18n: 'common.try_again', onclick: () => nav.run(helpHomeView) })));
+  const list = me ? [...articles, iconsRow()] : articles;   // signed out, Help lists only what opens signed out
   const results = h('div');
   let missedFor = '', timer = null;
   const input = h('input', { type: 'search', placeholder: t('help.search_ph'), 'aria-label': t('help.search'), oninput: () => {
@@ -7104,6 +7109,13 @@ async function helpHomeView() {
     me ? null : h('p', { class: 'hint' }, t('help.members_more') + ' ', h('a', { href: '#/', i18n: 'signin.heading' })),
     h('p', { class: 'hint' }, t('help.still_stuck') + ' ', h('a', { href: 'mailto:support@familiarstrangers.org', text: 'support@familiarstrangers.org' }))));
   input.focus();
+}
+
+// What the icons mean (icons.js). Members only, as most articles are: signed out, it asks for sign-in and comes back
+function iconsView() {
+  const nav = here();
+  if (!me) { rememberReturn(); return nav.run(signInView); }
+  if (helpPage(nav)(h('div', { class: 'iconspage' }, backLink('#/help', t('help.heading')), iconsCard(speakerIcon)))) window.scrollTo(0, 0);
 }
 
 async function helpArticleView(slug, anchor) {
@@ -7890,7 +7902,7 @@ const ROUTES = [
   { path: 'feedback', view: () => yourFeedbackView() },
   { path: 'settings/feedback', view: () => yourFeedbackView() },
   { path: 'settings/:sub?', view: p => { const nav = here(); return settingsView().then(() => { if (['emails', 'privacy'].includes(p.sub) && nav.live()) { const el = document.getElementById(p.sub); if (el) el.scrollIntoView(); } }); } },
-  { path: 'help/:slug?/:anchor?', open: true, office: true, view: p => p.slug ? helpArticleView(p.slug, p.anchor) : helpHomeView() },
+  { path: 'help/:slug?/:anchor?', open: true, office: true, view: p => p.slug === 'icons' ? iconsView() : p.slug ? helpArticleView(p.slug, p.anchor) : helpHomeView() },
 ];
 function matchRoute(parts) {
   for (const row of ROUTES) {
