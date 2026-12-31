@@ -11,9 +11,14 @@
 --   E. the writer: who is refused, what raises, what is kept
 --   F. folding: unread, read, Done, a line with no place
 --   G. the functions a member's action calls, and the jobs, through the writer
---   H. closed to members; the migration a second time changes nothing
+--   I. reading a page: the tabs, the filters, whose, the pages, the numbers, and what is said of who a message is from
+--   J. marking: read, Done, put back; never somebody else's
+--   K. answered anywhere: every copy is Done, for each function that answers something; gone
+--   L. the welcome, once; a member whose account goes
+--   H. closed to members, and what members may call; the migration a second time changes nothing
+-- I to L: Red reads; Two runs Zz106 Biz and moderates with Ord; Fmr's account is deleted.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
--- declare: wri uuid; ord uuid; del uuid; hol uuid; sto uuid; vac uuid; off_ uuid; blo uuid; biz uuid; bd uuid; bd2 uuid; post uuid; ppost uuid; ev uuid; snd uuid; prm uuid; clm uuid; inv uuid; oldinv uuid; req uuid; rpt uuid; cons uuid; nid bigint; nid2 bigint; j jsonb; j2 jsonb; n int; n2 int; x text; k text; rec record; line public.notifications; md5s text; md5s2 text; b boolean; f date; tick_at timestamptz;
+-- declare: wri uuid; ord uuid; del uuid; hol uuid; sto uuid; vac uuid; off_ uuid; blo uuid; biz uuid; bd uuid; bd2 uuid; post uuid; ppost uuid; ev uuid; snd uuid; prm uuid; clm uuid; inv uuid; oldinv uuid; req uuid; rpt uuid; cons uuid; nid bigint; nid2 bigint; j jsonb; j2 jsonb; n int; n2 int; x text; k text; rec record; line public.notifications; md5s text; md5s2 text; b boolean; f date; tick_at timestamptz; red uuid; two uuid; fmr uuid; biz2 uuid; evh uuid; clm2 uuid; adm uuid; how text; yes boolean;
 
 -- before:
   perform set_config('request.jwt.claims', '{}', true);
@@ -48,6 +53,7 @@
   insert into public.team_invites (business_id, profile_id, invited_by, title) values (biz, wri, ord, 'Old') returning id into oldinv;
   insert into public.board_requests (board_id, profile_id) values (bd, vac) returning id into req;
   insert into public.board_reports (post_id, reporter) values (post, sto) returning id into rpt;
+  insert into public.board_invites (board_id, profile_id, invited_by, created_at) values (bd, ord, wri, now() - interval '6 minutes');   -- as old as its message below
   insert into public.notifications (profile_id, kind, board_id, post_id, actor, business_id, detail, seen_at, created_at)
   select v.p, v.k, v.bd, v.po, v.a, v.bz, v.d, case when v.seen then now() end, now() - (v.o || ' minutes')::interval
   from (values
@@ -98,8 +104,8 @@
 
   -- B. what an old message points at
   begin
-    select string_agg(q.kind || ' ' || q.points_kind || ' ' || (q.points_id in (oldinv, req, rpt)), ', ' order by q.kind) into x from public.notifications q where q.profile_id in (ord, wri) and q.points_id is not null;
-    if x = 'board_report board_report true, board_request board_request true, team_invite team_invite true' then ok := ok + 1;
+    select string_agg(q.kind || ' ' || q.points_kind || ' ' || (q.points_id in (oldinv, req, rpt) or q.points_id = (select v.id from public.board_invites v where v.board_id = bd and v.profile_id = ord)), ', ' order by q.kind) into x from public.notifications q where q.profile_id in (ord, wri) and q.points_id is not null;
+    if x = 'board_invite board_invite true, board_report board_report true, board_request board_request true, team_invite team_invite true' then ok := ok + 1;
     else problems := problems || ('what old messages point at: ' || coalesce(x, 'nothing')); end if;
   exception when others then problems := problems || ('old messages point at: ' || sqlerrm); end;
 
@@ -326,14 +332,294 @@
     then ok := ok + 1; else problems := problems || ('the cover: ' || j::text || ', made ' || n2); end if;
   exception when others then problems := problems || ('the jobs: ' || sqlerrm); end;
 
+  -- I. reading a page
+  red := pg_temp.test_member('zz106.red', 'Red');
+  two := pg_temp.test_member('zz106.two', 'Two', p_business => 'Zz106 Other');
+  fmr := pg_temp.test_member('zz106.fmr', 'Fmr');
+  select id into biz2 from public.businesses where created_by = two;
+  insert into public.business_members (business_id, profile_id, role) values (biz, two, 'admin') on conflict (business_id, profile_id) do update set role = 'admin';
+  insert into public.board_members (board_id, profile_id, role, joined_via) values (bd, two, 'moderator', 'admin') on conflict (board_id, profile_id) do update set role = 'moderator';
+  -- a page as somebody: what is asked, as the arguments are written
+  create or replace function pg_temp.ib_page(p uuid, args text, out o jsonb) language plpgsql as $f$ begin
+    perform pg_temp.ib_as(p);
+    execute 'select public.inbox_page(' || args || ')' into o;
+    perform pg_temp.ib_out();
+  exception when others then perform pg_temp.ib_out(); o := jsonb_build_object('error', sqlstate, 'says', sqlerrm); end $f$;
+  create or replace function pg_temp.ib_kinds(p jsonb) returns text language sql as $f$
+    select coalesce(p ->> 'says', (select string_agg(v ->> 'kind', ' ' order by o) from jsonb_array_elements(p -> 'rows') with ordinality q(v, o)), '') $f$;
+  begin
+    update public.profiles set find_level = 'anyone', avatar_path = id || '/a.jpg' where id = ord;
+    update public.profiles set find_level = 'exact', avatar_path = id || '/a.jpg' where id in (wri, hol, fmr);
+    update public.profiles set find_level = 'anyone' where id = del;
+    insert into public.events (host_id, business_id, title, starts_at, timezone, venue, city, visibility) values
+      (ord, biz2, 'Zz106 for its guests', now() + interval '6 days', 'America/Lima', 'Bar', 'Lima', 'hidden') returning id into evh;
+    perform private.message_make('team_invite', p_to => red, p_actor => hol, p_business => biz2, p_at => now() - interval '1 minute');
+    perform private.message_make('board_reply', p_to => red, p_actor => wri, p_board => bd, p_post => post, p_at => now() - interval '2 minutes');
+    perform private.message_make('board_mention', p_to => red, p_actor => del, p_board => bd, p_post => post, p_at => now() - interval '3 minutes');
+    perform private.message_make('wire_cover_due', p_to => red, p_at => now() - interval '4 minutes');
+    perform private.message_make('business_claim', p_to => red, p_actor => ord, p_business => biz, p_points_kind => 'wire_claim', p_points_id => oldinv, p_at => now() - interval '4 minutes');
+    perform private.message_make('holiday_over', p_to => red, p_business => biz2, p_event => ev, p_detail => '{"events": 1}', p_at => now() - interval '6 minutes');
+    perform private.message_make('board_approved', p_to => red, p_actor => fmr, p_event => evh, p_board => bd, p_place => 'everything', p_at => now() - interval '7 minutes');
+    insert into public.notifications (profile_id, kind, board_id, post_id, actor, created_at) values (red, 'board_answer', bd, post, wri, now() - interval '8 minutes');   -- from before there was a place
+    delete from auth.users where id = fmr;
+
+    -- the tabs: two made at one moment go by their number
+    for how, x in select * from (values
+        ('''priority''', 'team_invite board_reply business_claim wire_cover_due'),
+        ('', 'team_invite board_reply business_claim wire_cover_due'),
+        ('''everything''', 'team_invite board_reply board_mention business_claim wire_cover_due holiday_over board_approved board_answer'),
+        ('''done''', ''),
+        ('''everything'', ''{boards}''', 'board_reply board_approved board_answer'),
+        ('''everything'', ''{mentions,other}''', 'team_invite board_mention holiday_over'),
+        ('''priority'', ''{mentions}''', ''), ('''everything'', ''{events,connections}''', ''),
+        ('''priority'', ''{}''', 'team_invite board_reply business_claim wire_cover_due'),
+        ('''priority'', null, ' || quote_literal(red), 'team_invite board_reply wire_cover_due'),
+        ('''everything'', null, ' || quote_literal(biz), 'business_claim'),
+        ('''everything'', null, ' || quote_literal(biz2), ''),   -- a business a message only names isn't whose it is
+        ('''everything'', ''{boards}'', ' || quote_literal(biz), ''),
+        ('''top''', 'no such tab'), ('null', 'no such tab'), ('''priority'', ''{boards,zz}''', 'no such type'), ('''priority'', array[null]::text[]', 'no such type'),
+        ('''priority'', null, null, now()', 'half a place to start from'), ('''priority'', null, null, null, 5', 'half a place to start from')) v loop
+      k := pg_temp.ib_kinds(pg_temp.ib_page(red, how));
+      if k = x then ok := ok + 1; else problems := problems || ('a page of (' || how || '): ' || k); end if;
+    end loop;
+
+    -- the numbers: the types are counted on the tab and for whose it is, whatever types are picked
+    j := pg_temp.ib_page(red, '''everything'', ''{boards}''');
+    if j -> 'types' = '{"mentions": 1, "events": 0, "boards": 3, "connections": 0, "wires": 2, "other": 2}' and (j ->> 'total')::int = 3 and (j ->> 'unread')::int = 4 and j -> 'next' = 'null'
+    then ok := ok + 1; else problems := problems || ('the numbers: ' || (j - 'rows')::text); end if;
+    j := pg_temp.ib_page(red, '''priority'', null, ' || quote_literal(red));
+    if j -> 'types' = '{"mentions": 0, "events": 0, "boards": 1, "connections": 0, "wires": 1, "other": 1}' and (j ->> 'total')::int = 3 then ok := ok + 1;
+    else problems := problems || ('the numbers, just the member''s: ' || (j - 'rows')::text); end if;
+
+    -- in pages of three: each message once, in one order, whatever arrives between two pages
+    j := pg_temp.ib_page(red, '''everything'', p_limit => 3); k := pg_temp.ib_kinds(j); n := 1;
+    perform private.message_make('board_mention', p_to => red, p_actor => wri, p_board => bd, p_post => post, p_at => now() + interval '1 second');
+    select max(id) into nid from public.notifications where profile_id = red;
+    while jsonb_typeof(j -> 'next') = 'object' and n < 9 loop
+      j := pg_temp.ib_page(red, format('''everything'', p_limit => 3, p_before => %L, p_before_id => %L', j -> 'next' ->> 'p_before', j -> 'next' ->> 'p_before_id'));
+      k := k || ' / ' || pg_temp.ib_kinds(j); n := n + 1;
+    end loop;
+    delete from public.notifications where id = nid;
+    if k = 'team_invite board_reply board_mention / business_claim wire_cover_due holiday_over / board_approved board_answer' then ok := ok + 1; else problems := problems || ('in pages: ' || k); end if;
+    if jsonb_array_length(pg_temp.ib_page(red, '''everything'', p_limit => 0) -> 'rows') = 1 and pg_temp.ib_page(red, '''everything'', p_limit => 8) -> 'next' = 'null'
+    then ok := ok + 1; else problems := problems || 'the size of a page'::text; end if;
+
+    -- who it is from: no more than their profile shows Red
+    j := pg_temp.ib_page(red, '''everything''');
+    select string_agg((v ->> 'kind') || ' ' || coalesce(v ->> 'from', 'nobody'), E'\n' order by o) into k from jsonb_array_elements(j -> 'rows') with ordinality q(v, o);
+    select string_agg(v.kd || ' ' || coalesce(v.fr::text, 'nobody'), E'\n' order by v.o) into x from (values
+      (1, 'team_invite', jsonb_build_object('former', false, 'name', 'Hol Zzmember', 'handle', null, 'avatar_path', null)),   -- on hold: a name
+      (2, 'board_reply', jsonb_build_object('former', false, 'name', 'Wri Zzmember', 'handle', null, 'avatar_path', wri || '/a.jpg')),   -- not in the directory, not connected
+      (3, 'board_mention', jsonb_build_object('former', false, 'name', null, 'handle', null, 'avatar_path', null)),   -- leaving
+      (4, 'business_claim', jsonb_build_object('former', false, 'name', 'Ord Zzmember', 'handle', (select handle from public.profiles where id = ord), 'avatar_path', ord || '/a.jpg')),
+      (5, 'wire_cover_due', null), (6, 'holiday_over', null), (7, 'board_approved', '{"former": true}'),
+      (8, 'board_answer', jsonb_build_object('former', false, 'name', 'Wri Zzmember', 'handle', null, 'avatar_path', wri || '/a.jpg'))) v(o, kd, fr);
+    if k = x then ok := ok + 1; else problems := problems || ('who it is from: ' || k); end if;
+    if position('gone_' in j::text) = 0 and position(evh::text in j::text) = 0 and position('for its guests' in j::text) = 0 and position('_at' in replace(replace(j::text, 'created_at', ''), 'starts_at', '')) = 0
+    then ok := ok + 1; else problems := problems || 'a page has a former member''s handle, an event Red can''t open, or a time it shouldn''t'::text; end if;
+    -- the rest of a row
+    select v into j2 from jsonb_array_elements(j -> 'rows') v where v ->> 'kind' = 'business_claim';
+    if j2 - array['id', 'created_at', 'from'] = jsonb_build_object('kind', 'business_claim', 'type', 'wires', 'place', 'priority', 'read', false, 'done', false, 'gone', false, 'count', 1, 'others', 0,
+         'business', (select jsonb_build_object('id', b.id, 'name', b.name, 'handle', b.handle, 'logo_path', b.logo_path) from public.businesses b where b.id = biz),
+         'event', null, 'board', null, 'post', null, 'reply_id', null, 'points', jsonb_build_object('kind', 'wire_claim', 'id', oldinv), 'detail', null)
+    then ok := ok + 1; else problems := problems || ('a row: ' || j2::text); end if;
+    select v into j2 from jsonb_array_elements(j -> 'rows') v where v ->> 'kind' = 'holiday_over';
+    if j2 -> 'event' ->> 'id' = ev::text and j2 -> 'event' ->> 'title' = 'Zz106 night' and j2 -> 'detail' = '{"events": 1}' then ok := ok + 1; else problems := problems || ('a row with an event: ' || j2::text); end if;
+    select v into j2 from jsonb_array_elements(j -> 'rows') v where v ->> 'kind' = 'board_answer';
+    if j2 ->> 'place' = 'everything' and j2 -> 'post' = jsonb_build_object('id', post, 'title', 'Zz106 a question') and j2 -> 'board' = jsonb_build_object('id', bd, 'name', 'Zz106 board') then ok := ok + 1;
+    else problems := problems || ('a row from before: ' || j2::text); end if;
+  exception when others then perform pg_temp.ib_out(); problems := problems || ('reading: ' || sqlerrm); end;
+
+  -- J. marking
+  begin
+    select id into nid from public.notifications where profile_id = red and kind = 'team_invite';
+    select id into nid2 from public.notifications where profile_id = red and kind = 'board_reply';
+    -- somebody else's, and one that isn't there: the same answer, and nothing moves
+    select md5(string_agg(q::text, '' order by q.id)) into md5s from public.notifications q;
+    perform pg_temp.ib_as(sto);
+    select jsonb_agg(distinct a - 'unread') into j from (select public.inbox_read(nid) union all select public.inbox_done(nid) union all select public.inbox_done(nid, false) union all select public.inbox_read(-1)
+      union all select public.inbox_done(-1) union all select public.inbox_read(null) union all select public.inbox_done(null)) q(a);
+    j2 := public.inbox_page('everything');
+    perform pg_temp.ib_out();
+    select md5(string_agg(q::text, '' order by q.id)) into md5s2 from public.notifications q;
+    if j = '[{"found": false}]' and md5s = md5s2 and not exists (select 1 from jsonb_array_elements(j2 -> 'rows') v where not exists (select 1 from public.notifications q where q.id = (v ->> 'id')::bigint and q.profile_id = sto))
+    then ok := ok + 1; else problems := problems || ('somebody else''s message: ' || j::text); end if;
+    -- read: one, once
+    perform pg_temp.ib_as(red); j := public.inbox_count(); j2 := public.inbox_read(nid); perform pg_temp.ib_out();
+    if j = '{"unread": 4}' and j2 = '{"found": true, "unread": 3}' and (select count(*) from public.notifications where profile_id = red and seen_at is not null) = 1
+       and pg_temp.ib_kinds(pg_temp.ib_page(red, '''priority''')) = 'team_invite board_reply business_claim wire_cover_due'   -- read, it stays where it is
+    then ok := ok + 1; else problems := problems || ('read: ' || j::text || j2::text); end if;
+    update public.notifications set seen_at = now() - interval '1 day' where id = nid;
+    perform pg_temp.ib_as(red); perform public.inbox_read(nid); perform pg_temp.ib_out();
+    if (select seen_at from public.notifications where id = nid) = now() - interval '1 day' then ok := ok + 1; else problems := problems || 'read again moved when it was read'::text; end if;
+    -- Done, a read one and an unread one: out of both tabs and of the number. Put back: as each stood
+    foreach nid in array array[nid, nid2] loop
+      select * into line from public.notifications where id = nid;
+      select md5(string_agg(q::text, '' order by q.id)) into md5s from public.notifications q where q.id <> nid;
+      perform pg_temp.ib_as(red); j := public.inbox_done(nid); perform pg_temp.ib_out();
+      if j = jsonb_build_object('found', true, 'unread', case when line.seen_at is null then 2 else 3 end) and pg_temp.ib_kinds(pg_temp.ib_page(red, '''done''')) = line.kind
+         and position(line.kind in pg_temp.ib_kinds(pg_temp.ib_page(red, '''everything'''))) = 0 and position(line.kind in pg_temp.ib_kinds(pg_temp.ib_page(red, '''priority'''))) = 0
+         and (select to_jsonb(q) - 'done_at' from public.notifications q where q.id = nid) = to_jsonb(line) - 'done_at'
+      then ok := ok + 1; else problems := problems || ('Done: ' || line.kind || ' ' || j::text); end if;
+      update public.notifications set done_at = now() - interval '1 day' where id = nid;
+      perform pg_temp.ib_as(red); perform public.inbox_done(nid, true); perform pg_temp.ib_out();
+      if (select done_at from public.notifications where id = nid) = now() - interval '1 day' then ok := ok + 1; else problems := problems || 'Done again moved when it was'::text; end if;
+      perform pg_temp.ib_as(red); j := public.inbox_done(nid, false); perform public.inbox_done(nid, false); perform pg_temp.ib_out();
+      if j = '{"found": true, "unread": 3}' and (select to_jsonb(q) from public.notifications q where q.id = nid) = to_jsonb(line) then ok := ok + 1; else problems := problems || ('put back: ' || line.kind || ' ' || j::text); end if;
+      if md5s = (select md5(string_agg(q::text, '' order by q.id)) from public.notifications q where q.id <> nid) then ok := ok + 1; else problems := problems || 'marking one changed another'::text; end if;
+    end loop;
+    -- today's reads don't look at Done
+    j := pg_temp.ib_reads(red);
+    perform pg_temp.ib_as(red); perform public.inbox_done(nid2); perform pg_temp.ib_out();
+    if j = pg_temp.ib_reads(red) then ok := ok + 1; else problems := problems || 'Done changed today''s reads'::text; end if;
+    -- no one signed in, though the call is let through
+    foreach x in array array['inbox_page()', 'inbox_count()', 'inbox_read(1)', 'inbox_done(1)', 'inbox_welcome()'] loop
+      begin
+        execute 'select public.' || x;
+        problems := problems || (x || ' answered nobody');
+      exception when insufficient_privilege then ok := ok + 1; end;
+    end loop;
+  exception when others then perform pg_temp.ib_out(); problems := problems || ('marking: ' || sqlerrm); end;
+
+  -- K. answered anywhere. Each time both copies (or the one) are Done, unread as they were, and nothing else moves
+  create or replace function pg_temp.ib_state(p_kind text, p_id uuid) returns text language sql as $f$
+    select count(*) || ' of them, ' || count(*) filter (where q.done_at is not null) || ' done, ' || count(*) filter (where q.seen_at is not null) || ' read, ' || count(*) filter (where q.gone_at is not null) || ' gone'
+    from public.notifications q where q.points_kind = p_kind and q.points_id = p_id $f$;
+  foreach yes in array array[true, false] loop
+    begin   -- asking to join a board: two moderators, one answers
+      delete from public.board_members where board_id = bd and profile_id = red;
+      perform pg_temp.ib_as(red); perform public.board_request_join(bd, 'Zz106'); perform pg_temp.ib_out();
+      select r.id into req from public.board_requests r where r.board_id = bd and r.profile_id = red and r.decided_at is null;
+      x := pg_temp.ib_state('board_request', req);
+      begin
+        perform pg_temp.ib_as(sto); perform public.board_decide(req, yes); perform pg_temp.ib_out();
+        problems := problems || 'somebody who isn''t a moderator answered a request'::text;
+      exception when raise_exception then perform pg_temp.ib_out(); end;
+      if x = '2 of them, 0 done, 0 read, 0 gone' and pg_temp.ib_state('board_request', req) = x then ok := ok + 1; else problems := problems || ('a request to join, waiting: ' || x); end if;
+      perform pg_temp.ib_as(ord); perform public.board_decide(req, yes); perform pg_temp.ib_out();
+      x := pg_temp.ib_state('board_request', req);
+      if x = '2 of them, 2 done, 0 read, 0 gone' then ok := ok + 1; else problems := problems || ('a request to join, answered ' || yes || ': ' || x); end if;
+    exception when others then perform pg_temp.ib_out(); problems := problems || ('a request to join: ' || sqlerrm); end;
+    begin   -- two reports of one post, and one of a reply to it: hiding or keeping the post answers its own two
+      delete from public.board_members where board_id = bd and profile_id = red;
+      insert into public.board_members (board_id, profile_id, role, joined_via) values (bd, red, 'member', 'admin');
+      insert into public.board_posts (board_id, author, kind, title, body) values (bd, wri, 'discussion', 'Zz106 reported', 'Hm') returning id into ppost;
+      insert into public.board_replies (post_id, author, body) values (ppost, wri, 'Zz106 reported too') returning id into cons;
+      perform pg_temp.ib_as(red); perform public.board_report(ppost, null, 'Zz106'); perform public.board_report(ppost, cons, 'Zz106'); perform pg_temp.ib_out();
+      perform pg_temp.ib_as(vac); perform public.board_report(ppost, null, 'Zz106'); perform pg_temp.ib_out();
+      perform pg_temp.ib_as(two); perform public.board_hide(ppost, null, yes, 'Zz106'); perform pg_temp.ib_out();
+      select string_agg(pg_temp.ib_state('board_report', r.id), ' / ' order by (r.reply_id is not null)) into x from public.board_reports r where r.post_id = ppost;
+      if x = '2 of them, 2 done, 0 read, 0 gone / 2 of them, 2 done, 0 read, 0 gone / 2 of them, 0 done, 0 read, 0 gone' then ok := ok + 1; else problems := problems || ('reports, hidden ' || yes || ': ' || x); end if;
+      perform pg_temp.ib_as(ord); perform public.board_hide(ppost, cons, yes); perform pg_temp.ib_out();
+      if (select bool_and(pg_temp.ib_state('board_report', r.id) = '2 of them, 2 done, 0 read, 0 gone') from public.board_reports r where r.post_id = ppost) then ok := ok + 1; else problems := problems || 'a report of a reply'::text; end if;
+    exception when others then perform pg_temp.ib_out(); problems := problems || ('reports: ' || sqlerrm); end;
+    begin   -- an invite to a board
+      delete from public.board_members where board_id = bd and profile_id = red;
+      insert into public.board_invites (board_id, profile_id, invited_by) values (bd, red, ord) returning id into inv;
+      perform set_config('request.jwt.claims', json_build_object('sub', ord, 'role', 'authenticated')::text, true);
+      perform private.notify(red, 'board_invite', bd, null, null); perform pg_temp.ib_out();
+      x := pg_temp.ib_state('board_invite', inv);
+      perform pg_temp.ib_as(red); perform public.board_invite_answer(inv, yes); perform pg_temp.ib_out();
+      if x = '1 of them, 0 done, 0 read, 0 gone' and pg_temp.ib_state('board_invite', inv) = '1 of them, 1 done, 0 read, 0 gone' then ok := ok + 1; else problems := problems || ('an invite to a board: ' || x || ' / ' || pg_temp.ib_state('board_invite', inv)); end if;
+    exception when others then perform pg_temp.ib_out(); problems := problems || ('an invite to a board: ' || sqlerrm); end;
+    begin   -- a place on a team: also read, as today, so today's number falls as it did
+      perform pg_temp.ib_as(ord); j := public.team_invite(biz, case when yes then red else fmr end, 'Bar'); perform pg_temp.ib_out();
+      if not yes then   -- a former member is asked nothing; somebody else says no
+        if j ->> 'status' <> 'unavailable' then problems := problems || 'a former member was asked'::text; end if;
+        perform pg_temp.ib_as(ord); j := public.team_invite(biz, blo, 'Bar'); perform pg_temp.ib_out();
+      end if;
+      inv := (j ->> 'id')::uuid; x := pg_temp.ib_state('team_invite', inv);
+      perform pg_temp.ib_as(case when yes then red else blo end); j := public.team_invite_answer(inv, yes); perform pg_temp.ib_out();
+      if x = '1 of them, 0 done, 0 read, 0 gone' and j ->> 'status' = case when yes then 'accepted' else 'declined' end and pg_temp.ib_state('team_invite', inv) = '1 of them, 1 done, 1 read, 0 gone'
+      then ok := ok + 1; else problems := problems || ('a place on a team: ' || x || ' / ' || pg_temp.ib_state('team_invite', inv)); end if;
+    exception when others then perform pg_temp.ib_out(); problems := problems || ('a place on a team: ' || sqlerrm); end;
+  end loop;
+  -- a claim on a sender, by Red, for Zz106 Biz, with Ord and Two its admins: each way it can be answered
+  delete from public.business_members where business_id = biz and profile_id = red;
+  select a.user_id into adm from private.admins a join public.profiles p on p.id = a.user_id join private.admin_kind_can c on c.kind = a.kind and c.can = '*' order by a.user_id limit 1;
+  foreach how in array array['its admin says yes', 'its admin says no', 'the app owner says yes', 'the app owner says no', 'another business''s wins', 'the sender says no', 'it is another''s already', 'nobody'] loop
+    begin
+      insert into public.wire_senders (address, domain, status, claim_token_hash, claim_token_expires_at)
+      values (md5(how) || '@example.test', 'example.test', 'remembered', private.wire_hash(how), now() + interval '1 day') returning id into snd;
+      insert into public.wire_claims (sender_id, business_id, claimant, method) values (snd, biz, red, 'business') returning id into clm;
+      insert into public.wire_claims (sender_id, business_id, claimant, method) values (snd, biz2, wri, 'business') returning id into clm2;
+      perform private.wire_claim_to_inbox(clm); perform private.wire_claim_to_inbox(clm2);
+      x := pg_temp.ib_state('wire_claim', clm);
+      if how like 'its admin says%' then
+        perform pg_temp.ib_as(two); perform public.wire_claim_answer(clm, how like '% yes');
+      elsif how like 'the app owner says%' then
+        perform set_config('request.jwt.claims', json_build_object('sub', adm, 'role', 'authenticated', 'aal', 'aal2',
+          'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true); set local role authenticated;
+        perform public.admin_wire_claim_decide(clm, how like '% yes');
+      elsif how = 'another business''s wins' then perform private.wire_claim_apply(clm2, null);
+      elsif how = 'the sender says no' then perform public.wire_claim_not_us(snd, how);
+      elsif how = 'it is another''s already' then
+        update public.wire_senders set business_id = biz2 where id = snd; perform private.wire_claim_check(clm);
+      end if;
+      perform pg_temp.ib_out();
+      k := pg_temp.ib_state('wire_claim', clm);
+      if x = '2 of them, 0 done, 0 read, 0 gone' and k = case when how = 'nobody' then x else '2 of them, 2 done, 0 read, 0 gone' end
+         and pg_temp.ib_state('wire_claim', clm2) = '1 of them, ' || case when how in ('the app owner says yes', 'another business''s wins', 'the sender says no') then 1 else 0 end || ' done, 0 read, 0 gone'
+      then ok := ok + 1; else problems := problems || ('a claim, ' || how || ': ' || x || ' / ' || k || ' / the other: ' || pg_temp.ib_state('wire_claim', clm2)); end if;
+    exception when others then perform pg_temp.ib_out(); problems := problems || ('a claim, ' || how || ': ' || sqlerrm); end;
+  end loop;
+  begin
+    -- whatever answers one of these says so: every function that closes a request, a report, an invite or a claim
+    select string_agg(q.fn, ', ' order by q.fn) into x from (select s.nspname || '.' || p.proname as fn, regexp_replace(p.prosrc, '--[^\n]*', '', 'g') as src
+        from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname in ('public', 'private')) q
+      where (q.src ~* 'update\s+(public\.)?board_requests\s+[^;]*decided_at\s*=' or q.src ~* 'update\s+(public\.)?board_reports\s+[^;]*resolved_at\s*='
+          or q.src ~* 'update\s+(public\.)?board_invites\s+[^;]*answered_at\s*=' or q.src ~* 'update\s+(public\.)?team_invites\s+[^;]*''(accepted|declined)'''
+          or q.src ~* 'update\s+(public\.)?wire_claims\s+[^;]*(status\s*=\s*''(approved|turned_down)''|consent_by\s*=\s*uid)')
+        and position('private.message_settled(' in q.src) = 0;
+    if x is null then ok := ok + 1; else problems := problems || ('answers something and leaves its message: ' || x); end if;
+    -- gone: every copy stays, says only that, and is still where it was. Taken back and run out are one call
+    inv := gen_random_uuid();
+    perform private.message_make('board_request', p_to => red, p_actor => wri, p_board => bd, p_points_kind => 'zz106_ask', p_points_id => inv);
+    perform private.message_make('board_request', p_to => sto, p_actor => wri, p_board => bd, p_points_kind => 'zz106_ask', p_points_id => inv);
+    perform private.message_make('board_request', p_to => sto, p_actor => wri, p_board => bd, p_points_kind => 'zz106_ask', p_points_id => gen_random_uuid());
+    select id into nid from public.notifications where points_id = inv and profile_id = red;
+    j := (select v from jsonb_array_elements(pg_temp.ib_page(red, '''priority''') -> 'rows') v where (v ->> 'id')::bigint = nid);
+    perform private.message_gone('zz106_ask', inv); perform private.message_gone('zz106_ask', gen_random_uuid()); perform private.message_gone('zz106_ask', null);
+    j2 := (select v from jsonb_array_elements(pg_temp.ib_page(red, '''priority''') -> 'rows') v where (v ->> 'id')::bigint = nid);
+    if (j ->> 'gone')::boolean is false and j2 = j || '{"gone": true}' and pg_temp.ib_state('zz106_ask', inv) = '2 of them, 0 done, 0 read, 2 gone'
+       and (select count(*) from public.notifications where points_kind = 'zz106_ask' and gone_at is not null) = 2 then ok := ok + 1; else problems := problems || ('gone: ' || j2::text); end if;
+    perform private.message_settled('zz106_ask', null); perform private.message_settled('board_request', inv);
+    if pg_temp.ib_state('zz106_ask', inv) = '2 of them, 0 done, 0 read, 2 gone' then ok := ok + 1; else problems := problems || 'settled reached a message about something else'::text; end if;
+  exception when others then perform pg_temp.ib_out(); problems := problems || ('gone: ' || sqlerrm); end;
+
+  -- L. the welcome, and a member whose account goes
+  begin
+    perform pg_temp.ib_as(two); j := public.inbox_welcome(); j2 := public.inbox_welcome(); perform pg_temp.ib_out();
+    select * into line from public.notifications where profile_id = two and kind = 'inbox_welcome';
+    if j = '{"made": true}' and j2 = '{"made": false}' and line.place = 'priority' and line.seen_at is null and line.actor is null then ok := ok + 1; else problems := problems || ('the welcome: ' || j::text || j2::text); end if;
+    perform pg_temp.ib_as(two); perform public.inbox_read(line.id); perform public.inbox_done(line.id); j := public.inbox_welcome(); perform pg_temp.ib_out();
+    if j = '{"made": false}' and (select count(*) from public.notifications where profile_id = two and kind = 'inbox_welcome') = 1 then ok := ok + 1; else problems := problems || 'a second welcome after Done'::text; end if;
+    begin   -- from two devices at once: the index holds, whoever asks
+      perform private.message_make('inbox_welcome', p_to => two);
+      problems := problems || 'a second welcome was stored'::text;
+    exception when unique_violation then ok := ok + 1; end;
+    perform pg_temp.ib_as(del); j := public.inbox_welcome(); perform pg_temp.ib_out();
+    if j = '{"made": false}' and not exists (select 1 from public.notifications where profile_id = del and kind = 'inbox_welcome') then ok := ok + 1; else problems := problems || 'a welcome to an account being deleted'::text; end if;
+    -- the account goes: their messages, with what was read and Done; what others have from them stays
+    select count(*) into n from public.notifications where actor = two and profile_id <> two;
+    perform private.message_make('board_mention', p_to => wri, p_actor => two, p_board => bd, p_post => post);
+    delete from public.business_members where profile_id = two; delete from public.businesses where id = biz2;
+    delete from auth.users where id = two;
+    if not exists (select 1 from public.notifications where profile_id in (two, fmr)) and (select count(*) from public.notifications where actor = two) = n + 1 then ok := ok + 1;
+    else problems := problems || 'a former member''s messages'::text; end if;
+  exception when others then perform pg_temp.ib_out(); problems := problems || ('the welcome: ' || sqlerrm); end;
+
   -- H. closed, and the same after a second run
   begin
     if not exists (select 1 from pg_proc p, unnest(array['anon', 'authenticated']) r(who) where p.pronamespace = 'private'::regnamespace
-         and p.proname in ('message_make', 'notify', 'send_verdict', 'board_record_mentions', 'wire_claim_to_inbox', 'wire_note_to_inbox', 'wire_cover_tick', 'holiday_notes_due') and has_function_privilege(r.who, p.oid, 'execute'))
+         and p.proname in ('message_make', 'notify', 'send_verdict', 'board_record_mentions', 'wire_claim_to_inbox', 'wire_note_to_inbox', 'wire_cover_tick', 'holiday_notes_due', 'inbox_unread', 'message_settled', 'message_gone') and has_function_privilege(r.who, p.oid, 'execute'))
        and not exists (select 1 from (values ('public.notifications'), ('public.business_inbox'), ('private.message_kinds')) t(tb), unnest(array['anon', 'authenticated']) r(who)
          where has_any_column_privilege(r.who, t.tb, 'select, insert, update') or has_table_privilege(r.who, t.tb, 'delete, truncate'))
        and has_function_privilege('authenticated', 'public.team_invite(uuid,uuid,text)', 'execute') and not has_function_privilege('anon', 'public.team_invite(uuid,uuid,text)', 'execute')
     then ok := ok + 1; else problems := problems || 'something is open that shouldn''t be'::text; end if;
+    select string_agg(p.proname, ' ' order by p.proname) into x from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosecdef
+      and p.proname in ('inbox_page', 'inbox_count', 'inbox_read', 'inbox_done', 'inbox_welcome') and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute');
+    if x = 'inbox_count inbox_done inbox_page inbox_read inbox_welcome' then ok := ok + 1; else problems := problems || ('members may call, strangers not: ' || coalesce(x, 'none')); end if;
     select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.oid)) || (select md5(string_agg(m::text, '' order by m.kind)) from private.message_kinds m)
         || (select md5(string_agg(q::text, '' order by q.id)) from public.notifications q) into md5s
       from pg_proc p where p.pronamespace in ('private'::regnamespace, 'public'::regnamespace) and p.prokind = 'f';

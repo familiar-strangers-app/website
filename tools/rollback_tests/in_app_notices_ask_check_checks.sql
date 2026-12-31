@@ -9,7 +9,7 @@
 -- kind passed to it or to private.notify is registered. A new function that marks messages adds its name to that list.
 -- The migration isn't run a second time: the writers it patched were made again by inbox_store, whose test runs that twice.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
--- declare: wri uuid; ord uuid; del uuid; biz uuid; bd uuid; post uuid; snd uuid; j jsonb; n int; i int; x text; src text; offenders text[]; kinds text[]; calls int; lits int; cur date; f date; tick_at timestamptz; new_kinds text[] := array['board_reply', 'board_mention', 'board_approved', 'board_invite', 'board_answer', 'board_report', 'board_request', 'business_mention', 'business_claim', 'holiday_over']; allowed text[] := array['public.board_post', 'public.notifications_seen', 'public.team_invite_answer', 'public.team_invite_withdraw', 'private.team_invites_expire', 'public.business_inbox_handle', 'public.wire_claim_answer', 'private.make_former_member'];
+-- declare: wri uuid; ord uuid; del uuid; biz uuid; bd uuid; post uuid; snd uuid; j jsonb; n int; i int; x text; src text; offenders text[]; kinds text[]; calls int; lits int; cur date; f date; tick_at timestamptz; new_kinds text[] := array['board_reply', 'board_mention', 'board_approved', 'board_invite', 'board_answer', 'board_report', 'board_request', 'business_mention', 'business_claim', 'holiday_over']; allowed text[] := array['public.board_post', 'public.notifications_seen', 'public.team_invite_answer', 'public.team_invite_withdraw', 'private.team_invites_expire', 'public.business_inbox_handle', 'public.wire_claim_answer', 'private.make_former_member', 'public.inbox_read', 'public.inbox_done', 'private.message_settled', 'private.message_gone'];
 
   perform set_config('request.jwt.claims', '{}', true);
   wri := pg_temp.test_member('zz58.wri', 'Wri');
@@ -123,7 +123,7 @@
   --    it asks the check. A function that changes or removes one is in the named list: board_post, notifications_seen and
   --    team_invite_answer mark messages; team_invite_withdraw and team_invites_expire remove a team invite's;
   --    business_inbox_handle and wire_claim_answer mark a business's item; make_former_member takes a leaving member's name
-  --    and address out of items. Run as the database is, then with three throwaway functions, which it must name.
+  --    and address out of items; inbox_read, inbox_done, message_settled and message_gone mark a member's. Run as the database is, then with three throwaway functions, which it must name.
   begin
     for i in 1 .. 2 loop
       if i = 2 then
