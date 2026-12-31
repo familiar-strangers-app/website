@@ -658,84 +658,145 @@ async function profileReadView() {
 
       h('p', { class: 'hint' }, t('profile.who_sees_hint') + ' ', h('a', { href: '#/help/privacy-who-sees-what', i18n: 'profile.what_each_means' })),
 
-      storySection(nav)));
+      storySection(editInPlace(nav))));
+}
+
+// ---------- editing in place (new-look 04) ----------
+// A page whose sections are edited one at a time, where they stand. Every page that edits this way uses this:
+//   const edit = editInPlace(nav);
+//   edit.section({ id, title, view, read, form })   answers { el, open }: el goes on the page, open() opens it
+//   edit.opener(button)                             any other button on the page that can't be pressed while one is open
+// A section:
+//   id, title   the heading's key; an Edit button sits beside it. `button`: the section's own button instead, under the
+//               heading, with the panel (class `panel`) opening in the button's place.
+//   view()      what the closed section shows; asked again each time it closes. It may relabel edit's own button (`btn`).
+//   read()      what the form needs, read again each time it opens: db.js's answer. No form and no Save until it has answered.
+//   form(data)  answers { kids, save, check, tag }. Without save there is only Close.
+//     check()   before saving: true to go on, 'saved' when it was saved on the way, 'again' to read it all again, or what's
+//               wrong as { show }, called once the boxes can be used again. False: stay, and say nothing.
+//     save()    true once it's saved, or { error }. The same answers as check() work too.
+// One is open at a time. A save locks the section, says "Saved" and closes it; one that fails leaves it open with what was
+// typed. Cancel drops what was typed; leaving the page asks first. Nothing is read or saved once another member is signed in.
+let dropOpen = null;   // closes whichever is open, whatever is typed in it: another member signed in (boot's listener)
+function editInPlace(nav) {
+  const uid = me.id, openers = new Set();
+  let isOpen = false;
+  const ours = () => nav.live() && !!me && me.id === uid && !!session && session.user.id === uid;
+  const nowOpen = on => { isOpen = on; openers.forEach(b => { b.disabled = on; }); };
+  const opener = b => { openers.add(b); b.disabled = isOpen; return b; };
+  const section = ({ id, title, button, panel: panelCls, view = () => [], read, form }) => {
+    const hid = id + '-h', under = !!button, heading = h('h2', { id: hid, i18n: title });
+    const btn = opener(button || h('button', { type: 'button', class: 'btn small ghost withicon', id: id + '-edit', 'aria-labelledby': `${id}-edit ${hid}` }, icon('pen', 14), h('span', { i18n: 'common.edit' })));
+    const head = end => h('div', { class: 'sechead' }, heading, end);
+    const el = h(under ? 'div' : 'section', { class: 'editsec' + (under ? '' : ' titled'), id });
+    const closed = () => { const kids = view(btn); el.replaceChildren(...(under ? [heading, btn] : [head(btn)]), ...h('div', {}, kids).childNodes); };
+    const open = () => {
+      if (isOpen) return;
+      const tag = h('span', { class: 'edittag' }, icon('pen', 14), h('span', { i18n: 'edit.editing' }));
+      const body = h('div', { class: 'editbody' });
+      const panel = h('form', { class: panelCls || 'editp', 'aria-labelledby': hid, tabindex: '-1', novalidate: true, onsubmit: e => e.preventDefault() });
+      const close = () => {
+        if (!panel.isConnected) return;
+        const had = panel.contains(document.activeElement);
+        leaveGuard = null; dropOpen = null; nowOpen(false); closed();
+        if (had) btn.focus();
+      };
+      const load = async () => {
+        body.replaceChildren(h('p', { class: 'hint', role: 'status', i18n: 'common.loading' }));
+        const r = !ours() ? null : read ? await read().catch(error => ({ error })) : { state: 'answered' };
+        if (!nav.live() || !panel.isConnected) return;
+        if (r && r.state === 'answered' && ours()) return draw(r.data);
+        if (r && r.error) console.error(r.error);
+        body.replaceChildren(h('div', { role: 'alert' }, h('p', { i18n: 'app.load_failed' }),
+          h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => {
+            if (!ours()) return location.reload();   // someone else is signed in now: start again as them
+            panel.focus({ preventScroll: true }); load(); } })));
+      };
+      const again = () => { leaveGuard = null; panel.focus({ preventScroll: true }); return load(); };
+      const draw = data => {
+        let dirty = false, busy = false, saving = false;
+        const { kids, save, check, tag: word } = form(data);
+        const said = h('p', { class: 'notsaved', role: 'alert', hidden: true });
+        if (word) tag.replaceChildren(h('span', { i18n: word }));
+        body.replaceChildren(...h('div', {}, kids, said, h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn ghost', i18n: save ? 'common.cancel' : 'common.close', onclick: close }),
+          save ? h('button', { type: 'submit', class: 'btn withsax' }, icon('sax'), h('span', { i18n: 'common.save' })) : null)).childNodes);
+        if (!save) return;
+        const mark = () => { dirty = true; };
+        panel.oninput = mark; panel.onchange = mark;
+        leaveGuard = () => dirty && !saving;
+        const answer = async step => { try { return await step(); } catch (error) { return { error }; } };
+        panel.onsubmit = async e => {
+          e.preventDefault();
+          if (busy) return;
+          if (!ours()) return fail(new Error('another member is signed in'));
+          busy = true; said.hidden = true;
+          let r = check ? await answer(check) : true;
+          if (r === true) { saving = true; r = await answer(() => whileLocked(panel, save)); saving = false; }
+          busy = false;
+          if (r === true || r === 'saved') { dirty = false; flash(t('common.saved')); if (nav.live()) close(); return; }
+          if (r && r.error) {
+            if (!panel.isConnected) return fail(r.error);   // they left before the answer: the section's own line is gone with it
+            notKept(r.error); said.textContent = t('common.error'); said.hidden = false;
+          } else if (!panel.isConnected) return;
+          else if (r === 'again') again();
+          else if (r && r.show) r.show();
+        };
+      };
+      if (under) btn.replaceWith(panel); else el.replaceChildren(panel);
+      panel.append(...(under ? [] : [head(tag)]), body);
+      dropOpen = () => { if (nav.live()) close(); };
+      nowOpen(true); panel.focus({ preventScroll: true });
+      load();
+    };
+    btn.addEventListener('click', open);
+    closed();
+    return { el, open };
+  };
+  return { section, opener, ours };
 }
 
 // ---------- "What’s your story?" (new-look 82) ----------
 // Two answers for someone writing an introduction, last on #/profile: a closed line that opens in place. It looks the
 // same whether or not anything is written. The answers are read each time it opens and kept nowhere, in memory or in
-// the browser: closing it drops them. `ours` says the member it was drawn for is still the one signed in; every read
-// and save asks it. Save is there only once a read has answered, so answers that weren't read are never written over.
+// the browser: closing it drops them.
 const STORY_MAX = 300, STORY_LEFT = 50;
-let dropStory = null;   // closes the section, whatever is typed in it: another member signed in (boot's listener)
-function storySection(nav) {
+function storySection(edit) {
   const uid = me.id;
-  const ours = () => nav.live() && !!me && me.id === uid && !!session && session.user.id === uid;
-  const head = h('h2', { id: 'story-h', i18n: 'story.heading' });
-  const open = h('button', { type: 'button', class: 'btn ghost storyopen', 'aria-expanded': 'false', onclick: () => {
-    const panel = h('form', { class: 'storybox', 'aria-labelledby': 'story-h', tabindex: '-1' });
-    open.replaceWith(panel); panel.focus({ preventScroll: true });
-    load(panel);
-  } }, h('span', { i18n: 'story.open' }), icon('down', 16));
-  const close = () => {
-    const panel = box.querySelector('.storybox');
-    if (!panel) return;
-    const had = panel.contains(document.activeElement);
-    leaveGuard = null; panel.replaceWith(open);
-    if (had) open.focus();
+  // a question, its box, what's left of the 300 (only from 50 down: the drawing's own, not withCounter), and its tick
+  const ask = (row, k, holder) => {
+    const id = 'story-' + k;
+    const text = h('textarea', { id, name: k, rows: 3, maxlength: STORY_MAX, placeholder: t(holder), value: row[k] || '' });
+    const left = h('p', { class: 'hint storyleft', 'aria-live': 'polite' });
+    const count = () => { const n = STORY_MAX - text.value.length; left.textContent = n <= STORY_LEFT ? t('story.left', { count: n }) : ''; };
+    text.addEventListener('input', count); count();
+    const show = h('input', { type: 'checkbox', name: k + '_show', checked: !!row[k + '_show'], 'aria-describedby': id + '-q' });
+    return { text, show, el: [h('label', { for: id, id: id + '-q', class: 'storyq', i18n: 'story.' + k }), text, left,
+      h('label', { class: 'ch storytick' }, show, h('span', { i18n: 'story.show' }))] };
   };
-  const load = async panel => {
-    panel.replaceChildren(h('p', { class: 'hint', role: 'status', i18n: 'common.loading' }));
-    const r = ours() ? await read(s => sb.from('profile_story').select('good_at,how_got_good,good_at_show,how_got_good_show').eq('id', uid).maybeSingle().abortSignal(s)) : null;
-    if (!nav.live() || !panel.isConnected) return;
-    if (r && r.state === 'answered' && ours()) return draw(panel, r.data || {});   // no row: nothing written yet
-    if (r && r.error) console.error(r.error);
-    panel.replaceChildren(h('div', { role: 'alert' }, h('p', { i18n: 'app.load_failed' }),
-      h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => {
-        if (!ours()) return location.reload();   // someone else is signed in now: start again as them
-        panel.focus({ preventScroll: true }); load(panel); } })));
-  };
-  const draw = (panel, row) => {
-    let dirty = false, saving = false;
-    // a question, its box, what's left of the 300 (only from 50 down: the drawing's own, not withCounter), and its tick
-    const ask = (k, holder) => {
-      const id = 'story-' + k;
-      const text = h('textarea', { id, name: k, rows: 3, maxlength: STORY_MAX, placeholder: t(holder), value: row[k] || '' });
-      const left = h('p', { class: 'hint storyleft', 'aria-live': 'polite' });
-      const count = () => { const n = STORY_MAX - text.value.length; left.textContent = n <= STORY_LEFT ? t('story.left', { count: n }) : ''; };
-      text.addEventListener('input', count); count();
-      const show = h('input', { type: 'checkbox', name: k + '_show', checked: !!row[k + '_show'], 'aria-describedby': id + '-q' });
-      return { text, show, el: [h('label', { for: id, id: id + '-q', class: 'storyq', i18n: 'story.' + k }), text, left,
-        h('label', { class: 'ch storytick' }, show, h('span', { i18n: 'story.show' }))] };
-    };
-    const good = ask('good_at', 'story.good_at_ph'), how = ask('how_got_good', 'story.how_got_good_ph');
-    panel.replaceChildren(
-      h('p', { class: 'storylead' }, h('strong', { i18n: 'story.lead_bold' }), ' ', t('story.lead')),
-      good.el, how.el,
-      h('div', { class: 'storylater' }, h('strong', { i18n: 'story.later' }), h('p', { class: 'hint', i18n: 'story.later_text' })),
-      h('p', { class: 'hint storymax', i18n: 'story.optional' }),
-      h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: close }),
-        h('button', { type: 'submit', class: 'btn withsax' }, icon('sax'), h('span', { i18n: 'common.save' }))));
-    const mark = () => { dirty = true; };
-    panel.oninput = mark; panel.onchange = mark;
-    leaveGuard = () => dirty && !saving;   // leaving asks first, as the edit forms do (editBar), without their bar at the top
-    panel.onsubmit = async e => {
-      e.preventDefault();
-      if (saving) return;
-      if (!ours()) return fail(new Error('another member is signed in'));
-      saving = true;
-      const { error } = await whileLocked(panel, () => sb.from('profile_story').upsert({ id: me.id, good_at: good.text.value || null, how_got_good: how.text.value || null, good_at_show: good.show.checked, how_got_good_show: how.show.checked }))
-        .catch(x => ({ error: x }));
-      saving = false;
-      if (error) return fail(error);
-      dirty = false;
-      flash(t('common.saved'));
-      if (nav.live()) close();
-    };
-  };
-  const box = h('div', { class: 'story' }, head, open);
-  dropStory = () => { if (nav.live()) close(); };
-  return box;
+  const { el } = edit.section({ id: 'story', title: 'story.heading', panel: 'storybox',
+    button: h('button', { type: 'button', class: 'btn ghost storyopen', 'aria-expanded': 'false' }, h('span', { i18n: 'story.open' }), icon('down', 16)),
+    read: () => read(s => sb.from('profile_story').select('good_at,how_got_good,good_at_show,how_got_good_show').eq('id', uid).maybeSingle().abortSignal(s)),
+    form: data => {
+      const row = data || {};   // no row: nothing written yet
+      const good = ask(row, 'good_at', 'story.good_at_ph'), how = ask(row, 'how_got_good', 'story.how_got_good_ph');
+      return { kids: [
+        h('p', { class: 'storylead' }, h('strong', { i18n: 'story.lead_bold' }), ' ', t('story.lead')),
+        good.el, how.el,
+        h('div', { class: 'storylater' }, h('strong', { i18n: 'story.later' }), h('p', { class: 'hint', i18n: 'story.later_text' })),
+        h('p', { class: 'hint storymax', i18n: 'story.optional' })],
+      save: async () => {
+        const { error } = await sb.from('profile_story').upsert({ id: uid, good_at: good.text.value || null, how_got_good: how.text.value || null, good_at_show: good.show.checked, how_got_good_show: how.show.checked });
+        return error ? { error } : true;
+      } };
+    } });
+  el.classList.add('story');
+  return el;
+}
+
+// ---------- your work emails, at #/profile/work (new-look 04) ----------
+function profileWorkView() {
+  const nav = here(), { page } = nav;
+  page(backLink('#/profile', t('nav.profile')), h('section', { class: 'card pinned' }, h('h1', { i18n: 'work.heading' })));
 }
 
 // ---------- a profile picture that was replaced or removed ----------
@@ -1249,17 +1310,22 @@ const toggle = p => () => { p.hidden = !p.hidden; if (!p.hidden) { const i = p.q
 
 // Your work emails, each linked to a business page: the faces of your card. Only confirmed ones are in work_emails;
 // ones waiting for the link in their inbox (ticket 51) are in work_email_requests, shown as waiting and nowhere else.
-let myWork = [], myWaiting = [];
+// loadMyWork answers true once both reads have answered. When one doesn't, the last answers for the same member stay.
+let myWork = [], myWaiting = [], workOf = null;   // workOf: whose they are
 async function loadMyWork() {
-  const [{ data: rows }, { data: waiting }] = await Promise.all([
-    read(s => sb.from('work_emails').select('id,email,title,business_id,position').order('position').abortSignal(s)),
-    read(s => sb.from('work_email_requests').select('id,email,title,business_id,position,replaces').is('confirmed_at', null).is('withdrawn_at', null).order('created_at').abortSignal(s))]);
-  const ids = [...new Set([...(rows || []), ...(waiting || [])].map(r => r.business_id).filter(Boolean))];
+  const uid = session && session.user.id;
+  const [a, b] = await Promise.all([
+    read(s => sb.from('work_emails').select('id,email,title,business_id,business_typed,said_no_to,position').order('position').abortSignal(s)),
+    read(s => sb.from('work_email_requests').select('id,email,title,business_id,business_typed,position,replaces').is('confirmed_at', null).is('withdrawn_at', null).order('created_at').abortSignal(s))]);
+  const okA = a.state === 'answered', okB = b.state === 'answered', rows = okA ? a.data || [] : [], waiting = okB ? b.data || [] : [];
+  const ids = [...new Set([...rows, ...waiting].map(r => r.business_id).filter(Boolean))];
   const { data: bizs } = ids.length ? await read(s => sb.from('businesses').select('id,name,handle,logo_path,parent_id').in('id', ids).abortSignal(s)) : { data: [] };
-  const by = Object.fromEntries((bizs || []).map(b => [b.id, b]));
-  myWork = (rows || []).map(r => Object.assign({}, r, { biz: by[r.business_id] || null }));
-  myWaiting = (waiting || []).map(r => Object.assign({}, r, { biz: by[r.business_id] || null }));   // none before the migration
-  return myWork;
+  if (!session || session.user.id !== uid) return false;   // someone else is signed in by now
+  if (workOf !== uid) { myWork = []; myWaiting = []; workOf = uid; }
+  const by = Object.fromEntries((bizs || []).map(b => [b.id, b])), withBiz = r => Object.assign({}, r, { biz: by[r.business_id] || null });
+  if (okA) myWork = rows.map(withBiz);
+  if (okB) myWaiting = waiting.map(withBiz);
+  return okA && okB;
 }
 // A work email waiting to be confirmed: the address, "Waiting to be confirmed", and Send it again (and Remove, when
 // editing). Sending says so in place; over the day's limit it says try again tomorrow.
@@ -6857,6 +6923,8 @@ const ROUTES = [
     held: p => !p.sub && (location.replace('business.html?h=' + encodeURIComponent((decodeOr(p.handle) || '').replace(/^@/, ''))), true) },
   // the form opens only with your private details read, so it never shows (and saves) empty ones (ticket 38)
   { path: 'profile/edit', view: () => { const nav = here(); return privReady().then(ok => ok ? nav.run(() => profileView(false)) : nav.page(loadFailedCard(() => render()))); } },
+  { path: 'profile/work', view: () => profileWorkView() },
+  { path: 'profile/name', view: () => location.replace('#/profile/edit') },   // until its page is built
   { path: 'profile', view: () => profileReadView() },
   // Admin: the screens in admin.js and wire_admin.js load only now, after the code check (laterScreen)
   { path: 'admin/feedback', admin: true, office: true, view: () => adminScreen('feedbackInboxView') },
@@ -7019,7 +7087,7 @@ async function render() {
     if (event === 'SIGNED_OUT') dropSignedInPendingCard();   // an expired session, another tab: a card kept signed out stays
     const was = !!session; session = s;
     if (s) closed = false;   // somebody has signed in here since
-    if (dropStory && !(s && me && s.user.id === me.id)) dropStory();   // another member, or none: the last one's story answers leave the screen
+    if (dropOpen && !(s && me && s.user.id === me.id)) dropOpen();   // another member, or none: what the last one had open leaves the screen
     if (s) codeSentTo = null;   // signed in: whoever signs in here next starts at the email step
     if (s && !was) { await untilLoaded(firstReads, readsShow); if (held) return; if (me) { startTracking(); flushShares(); syncTimezone(me.id); } if (closed || !goNext()) render(); }
     if (!s && was) { stopTracking(); me = priv = null; privLoaded = false; moreReads = null; render(); }

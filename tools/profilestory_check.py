@@ -143,7 +143,7 @@ with sync_playwright() as p:
         boxes(pg).nth(1).fill('First try'); pg.evaluate('window.__upsertFail = { profile_story: 1 }')
         save(pg).click(); pg.wait_for_timeout(300)
         check(W, boxes(pg).count() == 2 and boxes(pg).nth(1).input_value() == 'First try' and save(pg).is_enabled(), 'a failed save lost the panel or the words')
-        check(W, pg.locator('.flash.bad').count() == 1, 'a failed save says nothing')
+        check(W, pg.locator('.storybox [role=alert]:visible').all_inner_texts() == [EN['common.error']], 'a failed save says nothing in the section')
         pg.evaluate("location.hash = '#/contacts'"); pg.wait_for_timeout(200)
         check(W, len(pg.asked) == 1 and pg.url.endswith('#/profile'), 'leaving after a failed save does not ask', pg.asked)
         boxes(pg).nth(1).fill('Second try'); save(pg).click(); pg.wait_for_timeout(300)
