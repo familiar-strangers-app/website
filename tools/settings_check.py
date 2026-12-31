@@ -167,6 +167,21 @@ with sync_playwright() as p:
     before = len(profupd()); lang.select_option('ja'); pg.wait_for_timeout(1200)
     check('... and changes the next time, saved once', pg.locator('main h1').inner_text() == '設定' and profupd()[before:] == [{'locale': 'ja'}], profupd()[before:])
     pg.locator('main #setlangbtn').click(); pg.locator('main select.lang').select_option('en'); pg.wait_for_timeout(1200)
+    # each of them again, left before its answer comes: a save that failed is said on the page they're on
+    ERR = json.load(open('docs/app/i18n/en.json'))['common.error']
+    def language(): pg.locator('main #setlangbtn').click(); pg.locator('main select.lang').select_option('ja')
+    for what, key, press in (('a switch', 'profiles', lambda: sw(THREE[0]).click()), ('an email kind', 'set_email_kind', lambda: sw('Event invites').click()),
+                             ('the businesses tick', 'business_lists_set', lambda: pg.locator('main .listsettings label.ch').click()), ('the language', 'profiles', language)):
+        pg.evaluate("location.hash = '#/settings'"); pg.wait_for_timeout(4000)
+        pg.evaluate("k => { window.__hold = { [k]: 1 }; if (k === 'profiles') window.__tableFail = { profiles: 1 }; else window.__rpcFailIf = n => n === k; }", key)
+        press(); pg.wait_for_timeout(200); pg.evaluate("location.hash = '#/help'"); pg.wait_for_timeout(700)
+        n = pg.evaluate('k => window.__release(k)', key); pg.wait_for_timeout(400)
+        check(f'{what}, left before the answer: a failed save is said there', n == 1 and pg.locator('.flash.bad').all_inner_texts() == [ERR], (n, pg.locator('.flash').all_inner_texts()))
+        pg.evaluate('window.__tableFail = null; window.__rpcFailIf = null')
+    # the account was closed meanwhile: the app's own page says so, and no message about the save beside it
+    cg, pgg = ctx_for(mock()); pgg.goto(BASE + '/app/#/settings'); pgg.wait_for_timeout(1000)
+    pgg.evaluate('window.__MOCK.gone = window.__MOCK.closed = true'); pgg.locator('main label.switchrow', has_text=THREE[0]).click(); pgg.wait_for_timeout(1500)
+    check('the account was closed: its own page, and no message about the save as well', pgg.locator('main .settwo').count() == 0 and pgg.locator('.flash').count() == 0 and ERR not in pgg.locator('body').inner_text(), pgg.locator('body').inner_text()[:300]); cg.close()
     pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(1000)
     ptxt = pg.locator('main').inner_text()
     check('none of the three switches is on the profile', not any(n in ptxt for n in THREE) and 'Show my photo on my card' not in ptxt and 'Who sees what' not in ptxt, ptxt[-500:])

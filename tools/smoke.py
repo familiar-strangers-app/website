@@ -900,7 +900,8 @@ if j ->> 'invited' = '1' and j ->> 'guests' = '0' and exists (select 1 from publ
 then ok := ok + 1; else bad := bad || ' | invite a contact whose address is a member''s: not that member''s invite'; end if;""")
 add("  delete from public.event_invites where event_id = ev_h and profile_id = d;", "  update public.profiles set find_by_email = false where id = d;")
 # new-look 104: Dov on the first choice, with "Find me by email" off: no email finds him, and a contact with his address is
-# a guest. With it on, his address finds him. The @handle does either way
+# a guest. With it on, his address finds him, as Cal sees him in full. The @handle does either way. On the
+# middle choice, switch on, Cal isn't connected to him: his address finds nobody, like one that's nobody's
 step('find me by email, on the first choice', f"""{BACK}
 update public.profiles set find_level = 'anyone', find_by_email = false where id = d;
 {as_('cl_c')}
@@ -913,7 +914,11 @@ if j ->> 'invited' = '0' and j ->> 'guests' = '1' and not exists (select 1 from 
 then ok := ok + 1; else bad := bad || ' | find me by email, off: invited as a member'; end if;
 update public.profiles set find_by_email = true where id = d;
 {as_('cl_c')}
-if exists (select 1 from public.find_member(q => 'zzsmoke.dov@example.test') f where f.id = d) then ok := ok + 1; else bad := bad || ' | find me by email, on: not found'; end if;""")
+if exists (select 1 from public.find_member(q => 'zzsmoke.dov@example.test') f where f.id = d) then ok := ok + 1; else bad := bad || ' | find me by email, on: not found'; end if;
+{BACK}
+update public.profiles set find_level = 'exact' where id = d;
+{as_('cl_c')}
+if not exists (select 1 from public.find_member(q => 'zzsmoke.dov@example.test')) then ok := ok + 1; else bad := bad || ' | find me by email, on: an email finds someone a stranger does not see in full'; end if;""")
 add("  delete from public.guest_invites where event_id = ev_h and offline_id = tk;", "  update public.profiles set find_level = 'exact', find_by_email = false where id = d;")
 # ticket 46: the guest list belongs to the event, so Bea can delete her contact who is a guest, and the guest stays
 step('delete a contact on a guest list', f"""{as_('cl_b')}

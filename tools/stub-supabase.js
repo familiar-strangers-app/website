@@ -392,10 +392,16 @@ const holdOn = id => (S.holds || {})[id] || null;
 // Paged functions, worked out from the fake tables when a test doesn't give them directly.
 const derived = {
   // Ticket 32: people whose profile row a member can't read (S.names: [{ id, first_name, last_name, avatar_path }]) by
-  // name and picture; and the exact @handle, from the fake profiles (a test that gives S.rpc.find_member wins)
+  // name and picture; and the exact @handle, from the fake profiles (a test that gives S.rpc.find_member wins).
+  // An exact email: only someone seen in full (on 'anyone', or connected), with "Find me by email" on (foundByEmail)
   member_names(a) { return (S.names || []).filter(p => (a.p_ids || []).includes(p.id)).map(p => isHeldMember(p.id) ? Object.assign({}, p, { avatar_path: null }) : p); },
   find_member(a) {
-    const uid = S.session && S.session.user.id, s = String(a.q || '').trim().toLowerCase().replace(/^@/, '');
+    const uid = S.session && S.session.user.id, typed = String(a.q || '').trim().toLowerCase(), s = typed.replace(/^@/, '');
+    if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(typed)) {
+      const id = foundByEmail(typed), p = id && id !== uid && !(S.heldMembers || []).includes(id) && S.tables.profiles.find(x => x.id === id);
+      const seen = p && (p.find_level === 'anyone' || (S.tables.connections || []).some(c => c.status === 'accepted' && [c.requester, c.addressee].includes(uid) && [c.requester, c.addressee].includes(id)));
+      return seen ? [Object.assign({}, p, { matched: 'email' })] : [];
+    }
     return (S.tables.profiles || []).filter(p => p.id !== uid && !(S.heldMembers || []).includes(p.id) && (p.handle || '').toLowerCase() === s).map(p => Object.assign({}, p, { matched: 'handle' }));
   },
   // Ticket 51: a work email waits in work_email_requests until its link is opened. S.workLimit makes the next

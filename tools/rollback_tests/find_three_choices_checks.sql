@@ -4,7 +4,8 @@
 --   Tar is the one looked for, with a work email. Val looks and isn't connected; Con is connected to Tar; Mara has a business,
 --   an event and Tar's address as a contact. Nell has a sign-in and no profile.
 --   1. the rows that moved, and searchable in step with the choice on every row
---   2. each choice with the switch on and off: by @handle, by the sign-in email, by the work email, in the directory
+--   2. each choice with the switch on and off: by @handle, by the sign-in email, by the work email, in the directory. An
+--      email finds only someone the asker sees in full; to anyone else the answer is the one for an address nobody has
 --   3. the same with Tar on hold, and with a block either way
 --   4. a save from a copy of the app that still sends the tick, and from one that doesn't
 --   5. an event invite to a contact with Tar's address, and Tar's own guest link, both ways of the switch
@@ -68,7 +69,7 @@
   -- 2. each choice, with the switch on and off. For Val, then for Con: @handle, sign-in email, work email; then the directory
   for r in select * from (values
       ('anyone', true, 'full full full, full full full, listed'), ('anyone', false, 'full none none, full none none, listed'),
-      ('exact', true, 'name name name, full full full, not'), ('exact', false, 'name none none, full none none, not'),
+      ('exact', true, 'name none none, full full full, not'), ('exact', false, 'name none none, full none none, not'),
       ('nobody', true, 'none none none, full none none, not'), ('nobody', false, 'none none none, full none none, not')) v(lvl, sw, want) loop
     txt := pg_temp.f3_save(tar, format('find_level = %L, find_by_email = %L', r.lvl, r.sw));
     got := concat_ws(' ', pg_temp.f3_find(val, tar, hnd), pg_temp.f3_find(val, tar, 'zz104.tar@example.test'), pg_temp.f3_find(val, tar, em)) || ', '
@@ -82,6 +83,15 @@
     if got = r.want then ok := ok + 1; else problems := problems || format('2 %s, switch %s: %s (%s)', r.lvl, r.sw, got, txt); end if;
     if private.found_by_email(tar) = (r.sw and r.lvl <> 'nobody') then ok := ok + 1; else problems := problems || format('2 found_by_email, %s, switch %s', r.lvl, r.sw); end if;
   end loop;
+  -- the middle choice, switch on, asked by a stranger: the very answer an address nobody has gets, for either address
+  begin
+    perform pg_temp.f3_save(tar, 'find_level = ''exact'', find_by_email = true');
+    perform pg_temp.f3_as(val);
+    select jsonb_build_array((select jsonb_agg(to_jsonb(f)) from public.find_member('zz104.tar@example.test') f), (select jsonb_agg(to_jsonb(f)) from public.find_member(em) f),
+      (select jsonb_agg(to_jsonb(f)) from public.find_member('zz104.nobody@example.test') f)) into j;
+    perform pg_temp.f3_out();
+    if j = '[null, null, null]' then ok := ok + 1; else problems := problems || '2 a stranger can tell a member''s address from one nobody has'::text; end if;
+  exception when others then perform pg_temp.f3_out(); problems := problems || ('2 a stranger''s answer: ' || sqlerrm); end;
   -- a row the trigger never filled: the middle choice, switch off
   begin
     alter table public.profiles disable trigger profiles_find_level;

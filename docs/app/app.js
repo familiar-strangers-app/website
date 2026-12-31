@@ -540,20 +540,23 @@ function waitingView() {
 
 // ---------- profile: who you are, ways to reach you and who sees what, with the switches right here ----------
 // A save that failed under a switch or a choice: the words show there (savesItself). An account that's gone or on hold
-// still turns the app to its own page.
-const notKept = error => { if (isGone(error) || (held && isOnHold(error))) fail(error); else console.error(error); return false; };
-// "That didn’t save" under a switch or a choice, and read out: show(box) puts it there, clear() takes it away
+// turns the app to its own page, which says so: null, so nothing more is said. Any other: false.
+const notKept = error => { if (isGone(error) || (held && isOnHold(error))) { fail(error); return null; } console.error(error); return false; };
+// "That didn’t save" under a switch or a choice, and read out: show(box) puts it there, clear() takes it away. When the
+// row has left the page (they went on before the answer came), the ordinary message says it instead.
 function notSavedNote(row) {
   let note = null, by = null;
   const clear = () => { if (note) { note.remove(); by.removeAttribute('aria-describedby'); note = null; } };
   return { clear, show: box => {
     clear();
+    if (!row.isConnected) return flash(t('common.error'), 'bad');
     note = hintFor(by = box, 'settings.not_saved', null, 'p'); note.className = 'notsaved'; note.setAttribute('role', 'alert');
     row.after(note);
   } };
 }
 // Boxes that save as soon as one is changed. All of them wait for the answer; when it didn't save, back() puts them back
-// and the words show under `row`. Answers changed(box, save), and save() answers true when it worked.
+// and the words show under `row`. Answers changed(box, save), and save() answers true when it worked
+// (null: it didn't, and the app has said so itself).
 function savesItself(row, boxes, back) {
   const note = notSavedNote(row);
   return async (box, save) => {
@@ -562,7 +565,7 @@ function savesItself(row, boxes, back) {
     boxes.forEach(x => { x.disabled = true; });
     const ok = await save();
     boxes.forEach(x => { x.disabled = false; });
-    if (ok) flash(t('common.saved')); else { back(); note.show(box); }
+    if (ok) flash(t('common.saved')); else { back(); if (ok !== null) note.show(box); }
     if (had && document.activeElement === document.body) box.focus();   // a box that can't be used for a moment loses the focus
     return ok;
   };
@@ -2574,7 +2577,7 @@ function wireFiltersBlock(prefs) {
   const groupEl = (group, choices, label) => {
     const el = h('div', { class: 'chips', role: 'group', 'aria-label': t('hear.f_' + group) });
     const note = notSavedNote(el);
-    const change = async (box, list) => { note.clear(); if (await saveList(group, list)) draw(); else note.show(box); };
+    const change = async (box, list) => { note.clear(); const ok = await saveList(group, list); if (ok) draw(); else if (ok !== null) note.show(box); };
     const draw = () => {
       if (group === 'types') {
         el.replaceChildren(...choices.map(v => h('button', { type: 'button', class: 'chip' + (cur.types.includes(v) ? ' on' : ''), 'aria-pressed': String(cur.types.includes(v)), text: label(v),
@@ -6272,7 +6275,7 @@ async function settingsView() {
         const { error } = await sb.from('profiles').update({ locale: code }).eq('id', me.id);
         sel.disabled = false;
         if (!error) return changeLang(code, true);
-        notKept(error); sel.value = locale(); langNote.show(sel); sel.focus();
+        sel.value = locale(); if (notKept(error) !== null) langNote.show(sel); sel.focus();
       });
       langNow.replaceChildren(sel); e.currentTarget.remove(); sel.focus(); } }));
   const langNote = notSavedNote(langRow);
