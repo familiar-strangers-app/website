@@ -1,12 +1,11 @@
 // Drawing a web of people, events and businesses, with a small force layout of our own
 // (no outside library). Also city-level maps for followers and RSVPs.
-import { sb, h, fullName } from './lib.js?v=20270101090901';
+import { sb, h, fullName, initials } from './lib.js?v=20270101090901';
 import { t } from './i18n.js?v=20270101090901';
 import { mediaUrl } from './media.js?v=20270101090901';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const s = (tag, attrs, kids) => { const el = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs || {})) if (v != null) el.setAttribute(k, v); (kids || []).forEach(c => c && el.append(c)); return el; };
-const initials = name => (name || '?').trim().split(/\s+/).slice(0, 2).map(w => [...w][0] || '').join('').toUpperCase();
 
 function layout(nodes, links) {
   const n = nodes.length, idx = new Map(nodes.map((d, i) => [d.id, i]));

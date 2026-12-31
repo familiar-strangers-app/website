@@ -1,4 +1,4 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isHandle, dropSearches, lastSearches, keepSearch, dropSearch, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20270101090901';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, initials, isHandle, dropSearches, lastSearches, keepSearch, dropSearch, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20270101090901';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20270101090901';
 import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270101090901';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20270101090901';
@@ -133,7 +133,7 @@ const navEnd = () => [h('div', { class: 'side-meta' }, langPicker(), switchItem(
 // A business's logo, square; its initials when it has none
 function navLogo(b, size) {
   return mediaUrl(b.logo_path) ? logoBox(b.logo_path, b.name, size) : h('span', { class: 'logo ' + size, 'aria-hidden': 'true',
-    text: (b.name || '?').trim().split(/\s+/).slice(0, 2).map(w => [...w][0] || '').join('').toUpperCase() });
+    text: initials(b.name) });
 }
 // The speaker at the top of every menu (new-look 104 part 3): one setting with the switch in Settings. A save that fails
 // leaves it as it was and says so under the row it's in, or by the ordinary message when that's no longer on screen.
@@ -3882,7 +3882,7 @@ function searchView(raw, kindArg, fArg) {
     return link((log ? '#/log/' : '#/event/') + e.id,
       h('span', { class: 'pubdate' }, h('span', { class: 'mon', text: d.month }), h('span', { class: 'day', text: d.day })),
       text(mark(title), [when, place ? [' · ', mark(place)] : null],
-        [log ? h('span', { class: 'pill', i18n: 'log.yours' }) : null, e.hosting ? h('span', { class: 'pill', i18n: 'events.hosting' }) : e.rsvp ? h('span', { class: 'pill', i18n: 'rsvp.' + e.rsvp }) : null].filter(Boolean)));
+        [log ? h('span', { class: 'pill', i18n: 'search.only_you' }) : null, e.hosting ? h('span', { class: 'pill', i18n: 'events.hosting' }) : e.rsvp ? h('span', { class: 'pill', i18n: 'rsvp.' + e.rsvp }) : null].filter(Boolean)));
   };
   const row = {
     people: p => { const work = [p.roles, p.company].filter(Boolean).join(' · ');
@@ -3890,7 +3890,7 @@ function searchView(raw, kindArg, fArg) {
         p.blocked ? [blockedPill()] : null), p.kind === 'member' ? memberHref(p) : '#/person/' + p.id); },
     notes: c => { const names = (c.links || []).map(l => l.name).filter(Boolean).join(', '), said = snippet(c.body);
       return withOpen(null, text([mark(names), names ? ' · ' : null, dayMonth(c.happened_on + 'T12:00:00')], said ? withNode('search.quote', 'text', mark(said)) : null), noteHref(c)); },
-    businesses: b => withOpen(logoBox(b.logo_path, b.name), text(mark(b.name), mark(b.city)), '#/b/' + b.handle),
+    businesses: b => withOpen(navLogo(b, 'sm'), text(mark(b.name), mark(b.city)), '#/b/' + b.handle),
     events: eventRow,
     wires: w => link('#/wire/p/' + w.id + '/search', text(mark(w.title), [w.sender ? [mark(w.sender), ' · '] : null, dayMonth(w.published_at)])),
     boards: p => link('#/post/' + p.id, text(mark(p.title), [p.board ? [mark(p.board), ' · '] : null, t('boards.n_replies', { count: p.replies || 0 })])),

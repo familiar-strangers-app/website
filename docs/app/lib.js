@@ -317,9 +317,11 @@ export function pendingCard(uid) {
 
 // A member's last searches (new-look 111), newest first, in this browser only and only for whoever made them: { by, list }.
 // Another member's are thrown away, never shown, and so is a list from before they had a name on it. Signing out clears them, and so
-// does an account that's deleted. Words with an email address in them, or half of one, aren't kept; a whole @handle is.
+// does an account that's deleted. Words with an email address in them, or half of one, aren't kept, and
+// nor is a phone number: they're somebody else's details. A whole @handle is, and so is a year.
 const SEARCHES = 'fs_recent_searches', SEARCHES_MAX = 8;
 export const isHandle = w => /^@[a-z0-9_]{2,30}$/i.test(w.normalize('NFKC'));
+const isPhone = q => /^[\d\s+().-]+$/.test(q) && q.replace(/\D/g, '').length >= 7;
 export function dropSearches() { try { localStorage.removeItem(SEARCHES); } catch (e) {} }
 export function lastSearches(uid) {
   let kept = null; try { kept = JSON.parse(localStorage.getItem(SEARCHES) || 'null'); } catch (e) {}
@@ -329,10 +331,14 @@ export function lastSearches(uid) {
 }
 const writeSearches = (uid, list) => { try { localStorage.setItem(SEARCHES, JSON.stringify({ by: uid, list })); } catch (e) {} };
 export function keepSearch(uid, q) {
-  if ([...q].length < 2 || q.normalize('NFKC').split(/\s+/).some(w => w.includes('@') && !isHandle(w))) return;
+  const plain = q.normalize('NFKC');   // full-width letters and digits are the same ones
+  if ([...q].length < 2 || isPhone(plain) || plain.split(/\s+/).some(w => w.includes('@') && !isHandle(w))) return;
   writeSearches(uid, [q, ...lastSearches(uid).filter(x => x !== q)].slice(0, SEARCHES_MAX));
 }
 export function dropSearch(uid, q) { writeSearches(uid, lastSearches(uid).filter(x => x !== q)); }
+
+// What stands in for a missing picture: the first letters of the first two words, or the one letter of a one-word name
+export const initials = name => (name || '?').trim().split(/\s+/).slice(0, 2).map(w => [...w][0] || '').join('').toUpperCase();
 
 // A random share tag: 10 letters and digits
 export function newTag() {

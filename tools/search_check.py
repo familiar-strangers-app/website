@@ -41,6 +41,9 @@ NIGHT = answer(cities=['Auckland', 'Lima'], counts=COUNTS, found={'events': 10},
 NIGHT_ALL = answer(cities=['Auckland', 'Lima'], counts={'events': 10}, people=[BEN], events=NIGHTS[:3])
 NONE = answer(near=['wine', 'time'])
 JO = {'id': 'p9', 'handle': 'jomarsh', 'first_name': 'Jo', 'last_name': 'Marsh', 'aka': None, 'avatar_path': None, 'company': None, 'roles': None, 'city': None, 'matched': 'handle'}
+ARROW = "l => l.every(s => { const c = getComputedStyle(s); return c.backgroundImage.includes('svg') && parseFloat(c.paddingRight) >= 20; })"
+# the words picked fit beside the arrow
+FITS = "l => l.filter(s => { const c = getComputedStyle(s), x = document.createElement('canvas').getContext('2d'); x.font = c.font; return x.measureText(s.selectedOptions[0].text).width > s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight); }).map(s => s.selectedOptions[0].text)"
 errs = []
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
@@ -90,6 +93,7 @@ with sync_playwright() as p:
         check('each row opens its page, an event the one its link opens', hrefs == ['#/m/benortiz', '#/m/tedbern', '#/m/benortiz', '#/event/' + EV % 3, '#/b/winecellar', '#/event/' + EV % 1, '#/event/' + EV % 2, f'#/wire/p/{WIRE}/search', '#/post/bp1'], hrefs)
         check('one ask, with the words alone; nobody is looked up by handle', asks(pg) == [{'q': 'wine', 'p_kind': 'all', 'p_filters': {}, 'p_sort': None, 'off': 0, 'lim': 5}] and not asks(pg, 'find_member'), asks(pg))
         shot(pg, 'all')
+        check('a business with no logo: two letters on light grey', pg.locator('.results .logo').evaluate("e => [e.textContent, getComputedStyle(e).backgroundColor]") == ['TW', 'rgb(243, 243, 243)'])
         # 2. The sheet: four picks for every heading, taken as they're made
         btn = pg.locator('.searchline .btn')
         check('Filter, closed', btn.inner_text().strip() == 'Filter' and btn.get_attribute('aria-expanded') == 'false' and not pg.locator('.filtersheet').is_visible())
@@ -100,6 +104,8 @@ with sync_playwright() as p:
         check('and their names', labels == ['sort', 'city', 'when', 'how you’re linked'], labels)
         check('Clear is plain and Done is pink', [pg.locator('.filtersheet .btn', has_text=x).evaluate("e => getComputedStyle(e).backgroundColor") for x in ('Clear', 'Done')] == ['rgb(255, 255, 255)', 'rgb(249, 168, 212)'])
         shot(pg, 'filter')
+        check('each pick has its arrow, with room for it', pg.locator('.filtersheet select').evaluate_all(ARROW), pg.locator('.filtersheet select').evaluate_all(ARROW)); pg.locator('.filtersheet select').first.focus()
+        check('with the keyboard on it too', pg.locator('.filtersheet select').evaluate_all(ARROW))
         option(pg, 'city', 'Auckland'); option(pg, 'when', 'month'); option(pg, 'linked', 'contact'); option(pg, 'sort', 'name')
         a = asks(pg)[-1]
         check('picks go with every heading showing', a['p_kind'] == 'all' and a['p_filters'] == {'city': 'Auckland', 'when': 'month', 'linked': 'contact'} and a['p_sort'] == 'name', a)
@@ -111,7 +117,7 @@ with sync_playwright() as p:
         check('its × takes it off', asks(pg)[-1]['p_filters'] == {'city': 'Auckland', 'linked': 'contact'} and btn.inner_text().strip() == 'Filter · 3', asks(pg)[-1])
         btn.click(); pg.locator('.filtersheet .btn', has_text='Clear').click(); pg.wait_for_timeout(300)
         check('Clear takes them all off', asks(pg)[-1]['p_filters'] == {} and asks(pg)[-1]['p_sort'] is None and pg.locator('.picks .fchip').count() == 0 and unquote(pg.url).endswith('#/search/wine'), (asks(pg)[-1], pg.url))
-        c.close()
+        option(pg, 'sort', 'latest'); pg.locator('.filtersheet .btn', has_text='Done').click(); pg.wait_for_timeout(100); shot(pg, 'sorted'); c.close()
 
         # 3. One kind picked, with a filter on; Show more
         f = json.dumps({'f': {'city': 'Auckland'}}).replace(' ', '')
@@ -119,7 +125,7 @@ with sync_playwright() as p:
         check('the chips say what the filter leaves', chips(pg) == ['All 17', 'People 2', 'Notes 2', 'Businesses 1', 'Events 10', 'Wires 1', 'Boards 1'], chips(pg))
         check('the picked chip, the count line, and the filter', chip(pg, 'Events').get_attribute('aria-pressed') == 'true' and line(pg) == '10 events for “night”' and text(pg, '.searchline').endswith('Filter · 1') and pg.locator('.picks .fchip').all_inner_texts() == ['Auckland'], text(pg, '.searchline'))
         check('five rows, then Show more', len(rows(pg)) == 5 and heads(pg) == ['Events'] and pg.locator('.more').inner_text() == 'Show more', rows(pg))
-        shot(pg, 'one')
+        shot(pg, 'one'); pg.locator('.searchline .btn').click(); pg.wait_for_timeout(100); shot(pg, 'one-filter'); pg.locator('.filtersheet .btn', has_text='Done').click()
         answers(pg, answer(counts=COUNTS, found={'events': 10}, total=10, events=NIGHTS[5:]))
         pg.locator('.more').click(); pg.wait_for_timeout(300)
         check('Show more adds the next ones and goes', len(rows(pg)) == 10 and pg.locator('.more').count() == 0 and asks(pg)[-1]['off'] == 5 and asks(pg)[-1]['lim'] == 20, (len(rows(pg)), asks(pg)[-1]))
@@ -151,7 +157,7 @@ with sync_playwright() as p:
         check('× takes one off', kept(pg) == {'by': 'u1', 'list': ['wine cellar', 'Ted Bern']} and pg.locator('.lastrow').count() == 2, kept(pg))
         pg.locator('.lastrow a', has_text='Ted Bern').click(); pg.wait_for_timeout(300)
         check('a last search is searched again, and is the newest', asks(pg)[-1]['q'] == 'Ted Bern' and pg.url.endswith('#/search/Ted%20Bern') and kept(pg)['list'] == ['Ted Bern', 'wine cellar'], (pg.url, kept(pg)))
-        for typed_, keeps in (('ana@post.example', False), ('ana@', False), ('jo ana@post', False), ('＠ana＠post.example', False), ('x', False), ('@jomarsh', True), ('night market', True)):
+        for typed_, keeps in (('ana@post.example', False), ('ana@', False), ('jo ana@post', False), ('＠ana＠post.example', False), ('x', False), ('021 555 0100', False), ('+64 (21) 555-0100', False), ('021.555.0100', False), ('０２１５５５０１００', False), ('5550100', False), ('555 010', True), ('2026', True), ('Studio 54', True), ('Studio 5550100', True), ('@jomarsh', True), ('night market', True)):
             type_(pg, typed_); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
             check(f'{typed_}: ' + ('kept' if keeps else 'not kept'), (typed_ in kept(pg)['list']) == keeps, kept(pg))
         type_(pg, ''); pg.locator('.searchpage .sechead .btn').click(); pg.wait_for_timeout(100)
@@ -159,7 +165,11 @@ with sync_playwright() as p:
         for who, last in (('another member’s', {'by': 'u7', 'list': ['wine cellar']}), ('ones with no name on them', ['wine cellar']), ('ones that make no sense', {'by': 'u1', 'list': 'wine cellar'})):
             c, pg = start({'search_v2': WINE}, '#/search', last=last)
             check(f'{who}: never shown, and gone', 'wine cellar' not in text(pg) and kept(pg) is None, (text(pg), kept(pg))); c.close()
-        # signing out, by the menu or from another page; the account deleted; another member in the same tab
+        # signing out by the menu, or from another page; another member in the same tab. (Not you?: wiresender_check. The account deleted: settings_check)
+        c, pg = start({'search_v2': WINE}, '#/search', last={'by': 'u1', 'list': ['wine cellar']})
+        if W < 900: pg.locator('.mbar button').first.click(); pg.wait_for_timeout(300)
+        had = kept(pg); pg.locator('#side').get_by_role('button', name='Sign out', exact=True).click(); pg.wait_for_timeout(300)
+        check('the menu’s Sign out clears them', had and kept(pg) is None, (had, kept(pg))); c.close()
         c, pg = start({'search_v2': WINE}, '#/search/wine', last={'by': 'u1', 'list': ['wine cellar']})
         pg.evaluate("window.__MOCK.session = null; window.__authCb('SIGNED_OUT', null)"); pg.wait_for_timeout(400)
         check('signed out: the last searches go, and the words leave the address', kept(pg) is None and 'wine' not in pg.url and 'wine' not in (pg.evaluate("localStorage.getItem('fs_return')") or ''), (kept(pg), pg.url)); c.close()
@@ -221,7 +231,8 @@ with sync_playwright() as p:
         check('no answer at all is a failure too', 'Couldn’t load this' in text(pg) and 'Nothing for' not in text(pg), text(pg)); c.close()
         c, pg = start({'search_v2': NIGHT}, '#/search/night/events')
         pg.evaluate("window.__rpcFailIf = n => n === 'search_v2'"); pg.locator('.more').click(); wait_until(pg, "!!document.querySelector('.searchbox')")
-        check('Show more that fails keeps the rows', len(rows(pg)) == 5 and 'Couldn’t load this' in text(pg), text(pg)); c.close()
+        check('Show more that fails keeps the rows', len(rows(pg)) == 5 and 'Couldn’t load this' in text(pg), text(pg)); shot(pg, 'more-failed')
+        check('the box it says so in is pale pink', pg.locator('.searchbox').evaluate('e => getComputedStyle(e).backgroundColor') == 'rgb(253, 242, 248)'); c.close()
         c, pg = start({'search_v2': WINE}, '#/search', init='window.__hold = { search_v2: true };')
         type_(pg, 'wine'); check('while it loads', text(pg, '.results') == 'Loading…', text(pg)); shot(pg, 'loading')
         answers(pg, NONE); pg.evaluate('window.__hold = {}'); type_(pg, 'wime')
@@ -263,8 +274,8 @@ with sync_playwright() as p:
         check('someone you blocked: Blocked, and Open', r[0] == 'Blocked Sam Ito @sam Open', r[0])
         check('someone not on the app opens your page for them', pg.locator('.results a').nth(1).get_attribute('href') == '#/person/o1' and r[1] == 'Koa Reid Studio Open', r[1])
         check('a note with nothing you can open has no Open', r[2] == '1 Dec “Good talk”', r[2])
-        check('something you logged: its day, no time', 'Your log Studio talk Tue · Koa’s' in r[3] and ' 1 ' in r[3] + ' ', r[3])
-        check('an event from another year says which', 'Can\'t make it Old talk 2024 · Thu · 7pm · Auckland' in r[4], r[4])
+        check('something you logged: its day, no time', 'Only you see this Studio talk Tue · Koa’s' in r[3] and ' 1 ' in r[3] + ' ', r[3])
+        check('an event from another year says which', 'Can’t make it Old talk 2024 · Thu · 7pm · Auckland' in r[4], r[4])
         check('one you run', 'Hosting Our talk' in r[5] and 'Whammy Bar' in r[5], r[5])
         check('Help is last, under its own heading', heads(pg)[-1] == 'Help' and r[-1] == 'Talking to people' and pg.locator('.results a').last.get_attribute('href') == '#/help/talks', (heads(pg), r[-1])); shot(pg, 'edges'); c.close()
 
@@ -274,7 +285,7 @@ with sync_playwright() as p:
                 w = WORDS[lang]
                 for name, rpc, h_, last in (('all', WINE, 'wine', None), ('one', NIGHT, 'night/events/' + f, None), ('none', NONE, 'wime', None), ('more', NIGHT_ALL, 'night', None), ('start', WINE, '', {'by': 'u1', 'list': ['wine cellar', 'sync supervisor', 'Ted Bern']}), ('filter', WINE, 'wine/all/' + f, None), ('filtered-out', answer(counts=COUNTS, found=dict.fromkeys(KINDS, 0)), 'night/all/' + f, None), ('handle', MARK, '@jomarsh', None), ('failed', None, 'wine', None)):
                     c, pg = start({'search_v2': rpc, 'find_member': [JO]}, '#/search/' + h_, lang, last=last)
-                    if name == 'filter': pg.locator('.searchline .btn').click(); pg.wait_for_timeout(100)
+                    if name == 'filter': pg.locator('.searchline .btn').click(); pg.wait_for_timeout(100); cut = pg.locator('.filtersheet select').evaluate_all(FITS); check(f'{lang}: nothing in the sheet is cut off', cut == [], cut)
                     x = pg.inner_text('.searchpage'); check(f'{lang} {name}: no words left out', 'search.' not in x and '{' not in x and 'null' not in x and 'undefined' not in x, x)
                     if name == 'one': check(f'{lang}: the count line', line(pg) == w['search.for'].replace('{what}', w['search.count_events'].replace('{count}', '10')).replace('{q}', 'night'), line(pg))
                     shot(pg, f'{name}-{lang}'); c.close()

@@ -1494,6 +1494,7 @@
  "search.person": "人を探していますか？",
  "search.person_hint": "検索に出てこない人もいます。ハンドルがわかる場合は、@jomarsh のように全部入力してください。",
  "search.k_wires": "ワイヤー",
+ "search.only_you": "あなただけに表示",
  "search.h_notes": "自分のメモ",
  "search.filter": "絞り込み",
  "search.filter_n": "絞り込み · {count}",
