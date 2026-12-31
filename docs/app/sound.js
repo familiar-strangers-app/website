@@ -7,9 +7,10 @@
 // Save or Done button gets it by its words; one with words of its own adds their key to FINISH.
 // When: once its save has gone through, which the app says in one of two ways. It shows "Saved" (flash, which hands every
 // message to said() below), or the form or pop-up the button is in fires 'saved' (appDialog does when its OK worked, so a
-// Done that only closes a pop-up plays as it closes). A form with data-guard fires 'saved' before it shows its message, so
-// for those only the message counts. A save that fails does neither, and stays silent.
-import { t } from './i18n.js?v=20261231132702';
+// Done that only closes a pop-up plays as it closes). A form that makes something and goes to it says nothing, so it has to
+// fire 'saved' for the Save pinned at the top (editBar). With the detail 'then says' a message follows, which may be bad, and
+// only that counts. A save that fails does neither, and stays silent.
+import { t } from './i18n.js?v=20261231152829';
 
 const FINISH = ['common.save', 'common.done', 'log.create', 'wirebiz.save_types', 'wedit.save_changes', 'wedit.save_draft', 'bizn.save', 'biz.inbox_mark_handled', 'reports.mark_done'];
 const SAVED = ['common.saved', 'work.saved_sent'];
@@ -73,7 +74,7 @@ export function initSounds(c) {
   document.addEventListener('click', onPress, true);
   document.addEventListener('change', e => { if (e.target.matches('select')) onPress(e); }, true);
   // these two don't bubble; the form or pop-up they're fired on is the one the button is in
-  document.addEventListener('saved', e => { if (pressed && e.target.contains(pressed) && !(e.target.dataset && e.target.dataset.guard)) worked(); }, true);
+  document.addEventListener('saved', e => { if (pressed && e.target.contains(pressed) && e.detail !== 'then says') worked(); }, true);
   document.addEventListener('notsaved', e => { if (pressed && e.target.contains(pressed)) pressed = null; }, true);
 }
 

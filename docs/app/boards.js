@@ -2,13 +2,13 @@
 // the moderator's page, in-app notes and the admin roles page.
 // Boards are private to their members. Everything goes through the board_* functions; the database checks who
 // may do what, so these screens only hide buttons that would be refused anyway.
-import { sb, h, field, hintFor, fullName, isFormer, goneHandle, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20261231132702';
-import { t, formatDate } from './i18n.js?v=20261231132702';
-import { avatar } from './media.js?v=20261231132702';
-import { renderNote, plainNote, noteEditor } from './notes.js?v=20261231132702';
-import { track } from './activity.js?v=20261231132702';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261231132702';
-import { inviteToBoard, inviteSaid, skipAheadLines } from './skipped.js?v=20261231132702';
+import { sb, h, field, hintFor, fullName, isFormer, goneHandle, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20261231152829';
+import { t, formatDate } from './i18n.js?v=20261231152829';
+import { avatar } from './media.js?v=20261231152829';
+import { renderNote, plainNote, noteEditor } from './notes.js?v=20261231152829';
+import { track } from './activity.js?v=20261231152829';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261231152829';
+import { inviteToBoard, inviteSaid, skipAheadLines } from './skipped.js?v=20261231152829';
 
 let ctx = null;   // { here, fail, flash, me, isAdmin } from app.js. Each screen takes its navigation with ctx.here() and draws
                   // with its page, so a screen that loads after the member has moved on draws nothing (review-fixes 39)
@@ -213,7 +213,7 @@ export async function boardFormView(boardId) {
         p_visibility: visibility, p_tags: tags.value() });
       btn.disabled = false; if (error) return ctx.fail(error);
       await setOwner(data);
-      track('board_create'); location.hash = '#/boards/' + data + '/mod';
+      track('board_create'); form.dispatchEvent(new Event('saved')); location.hash = '#/boards/' + data + '/mod';
     }
   };
   page(back(boardId ? '#/boards/' + boardId + '/mod' : '#/boards'), form);
@@ -477,7 +477,7 @@ export async function boardNewPostView(boardId) {
     const { data, error } = await sb.rpc('board_post_create', { p_board: boardId, p_kind: kind, p_title: title.value.trim(), p_body: body.value(), p_fields: fields });
     btn.disabled = false;
     if (error) return ctx.fail(error);
-    track('board_post', kind); location.hash = '#/post/' + data;
+    track('board_post', kind); form.dispatchEvent(new Event('saved')); location.hash = '#/post/' + data;
   };
   page(back('#/boards/' + boardId, null, b.name), form);
 }

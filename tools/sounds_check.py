@@ -9,7 +9,8 @@
 #  - Every sound is drawn by the browser's own audio, and isn't silence.
 # python3 tools/sounds_check.py [width]     SHOTS=<folder> keeps a picture of each state
 from chrome import CHROME, BASE
-from fake_audio import FAKE
+from datetime import datetime, timedelta
+from fake_audio import FAKE, ON
 from playwright.sync_api import sync_playwright
 import json, os, sys
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
@@ -223,6 +224,68 @@ with sync_playwright() as p:
         c, pg = ctx_for(m, path=path); pg.mouse.click(5, 5); pg.wait_for_timeout(100)
         check(f'{what}: no speaker and no sound', pg.locator('.speaker').count() == 0 and pg.evaluate('window.__made') == 0 and pg.locator('body').inner_text().strip() != '')
         c.close()
+
+    # 9b. the Save pinned at the top once a form has changes: one, on every form that has it, once that save has worked. A
+    # form's own Create or Post stays silent
+    DAY = (datetime.now() + timedelta(days=30)).strftime('%Y-%m-%d')
+    BD, SER, EV = (f'00000000-0000-4000-8000-0000000000{x}' for x in ('d1', 'd2', 'd3'))
+    BOARD = {'id': BD, 'name': 'Sync rights', 'description': '', 'visibility': 'public', 'rights_note': False, 'member': True, 'moderator': True, 'tags': [], 'members': 3, 'posts': [], 'business': None}
+    OF = '00000000-0000-4000-8000-0000000000d4'
+    forms = lambda: mock(sounds={'u1': ON}, tables={
+        'events': [{'id': EV, 'host_id': 'u1', 'business_id': BIZ, 'title': 'Supper', 'translations': {}, 'starts_at': DAY + 'T08:00:00+00:00', 'ends_at': None, 'timezone': 'UTC', 'visibility': 'members', 'links': [], 'partners': [], 'cancelled': False, 'rev': 1}],
+        'event_series': [{'id': SER, 'business_id': BIZ, 'host_id': 'u1', 'title': 'Weekly', 'starts_on': DAY, 'start_time': '08:00:00', 'duration_minutes': 120, 'every_weeks': 1, 'links': [], 'visibility': 'members', 'timezone': 'UTC', 'partners': [], 'look': {}, 'rev': 1}],
+        'offline_contacts': [{'id': OF, 'name': 'Ray Cole', 'links': []}], 'event_organizers': [], 'event_invites': [], 'rsvps': [], 'series_regulars': [], 'conversations': [], 'conversation_links': []},
+        rpc={'can_i_manage_event': True, 'board_view': BOARD, 'board_create': BD, 'board_update': True, 'board_post_create': 'p1', 'my_boards': {'mine': [], 'other': []}})
+    src = open('tools/wireeditor_check.py').read(); wns = {}; exec(src.split('errs = []')[0] + src[src.index('def mk('):src.index('with sync_playwright')], wns)
+    def promo():
+        m = wns['mk'](); m['sounds'] = {m['session']['user']['id']: ON}; return m
+    # what, address, its mock, its own button when it isn't a Save, and what makes its save fail
+    TABLE, CALL = (lambda t: f"window.__refuse = {{ {t}: true }}"), (lambda f: f"window.__rpcFailIf = n => n === '{f}'")
+    PINNED = [('a new board', '#/boards/new', forms, W['en']['boards.create'], CALL('board_create')), ('a board', f'#/boards/{BD}/edit', forms, None, CALL('board_update')),
+              ('a new post', f'#/boards/{BD}/new', forms, W['en']['boards.post'], CALL('board_post_create')), ('a new event', '#/b/koze/new-event', forms, W['en']['events.create'], TABLE('events')),
+              ('a new repeating event', '#/b/koze/new-event', forms, W['en']['events.create'], TABLE('event_series')), ('an event', f'#/event/{EV}/edit', forms, None, TABLE('events')),
+              ('a series', f'#/series/{SER}', forms, None, TABLE('event_series')), ('a new contact', '#/person/new', forms, None, TABLE('offline_contacts')),
+              ('a contact', f'#/person/{OF}', forms, None, TABLE('offline_contacts')), ('a business', '#/b/koze/edit', forms, None, TABLE('businesses')),
+              ('a profile', '#/profile/edit', forms, None, TABLE('profiles')), ('a promo', '#/wire/edit/' + wns['P1'], promo, None, CALL('wire_promo_save'))]
+    def filled(what, path, m):
+        c, pg = ctx_for(m, path='/app/' + path); f = pg.locator('main form[data-guard]')
+        if f.count() != 1: check(f'{what}: the form opened', False, pg.locator('main').inner_text()); return c, pg, None
+        for x in f.locator('input:visible, textarea:visible').all():
+            if x.get_attribute('required') is not None and not x.input_value(): x.fill(DAY + 'T19:00' if x.get_attribute('type') == 'datetime-local' else DAY if x.get_attribute('type') == 'date' else 'Something')
+        if 'repeating' in what:
+            f.locator('select').filter(has=pg.locator('option[value="1"]')).first.select_option('1')
+        f.evaluate("f => f.dispatchEvent(new Event('input', { bubbles: true }))"); pg.wait_for_timeout(100)
+        return c, pg, f
+    for what, path, m, own, stops in PINNED:
+        c, pg, f = filled(what, path, m())
+        if f:
+            bar = pg.locator('.savebar button', has_text='Save'); pg.evaluate(stops); bar.click(); pg.wait_for_selector('.flash.bad', timeout=15000); pg.wait_for_timeout(200)
+            check(f'{what}: the pinned Save, failing, plays nothing', n(pg) == 0 and pg.locator('.flash.bad').count() > 0, (n(pg), pg.locator('.flash').all_inner_texts()))
+            pg.evaluate('window.__refuse = {}; window.__rpcFailIf = null'); bar.click(); pg.wait_for_timeout(1200)
+            check(f'{what}: the pinned Save plays one once it has saved', n(pg) == 1, (n(pg), pg.url, pg.locator('.flash').all_inner_texts()))
+        c.close()
+        if not own: continue
+        c, pg, f = filled(what, path, m())
+        if f:
+            f.get_by_role('button', name=own, exact=True).last.click(); pg.wait_for_timeout(1200)
+            check(f'{what}: its own {own} is silent, and saves', n(pg) == 0 and '#' in pg.url and path not in pg.url, (n(pg), pg.url))
+        c.close()
+    # a post that asks first about a business that isn't on the board: silent until it's sent
+    m = forms(); m['rpc']['board_mention_check'] = [{'id': BIZ, 'name': 'Koze Music'}]
+    c, pg, f = filled('a post with a warning', f'#/boards/{BD}/new', m)
+    if f:
+        f.locator('[contenteditable]').first.click(); pg.keyboard.type('Ask @Ko'); pg.wait_for_timeout(100); pg.evaluate("window.__MOCK.rpc.board_mention_search = { people: [], businesses: [{ id: '%s', name: 'Koze Music' }] }" % BIZ)
+        pg.keyboard.type('z'); pg.wait_for_timeout(700); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
+        bar = pg.locator('.savebar button', has_text='Save'); bar.click(); pg.wait_for_timeout(700)
+        check('a post\'s warning plays nothing', n(pg) == 0 and pg.locator('.mentionwarn').count() == 1, (n(pg), pg.locator('main').inner_text()[:300]))
+        bar.click(); pg.wait_for_timeout(900); check('... and one once it\'s posted', n(pg) == 1 and '#/post/' in pg.url, (n(pg), pg.url))
+    c.close()
+
+    # 9c. the rings: Who can find you's thick, Sounds' thin, both as drawn
+    c, pg = ctx_for(mock())
+    ring = lambda sel: pg.evaluate("s => { const c = getComputedStyle(document.querySelector(s)); return [c.appearance, c.width, c.borderTopWidth]; }", sel)
+    check('the rings', ring('main .findctl input[type=radio]') == ['none', '18px', '2px'] and ring('main .soundkind input')[0] == 'auto' and ring('main .soundkind input')[1] == '18px', (ring('main .findctl input[type=radio]'), ring('main .soundkind input')))
+    c.close()
 
     # 10. the other languages
     for l in ('ja', 'es-419'):

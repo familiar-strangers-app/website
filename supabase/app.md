@@ -232,6 +232,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     `connect_request` answers `unavailable` and `contact_save` false, as for a block. No row changes, so all of it is there when the hold ends.
   - Signed in, they may look at a card, an event and a business's page: `open_card`, `public_event` and `public_business` add `on_hold`
     (and `my_rsvp`) for them alone, and `guest_rsvp` refuses them with `FS001`. An RSVP from before stays, and `check_in` takes it.
+    A private event they're still going to answers with its title, day and place and `private_going`, no description and no guest
+    (`20261231023504_hold_last_answers.sql`); any other private event stays `private`.
   - `my_hold` adds `email_failed`, and `admin_hold_put` `email: not_sent`, when the email couldn't be sent. `admin_report_open` has
     `reporters` (how many people) and `only_admin` (businesses with no other admin).
   - The gate, `api_request_gate`, asks `private.hold_lets_through(path)`. It refuses their calls with
@@ -251,9 +253,10 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     auth.users, and such a refusal isn't recorded as a failure.
   - Rolled-back tests `tools/rollback_tests/account_holds_checks.sql`, `hold_tells_checks.sql` and `hold_answers_checks.sql`.
 - **Closing an account that is on hold, for good** (`20261230233501_account_closing.sql`, whose header has every answer; new-look 58
-  part 4). `admin_account_close(member, name)`, `admin_can('reports')`: the name is checked here too. It queues the email, writes one
+  part 4). `admin_account_close(member, name)`, `admin_can('reports')`: the name is checked here too, in any capitals. It queues the email, writes one
   line in the admin log and deletes the sign-in, in one transaction, with the hold still open.
-  - Answers: `closed` (with `already` for one closed before) and `only_admin`, with `count` and `businesses`, by name, that have no
+  - Answers: `closed` (with `already` for one closed before, or `email: not_sent` when the address is known not to work:
+    `20261231023504_hold_last_answers.sql`, which has the function as it is now) and `only_admin`, with `count` and `businesses`, by name, that have no
     other admin: nothing is changed then. `private.only_admin_names` says which, here and in `admin_report_open` (an admin who
     is on hold doesn't count). In Reports: `askClose` in `areports.js`.
   - `account_holds.closing` holds the transaction doing it, and `private.delete_waits` lets only that one past. Nothing else sets it.
@@ -311,6 +314,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
 - contact_notes: your own private notes and "how we met" for each contact.
 - events: posted by members. "members" or "public" visibility. `translations`
   holds other-language titles and descriptions, e.g. {"ja": {"title": "..."}}.
+  - On the public event page the translated descriptions go to whoever is given the description, and to nobody else
+    (`private.event_page_json`, `20261231023500_event_translations_with_description.sql`).
   - Hidden events (21 Dec 2026, migration `hidden_events_helper`): a third visibility, `hidden`
     (only people invited), which needs a business (`events_hidden_has_business`). `email_guests` (nullable boolean):
     null or true, an email link is enough; false, in the app only. Members read it through their table-wide select;
@@ -418,7 +423,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     member who made it also gets `connect_to: {id, first_name}`; `connect_request` takes the source `event_invite`.
   - An invite to a member's address (same migration): `invite_people_to_event` invites a contact whose address
     `private.address_member` finds as that member, when that member can be found by email (`private.found_by_email`:
-    'anyone', or 'exact' with the email tick on), also on an event in the app only. The address counts as being linked
+    the "Find me by email" switch on, and not on 'nobody'), also on an event in the app only. The address counts as being linked
     (`private.invite_check_known`), every other verdict stands, and `event_invites.offline_id` (no grant; set null if the
     contact goes) keeps the contact it came from. `event_invites.by_address` (no grant) is true when only the address let the invite
     through (the inviter wasn't linked to them); those and guest invites share 200 a day, counted on that mark because
@@ -477,7 +482,7 @@ docs/app/i18n.js.
 - event_series.rev (migration `stale_form_save`) counts a series' changes as `events.rev` does (trigger `series_stale_save`), and an update from an older one is refused the same way, before any night is touched. A night rewritten by a series edit counts it as its own change. A change of host alone must never move it: `private.series_changed` would then remake the future nights under new ids.
 - series_regulars + edge function `reminders` (cron hourly, guarded by vault secret cron_secret) emails going/maybe RSVPs and regulars the day before. Needs the RESEND_API_KEY edge function secret.
 - Organizers can no longer change an event's host or business.
-- Who can find you (ticket 32): profiles.find_level is 'anyone' (directory and search), 'exact' (not listed; an exact @handle finds you) or 'nobody'. profiles.find_by_email is the switch "Find me by email" (new-look 104 part 2): an exact email finds you while it's on, unless you're on 'nobody' (private.found_by_email; find_member and event invites ask it). profiles.find_by_handle is no longer read and stays true. New members start on 'exact' with the switch off. The first-time profile form sends the choice; after that it's changed in Settings. profiles.searchable is kept equal to find_level = 'anyone' by a trigger until the old app stops writing it; search still also shows people you're connected to, have met, or have notes on.
+- Who can find you (ticket 32): profiles.find_level is 'anyone' (directory and search), 'exact' (not listed; an exact @handle finds you) or 'nobody'. profiles.find_by_email is the switch "Find me by email" (new-look 104 part 2): on, an event invite to your address is yours, and find_member finds you by an exact email, but only for someone who sees you in full: to a stranger the answer is the one for an address nobody has. Off, or on 'nobody', no email finds you (private.found_by_email). profiles.find_by_handle is no longer read and stays true. New members start on 'exact' with the switch off. The first-time profile form sends the choice; after that it's changed in Settings. profiles.searchable is kept equal to find_level = 'anyone' by a trigger until the old app stops writing it; search still also shows people you're connected to, have met, or have notes on.
 - Reading another member: `private.profile_view(viewer, target)` answers 'full' (your own row, anyone on 'anyone', or someone you're connected to), 'name' (any other living member) or nothing. The profiles read rule lets a row through only on 'full', and then only the columns members hold a grant on (never the four old answers, above). Elsewhere a name shows through `member_names(ids)` (members only, up to 200 ids: id, first and last name, picture). `find_member` keeps its exact matches to the levels.
 - Details beyond the name (ticket 53, `20261213213819_details_with_connections.sql`): every function that returns other members asks `private.sees_in_full(viewer, target)` (profile_view = 'full'; not callable by members) per row. Someone you can't see in full comes back with id, name and picture only: no handle, role, company, city, aka, business or email, however you came by them (saved, followed, a request, a list, a board, a business's contacts or inbox, an introduction). Your own notes, how-you-met and tags on them stay. Search (`search_all`, `search_v2`) never returns them; filters, sorts and facets treat their details as empty. Notes are never found by such a person's company, and show their name without a handle; notes for you, invites and a business's lists likewise. Screens link to them by id (`#/m/<id>`). A new function that returns people must do the same.
 

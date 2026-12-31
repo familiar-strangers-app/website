@@ -900,7 +900,8 @@ if j ->> 'invited' = '1' and j ->> 'guests' = '0' and exists (select 1 from publ
 then ok := ok + 1; else bad := bad || ' | invite a contact whose address is a member''s: not that member''s invite'; end if;""")
 add("  delete from public.event_invites where event_id = ev_h and profile_id = d;", "  update public.profiles set find_by_email = false where id = d;")
 # new-look 104: Dov on the first choice, with "Find me by email" off: no email finds him, and a contact with his address is
-# a guest. With it on, his address finds him. The @handle does either way
+# a guest. With it on, his address finds him, as Cal sees him in full. The @handle does either way. On the
+# middle choice, switch on, Cal isn't connected to him: his address finds nobody, like one that's nobody's
 step('find me by email, on the first choice', f"""{BACK}
 update public.profiles set find_level = 'anyone', find_by_email = false where id = d;
 {as_('cl_c')}
@@ -913,7 +914,11 @@ if j ->> 'invited' = '0' and j ->> 'guests' = '1' and not exists (select 1 from 
 then ok := ok + 1; else bad := bad || ' | find me by email, off: invited as a member'; end if;
 update public.profiles set find_by_email = true where id = d;
 {as_('cl_c')}
-if exists (select 1 from public.find_member(q => 'zzsmoke.dov@example.test') f where f.id = d) then ok := ok + 1; else bad := bad || ' | find me by email, on: not found'; end if;""")
+if exists (select 1 from public.find_member(q => 'zzsmoke.dov@example.test') f where f.id = d) then ok := ok + 1; else bad := bad || ' | find me by email, on: not found'; end if;
+{BACK}
+update public.profiles set find_level = 'exact' where id = d;
+{as_('cl_c')}
+if not exists (select 1 from public.find_member(q => 'zzsmoke.dov@example.test')) then ok := ok + 1; else bad := bad || ' | find me by email, on: an email finds someone a stranger does not see in full'; end if;""")
 add("  delete from public.guest_invites where event_id = ev_h and offline_id = tk;", "  update public.profiles set find_level = 'exact', find_by_email = false where id = d;")
 # ticket 46: the guest list belongs to the event, so Bea can delete her contact who is a guest, and the guest stays
 step('delete a contact on a guest list', f"""{as_('cl_b')}
@@ -1082,6 +1087,17 @@ select e.id into tk from public.events e where e.visibility = 'public' limit 1;
 if tk is not null then
   if public.public_event(tk) -> 'on_hold' = 'true' and public.public_event(tk) -> 'member' = 'false' then ok := ok + 1; else bad := bad || ' | public_event: not a page to look at, for someone on hold'; end if;
 end if;
+-- a private event: only that it is one, until they're going to it (hold_last_answers)
+if public.public_event(ev_h) -> 'private' = 'true' and not (public.public_event(ev_h) ? 'title') then ok := ok + 1; else bad := bad || ' | public_event: a private event, for someone on hold who is not going'; end if;
+begin
+  {BACK}
+  insert into public.event_invites (event_id, profile_id, invited_by, business_id) values (ev_h, d, b, bb) on conflict do nothing;
+  insert into public.rsvps (event_id, profile_id, status, visibility) values (ev_h, d, 'going', 'anonymous') on conflict (event_id, profile_id) do update set status = 'going';
+  {as_('cl_d')}
+  j := public.public_event(ev_h);
+  raise exception 'zzsmoke %', case when j ->> 'title' = 'Zzsmoke private dinner' and j -> 'private_going' = 'true' and j -> 'description' = 'null' then 'shown' else 'not shown' end;
+exception when others then if sqlerrm = 'zzsmoke shown' then ok := ok + 1; else bad := bad || ' | public_event: a private event, for someone on hold who is going: ' || sqlerrm; end if; end;
+{as_('cl_d')}
 begin perform public.guest_rsvp(gen_random_uuid(), 'going'); bad := bad || ' | guest_rsvp: someone on hold can answer';
 exception when sqlstate 'FS001' then ok := ok + 1; end;
 -- what others are told
@@ -1136,7 +1152,10 @@ begin
   {as_('cl_adm')}
   begin perform public.admin_account_close(d, zword || ' x'); bad := bad || ' | admin_account_close: a wrong name closed it';
   exception when sqlstate '22023' then ok := ok + 1; end;
-  if public.admin_account_close(d, zword) = '{{"state": "closed"}}' then ok := ok + 1; else bad := bad || ' | admin_account_close: not closed'; end if;
+  {BACK}
+  insert into public.email_blocks (email, reason) select lower(u.email), 'bounced' from auth.users u where u.id = d;   -- an address known not to work
+  {as_('cl_adm')}
+  if public.admin_account_close(d, '  ' || upper(zword)) = '{{"state": "closed", "email": "not_sent"}}' then ok := ok + 1; else bad := bad || ' | admin_account_close: not closed, or not said it can''t be emailed'; end if;
   if public.admin_account_close(d, zword) = '{{"state": "closed", "already": true}}' then ok := ok + 1; else bad := bad || ' | admin_account_close: again is not already'; end if;
   {BACK}
   if not exists (select 1 from auth.users where id = d) and exists (select 1 from public.profiles where id = d and deleted_at is not null)

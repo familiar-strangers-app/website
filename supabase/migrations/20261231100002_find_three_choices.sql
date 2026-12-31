@@ -4,16 +4,17 @@
 --   'anyone'   "Anyone on the app": in search and the directory, and by the exact @handle.
 --   'exact'    "Only people with my handle": by the exact @handle, always. Null reads as this.
 --   'nobody'   "Nobody": not in search, not by @handle, not by email.
--- profiles.find_by_email, the switch: someone who types the member's exact email (the sign-in one, or a confirmed work
---   one) finds them, on 'anyone' and 'exact' alike. With the switch off, or on 'nobody', no email does. The switch keeps
---   what the member set while 'nobody' is picked. Nobody's switch is changed here.
+-- profiles.find_by_email, the switch: on, the member's exact email (the sign-in one, or a confirmed work one) counts as
+--   theirs, on 'anyone' and 'exact' alike. Off, or on 'nobody', no email does. The switch keeps what the member set while
+--   'nobody' is picked. Nobody's switch is changed here. It never shows a member to someone who doesn't see them in full:
+--   typing an address tells a stranger nothing, the same as for an address nobody has.
 --
 -- What asks it
 --   * private.found_by_handle_off_hold: the @handle rule. private.found_by_handle is that and "not on hold", as it was.
 --   * private.found_by_email: the email rule. Inviting a contact whose address is a member's asks it, and find_member now
 --     does too.
---   * public.find_member(q): the same argument and answer. An exact email gives name, handle and picture only for someone
---     the caller doesn't see in full, as an exact @handle does. Nobody on hold is found. Blocks are as they were.
+--   * public.find_member(q): the same argument and answer. An exact email finds only someone the caller sees in full (as
+--     before), and now only with their switch on and not on hold. Everything else in it is as it was.
 --
 -- profiles.find_by_handle is no longer read by any rule, and the column stays. It reads true for every member. A copy of the
 --   app from before this still sends it: false with 'exact' means the third choice, so the row is saved as 'nobody'
@@ -40,7 +41,7 @@ $$;
 revoke all on function private.found_by_handle_off_hold(uuid, uuid), private.found_by_email(uuid) from public, anon, authenticated;
 comment on column public.profiles.find_level is 'Who can find you: anyone (directory and search), exact (only by an exact handle), nobody. Null reads as exact.';
 comment on column public.profiles.find_by_handle is 'No longer read: the choice exact always means the handle. True for every member.';
-comment on column public.profiles.find_by_email is 'The switch "Find me by email": an exact email finds this member, unless find_level is nobody. Null reads as off.';
+comment on column public.profiles.find_by_email is 'The switch "Find me by email": on, an exact email finds this member for someone who sees them in full, and an event invite to that address is theirs; never while find_level is nobody. Null reads as off.';
 
 -- ---------- 2. looking someone up ----------
 create or replace function public.find_member(q text)
@@ -51,15 +52,14 @@ declare uid uuid := auth.uid(); blk uuid[] := private.blocks_of(uid, false); s t
 begin
   if uid is null or not private.is_member() or length(s) < 2 then return; end if;   -- not a former member's token
   if s ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
-    -- exact email: only someone whose switch lets it; name, handle and picture only unless you can see them in full
+    -- exact email: only people you can already see in full, and only with their "Find me by email" on. To anyone else the
+    -- answer is the one for an address nobody has
     return query
-      select p.id, p.handle, p.first_name, p.last_name,
-        case when v.seen then p.aka end, p.avatar_path, case when v.seen then p.company end, case when v.seen then p.roles end,
-        case when v.seen then p.city end, 'email'::text
-      from profiles p join auth.users u on u.id = p.id cross join lateral (select private.profile_view(uid, p.id) = 'full' as seen) v
+      select p.id, p.handle, p.first_name, p.last_name, p.aka, p.avatar_path, p.company, p.roles, p.city, 'email'::text
+      from profiles p join auth.users u on u.id = p.id
       where p.id <> uid and p.deleting_at is null and not p.backoffice
         and (lower(u.email) = s or exists (select 1 from work_emails w where w.profile_id = p.id and lower(w.email) = s))
-        and private.found_by_email(p.id) and not private.on_hold(p.id)
+        and private.profile_view(uid, p.id) = 'full' and private.found_by_email(p.id) and not private.on_hold(p.id)
       limit 5;
     return;
   end if;
