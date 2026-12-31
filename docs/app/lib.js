@@ -4,8 +4,14 @@ import { nextMember, sameMember } from './db.js?v=20261231191820';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' },
+  global: { fetch: (...a) => fetch(...a).then(r => { noteTime(r); return r; }) }
 });
+// The database's clock, from the time on its last answer, so nothing has to trust this phone's. null when the browser can't
+// read that.
+let ahead = null;
+function noteTime(r) { try { const at = Date.parse(r.headers.get('date')); if (at) ahead = at - Date.now(); } catch (e) {} }
+export const serverTime = () => ahead === null ? null : Date.now() + ahead;
 
 // Who's signed in here, for a page a link opens, which can't wait: the session, null when nobody is, or undefined when
 // that isn't known within ms (a sign-in that has to be renewed, on a connection that can't). Until it's known, every

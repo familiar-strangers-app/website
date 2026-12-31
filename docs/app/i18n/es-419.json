@@ -3044,6 +3044,7 @@
   "away.details": "Los datos de {name} no están disponibles en este momento.",
   "away.notes": "Tus notas siguen aquí.",
   "ask.away": "Esta solicitud no está disponible en este momento.",
+  "ask.away_title": "Esta solicitud no está disponible en este momento",
   "hold.write": "Escríbenos",
   "hold.deleted_on": "Tu cuenta se eliminará el {date}",
   "hold.changed_mind": "¿Cambiaste de idea? Puedes conservarla hasta entonces. Seguirá en pausa.",

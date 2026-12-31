@@ -416,10 +416,18 @@ function untilAfter(until, first, firstDay, err) {
 let navNow = null, navIn = null;
 let asking = null;   // what an open card of yours asks (askOverCard); it ends with the navigation
 const addressNow = () => location.hash || '#/profile';
-// Something is being typed in it: then it stays as it is
-const typedBeneath = () => !!(leaveGuard && leaveGuard()) || [...app.querySelectorAll('main textarea, main .editor')].some(x => (x.value ?? x.textContent).trim());
+// Does a box on the page hold something the person put there and hasn't saved? Then the page stays as it is. Each box is
+// compared with what it held before it was first touched; `saved`, on a form, makes what's in it now the start.
+const boxHeld = x => ['checkbox', 'radio'].includes(x.type) ? x.checked : x.value ?? (x.textContent.trim() && x.innerHTML);
+const heldFirst = new WeakMap(), touched = new WeakSet(), BOXES = 'input,textarea,select,[contenteditable]';
+const boxIn = e => e.target.closest && e.target.closest(BOXES);
+['focusin', 'beforeinput'].forEach(on => document.addEventListener(on, e => { const x = boxIn(e); if (x && !touched.has(x)) heldFirst.set(x, boxHeld(x)); }, true));
+['input', 'change'].forEach(on => document.addEventListener(on, e => { const x = boxIn(e); if (!x) return; touched.add(x);
+  if (!heldFirst.has(x)) heldFirst.set(x, ['checkbox', 'radio'].includes(x.type) ? !x.checked : x.defaultValue ?? ''); }, true));   // never focused: a switch in Safari
+document.addEventListener('saved', e => { if (e.target.querySelectorAll) e.target.querySelectorAll(BOXES).forEach(x => heldFirst.set(x, boxHeld(x))); }, true);
+const typedBeneath = () => !!(leaveGuard && leaveGuard()) || [...app.querySelectorAll(BOXES)].some(x => touched.has(x) && boxHeld(x) !== heldFirst.get(x));
 // The page a card is over: { nav, at: its address, crossed: the window has been narrower than a pop-up needs since,
-// old: an answer given over the card (asks.js) put it out of date, so it's read again as the card closes }. Answers
+// old: a request that came up over the card (asks.js) put it out of date, so it's read again as the card closes }. Answers
 // it for a card's address, and for the page's own address when the card is closing and the page is there to go back to.
 function beneath() {
   if (!navNow || !session || !me || held || closed) return null;
@@ -1977,9 +1985,9 @@ function askOverCard(nav) {
     emails: s => sb.rpc('contact_emails').abortSignal(s),
     accept: (a, bad) => acceptAsk(a.connection_id, a.person.id, said(bad)),
     notNow: (a, bad) => notNowAsk(a.connection_id, said(bad)),
-    connect: p => askToConnect(p.id, callName(p), { box: true }),
-    note: p => conversationsBlock({ kind: 'member', id: p.id }, true),
-    changed: () => { if (nav.base) nav.base.old = true; }, late: sayConnected });
+    connect: (p, still) => askToConnect(p.id, callName(p), { box: true, still }),
+    note: (p, still) => conversationsBlock({ kind: 'member', id: p.id }, true, still),
+    changed: () => { if (nav.base) nav.base.old = true; } });
 }
 
 // Your cards: personal, plus one per work email. Each has its own code; making a new one only stops that card's old link.
@@ -2306,7 +2314,9 @@ async function whenPicker(c, self) {
 
 // Your notes about a person, business or event. Private to you.
 // open: with its form already open (Add a note, on the screen after a scan)
-async function conversationsBlock(self, open) {
+// still: false once the box's own place has gone (a sheet that closed), and then its late answers say nothing
+async function conversationsBlock(self, open, still = () => true) {
+  const oops = e => still() ? fail(e) : console.error(e);
   const box = h('div', { class: 'convs' });
   const { data: links } = await sb.from('conversation_links').select('conversation_id,pinned_at').eq('kind', self.kind).eq('target', self.id);
   const ids = [...new Set((links || []).map(l => l.conversation_id))];
@@ -2324,7 +2334,7 @@ async function conversationsBlock(self, open) {
     evIds.length ? sb.from('events').select('id,title').in('id', evIds) : { data: [] },
     logIds.length ? sb.from('my_log_events').select('id,name').in('id', logIds) : { data: [] }]);
   const evBy = Object.fromEntries((evs || []).map(e => [e.id, e])), logBy = Object.fromEntries((logs || []).map(l => [l.id, l]));
-  const refresh = async () => box.replaceWith(await conversationsBlock(self));
+  const refresh = async () => box.replaceWith(await conversationsBlock(self, false, still));
 
   const convForm = async c => {
     const ed = noteEditor(c ? c.body : '');
@@ -2338,14 +2348,14 @@ async function conversationsBlock(self, open) {
       let cid = c && c.id;
       if (c) {
         const { error } = await sb.from('conversations').update(Object.assign(row, { updated_at: new Date().toISOString() })).eq('id', c.id);
-        if (error) return fail(error);
+        if (error) return oops(error);
         // mentions you took out stop pointing here
         const now = new Set(noteLinks(body).map(l => l.kind + l.target));
         for (const l of noteLinks(c.body)) if (!now.has(l.kind + l.target) && !(l.kind === self.kind && l.target === self.id))
           await sb.from('conversation_links').delete().eq('conversation_id', c.id).eq('kind', l.kind).eq('target', l.target);
       } else {
         const { data, error } = await sb.from('conversations').insert(Object.assign(row, { owner: me.id })).select('id').single();
-        if (error) return fail(error); track('conversation_add');
+        if (error) return oops(error); track('conversation_add');
         cid = data.id;
       }
       const want = [...noteLinks(body), { kind: self.kind, target: self.id }];
@@ -2355,14 +2365,14 @@ async function conversationsBlock(self, open) {
       const rows = want.filter(l => { const k = l.kind + l.target; if (seen.has(k)) return false; seen.add(k); return true; })
         .map(l => ({ conversation_id: cid, owner: me.id, kind: l.kind, target: l.target }));
       const { error: lerr } = await sb.from('conversation_links').upsert(rows, { onConflict: 'conversation_id,kind,target', ignoreDuplicates: true });
-      if (lerr) return fail(lerr);
-      flash(t('common.saved')); refresh();
+      if (lerr) return oops(lerr);
+      if (still()) { flash(t('common.saved')); refresh(); }
     } }, ed, when, err,
       h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'common.save' }),
         h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: refresh }),
         c ? h('button', { type: 'button', class: 'link', i18n: 'common.delete', onclick: async () => {
           if (!confirm(t('notes.delete_confirm'))) return;
-          const { error } = await sb.from('conversations').delete().eq('id', c.id); if (error) return fail(error); refresh(); } }) : null));
+          const { error } = await sb.from('conversations').delete().eq('id', c.id); if (error) return oops(error); refresh(); } }) : null));
     setTimeout(() => land(ed), 0);
     return form;
   };
@@ -2375,7 +2385,7 @@ async function conversationsBlock(self, open) {
     const pinnable = ids.includes(c.id);
     const pin = async on => {
       const { error } = await sb.rpc('note_pin', { p_conversation: c.id, p_kind: self.kind, p_target: self.id, p_on: on });
-      if (error) return fail(error); track(on ? 'note_pin' : 'note_unpin'); refresh(); };
+      if (error) return oops(error); track(on ? 'note_pin' : 'note_unpin'); refresh(); };
     const el = h('article', { class: 'conv' + (pinned ? ' pinnednote' : '') },
       h('div', { class: 'convhead' },
         h('p', {}, pinned ? h('span', { class: 'pinlabel' }, icon('pin', 14), h('span', { i18n: 'notes.main' })) : null,
@@ -2385,7 +2395,7 @@ async function conversationsBlock(self, open) {
           pinnable ? { label: t(pinned ? 'notes.unpin' : 'notes.pin'), icon: 'pin', onclick: () => pin(!pinned) } : null,
           { label: t('common.delete'), danger: true, onclick: async () => {
             if (!confirm(t('notes.delete_confirm'))) return;
-            const { error } = await sb.from('conversations').delete().eq('id', c.id); if (error) return fail(error); refresh(); } }], t('notes.more'))),
+            const { error } = await sb.from('conversations').delete().eq('id', c.id); if (error) return oops(error); refresh(); } }], t('notes.more'))),
       h('div', { class: 'note' }, renderNote(c.body)));
     return el;
   };
@@ -2633,8 +2643,12 @@ function saidInstead(btn, cls, got, name) {
 // says where the button stood; null when nothing was sent, and then it has said why. box and look: as unblockDialog's.
 // With box, a wait is answered too, for waitBox: { until, … }.
 const passing = (words, bad) => flash(words, bad ? 'bad long' : 'ok', bad ? 6000 : undefined);
-async function askToConnect(id, name, { box, look } = {}) {
+async function askToConnect(id, name, { box, look, still = () => true } = {}) {
   const { data, error } = await sb.rpc('connect_request', { p_member: id, p_message: null, p_source: 'app' }), st = data && data.state;
+  if (!still()) {   // where it was pressed has gone: it stands, and nothing is said
+    if (!error && !['wait', 'unavailable', 'blocked'].includes(st)) track('connect_request');
+    return null;
+  }
   if (error) { connectFailed(error, name); return null; }
   if (st === 'wait') { if (box) return data; waitDialog(name, data); return null; }
   if (st === 'unavailable') return st;

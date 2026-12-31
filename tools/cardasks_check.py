@@ -63,7 +63,7 @@ with sync_playwright() as p:
     check('nothing waiting: the card, and no sheet', pg.locator(SHEET).count() == 0 and checks(pg) >= 1)
     n = checks(pg); go(pg, 20000); d = checks(pg) - n
     check('a check every four seconds', d == 5, d)
-    comes(pg, ask(at=ago(hours=9)))   # sent_at far from this phone's clock: it's new all the same
+    comes(pg, ask())
     go(pg, 4500); m = text(pg)
     check('the scan comes up, as drawn', all(x in m for x in ['Just scanned your code', 'Connect with Lee?', 'Lee Ward', '@leeward', 'Booker · Wellington', 'You’ll both see what the other shares.', 'Accept', 'Not now', 'Lee isn’t told if you press Not now.']), m)
     check('nothing on it that leads nowhere', 'comfortable' not in m)
@@ -197,7 +197,67 @@ with sync_playwright() as p:
         check('closed after Accept: Contacts as it now is', pg.locator('.showdlg').count() == 0 and pg.url.endswith('#/contacts') and pg.locator('.reqrow').count() == 0 and pg.locator('main .contacts7c').count() == 1, pg.url)
         pg.evaluate("document.querySelector('main').dataset.same = '1'; location.hash = '#/card'"); go(pg, 2500); pg.locator('.showtop a.iconbtn').click(); go(pg, 1000)
         check('closed with nobody accepted: the page as it was', pg.evaluate("document.querySelector('main').dataset.same") == '1'); c.close()
-        c, pg = opened(mock([ask()]), '#/contacts'); pg.evaluate("document.querySelector('main').append(Object.assign(document.createElement('textarea'), { value: 'half a note' })); location.hash = '#/card'"); go(pg, 2500); press(pg, 'Accept'); press(pg, 'Done'); pg.locator('.showtop a.iconbtn').click(); go(pg, 1500)
+        c, pg = opened(mock([ask()]), '#/contacts'); pg.evaluate("document.querySelector('main').append(document.createElement('textarea'))"); pg.locator('main > textarea').click(); pg.keyboard.type('half a note'); pg.evaluate("location.hash = '#/card'"); go(pg, 2500); press(pg, 'Accept'); press(pg, 'Done'); pg.locator('.showtop a.iconbtn').click(); go(pg, 1500)
         check('but never over something being typed', pg.locator('main > textarea').count() == 1); c.close()
+
+    # ---------- a late answer belongs to the sheet it was pressed on ----------
+    two = lambda: mock([ask(), ask(ANA, ago(seconds=2))])
+    def closed_early(slow):   # Lee's has gone; Ask to connect, then Close before the answer: Ana's is up
+        c, pg = opened(two(), init='window.__rpcSlow = ' + json.dumps(slow) + ';'); goes(pg, 'c-u3'); go(pg, 5000)
+        press(pg, 'Ask to connect', ms=300); press(pg, 'Close', ms=300); return c, pg
+    c, pg = closed_early({'connect_request': 4000}); before = text(pg); go(pg, 5000)
+    check('asked, then closed before the answer: the next one stays up, and nothing is said about the last', 'Connect with Ana?' in before and 'Connect with Ana?' in text(pg) and 'Lee' not in text(pg) and pg.locator('.flash').count() == 0 and len(calls(pg, 'connect_request')) == 1, text(pg))
+    press(pg, 'Accept'); check('and Accept is the next one’s own', 'You and Ana are connected' in text(pg), text(pg)); c.close()
+    for fails, what in [({'code': 'XX', 'message': 'no'}, 'failing'), ({'code': 'FS429', 'message': 'limit'}, 'at the day’s limit')]:
+        c, pg = closed_early({'connect_request': 4000, 'connection_accept': 7000}); pg.evaluate("e => { window.__rpcError = { connect_request: e }; }", fails)
+        press(pg, 'Accept', ms=4500)
+        check('the last one’s, ' + what + ', leaves the next one’s press down and says nothing', 'Connect with Ana?' in text(pg) and pg.locator(SHEET + ' [aria-busy]').count() == 1 and pg.locator('.flash').count() == 0 and pg.locator('dialog.reqlimitdlg').count() == 0, text(pg))
+        pg.locator(SHEET).get_by_role('button', name='Not now', exact=True).click(); go(pg, 6000)
+        check('so it’s answered once', not calls(pg, 'connection_decline') and 'You and Ana are connected' in text(pg), text(pg)); c.close()
+    c, pg = opened(two(), init='window.__rpcSlow = { contact_emails: 4000 };'); press(pg, 'Accept'); press(pg, 'Done', ms=300); press(pg, 'Accept', ms=600)
+    m = text(pg); go(pg, 2500); check('an email that comes late isn’t shown for the next person', 'You and Ana are connected' in m and 'lee@' not in text(pg), text(pg)); go(pg, 4000)
+    check('whose own then comes', 'ana@post.example' in text(pg) and 'lee@' not in text(pg), text(pg)); c.close()
+
+    # ---------- how old a scan is ----------
+    c, pg = opened(mock(), init="window.__rpcFailIf = n => n === 'asks_for_me' && !!window.__down;"); pg.evaluate('window.__down = true'); go(pg, 40000); pg.clock.fast_forward(3 * 3600 * 1000); go(pg, 1000)
+    comes(pg, ask(at=(T0 + datetime.timedelta(minutes=5)).isoformat())); pg.evaluate('window.__down = false'); go(pg, 31000)
+    check('checks that failed for hours, then worked: an old scan isn’t “just scanned”', pg.locator(SHEET).count() == 0, text(pg)); c.close()
+    answer = lambda pg, at: pg.evaluate("async at => { if (!window.__client?.global?.fetch) return; const was = window.fetch; window.fetch = async () => new Response('[]', { headers: { date: new Date(at).toUTCString() } }); await window.__client.global.fetch('/'); window.fetch = was; }", at.isoformat())
+    for ahead, what in [(10, 'slow'), (-10, 'fast')]:
+        real = T0 + datetime.timedelta(minutes=ahead)
+        c, pg = opened(mock()); answer(pg, real); comes(pg, ask(at=(real - datetime.timedelta(seconds=5)).isoformat())); go(pg, 5000)
+        check(f'a phone’s clock ten minutes {what}: a scan still comes up, by the time on the answers', 'Connect with Lee?' in text(pg), text(pg)); c.close()
+        c, pg = opened(mock()); answer(pg, real); comes(pg, ask(at=(real - datetime.timedelta(minutes=8)).isoformat())); go(pg, 5000)
+        check(f'and ten minutes {what}, an eight-minute-old one doesn’t', pg.locator(SHEET).count() == 0, text(pg)); c.close()
+    c, pg = opened(mock([ask(at=(T0 + datetime.timedelta(minutes=10)).isoformat()), ask(ANA, (T0 + datetime.timedelta(minutes=3)).isoformat())]))
+    check('no time on the answers, and a slow phone: the latest scan comes up, and one seven minutes older doesn’t', 'Connect with Lee?' in text(pg), text(pg)); press(pg, 'Not now'); check('(only that one)', pg.locator(SHEET).count() == 0, text(pg)); c.close()
+
+    # ---------- a started note, and Escape again and again ----------
+    c, pg = opened(mock([ask()])); press(pg, 'Accept'); press(pg, 'Add a note'); pg.keyboard.type('Met at the bar'); kept = []
+    for _ in range(7): pg.keyboard.press('Escape'); go(pg, 300); kept.append(pg.locator(SHEET + ' .editor').count() and pg.locator(SHEET + ' .editor').inner_text().strip())
+    check('Escape seven times: the note is still there', kept == ['Met at the bar'] * 7, kept)
+    pg.evaluate(f"document.querySelector('{SHEET}').close()"); go(pg, 300)
+    check('closed by the browser itself: it’s back, asking', pg.locator(SHEET + ' .editor').count() == 1 and pg.locator('dialog.notelost').count() == 1, text(pg)); c.close()
+
+    # ---------- the page behind ----------
+    if WIDE:
+        shut = lambda pg: (pg.locator('.showtop a.iconbtn').click(), go(pg, 2500))
+        def behind(how):   # Contacts, drawn before the scan
+            c, pg = opened(mock([dict(ask(ANA), status='accepted', accepted_at=ago(days=3))]), '#/contacts'); had = pg.locator('.reqrow').count()
+            pg.evaluate("location.hash = '#/card'"); go(pg, 2500); comes(pg, ask()); go(pg, 5000); how(pg); shut(pg); n = pg.locator('.reqrow').count(); c.close(); return had, n
+        got = behind(lambda pg: (pg.keyboard.press('Escape'), go(pg, 600))); check('an ask closed with Escape: Contacts has it once the card closes', got == (0, 1), got)
+        c, pg = opened(mock([ask()]), '#/contacts'); had = pg.locator('.reqrow').count(); pg.evaluate("location.hash = '#/card'"); go(pg, 2500); goes(pg, 'c-u3'); go(pg, 5000); said = 'no longer available' in text(pg); press(pg, 'Close'); shut(pg)
+        check('one a check found gone: Contacts doesn’t have it once the card closes', had == 1 and said and pg.locator('.reqrow').count() == 0, (had, said, pg.locator('.reqrow').count())); c.close()
+        ana = dict(ask(ANA), status='accepted', accepted_at=ago(days=3)); held = lambda pg: pg.evaluate("[...document.querySelectorAll('main input')].map(x => x.value)")
+        for n, box in enumerate(['How we met', 'a tag']):
+            for name in ['Accept', 'Not now']:
+                c, pg = opened(mock([ask(), ana]), '#/m/ana'); go(pg, 2000); pg.locator('main button:visible').filter(has_text='Add').first.click(); go(pg, 800)
+                pg.locator('main input:visible').nth(n).click(); pg.keyboard.type('hello there'); go(pg, 300); pg.evaluate("location.hash = '#/card'"); go(pg, 2500)
+                press(pg, name)
+                if name == 'Accept': press(pg, 'Done')
+                shut(pg); check(f'{box}, typed and not saved, is still there after {name}', 'hello there' in held(pg), held(pg)); c.close()
+        c, pg = opened(mock([ask(), ana]), '#/m/ana'); go(pg, 2000); pg.locator('main button:visible').filter(has_text='Add').first.click(); go(pg, 800); pg.locator('main input:visible').first.click(); pg.keyboard.type('x'); pg.keyboard.press('Backspace')
+        pg.evaluate("document.querySelector('main').dataset.same = '1'; location.hash = '#/card'"); go(pg, 2500); press(pg, 'Not now'); shut(pg)
+        check('a box put back to what it was holds nothing up: the page is read again', pg.evaluate("document.querySelector('main').dataset.same") is None); c.close()
     b.close()
 print('errors:', errs)
