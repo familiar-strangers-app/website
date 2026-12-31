@@ -37,7 +37,7 @@ SIGNED_IN = {
     '#/profile/cities': ['#/profile/cities', ['profileCitiesView', False]],
     '#/profile/cities/add': ['#/profile/cities/add', ['profileCitiesView', True]],
     '#/profile/birthday': ['#/profile/birthday', ['profileReadView', 'birthday']],
-    '#/notes': ['#/notes', ['notesView']],
+    '#/notes': ['#/notes', ['inboxView']],
     '#/contacts': ['#/contacts', ['contactsView', None]],
     '#/contacts/on_app': ['#/contacts/on_app', ['contactsView', 'on_app']],
     '#/contacts/everyone': ['#/contacts/everyone', ['contactsView', 'everyone']],

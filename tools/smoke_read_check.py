@@ -195,11 +195,15 @@ try:
     r = smoke(tree('cards', {'a.js': "const x = 1;\n"}))
     check("connect_by_card: checked with its arguments though no screen calls it now",
           r.returncode == 0 and "('connect_by_card',array['p_face','p_handle','p_tag','p_token']::text[],false)" in r.stdout, [r.returncode, r.stderr])
-    check('the inbox: its calls are checked with their arguments though no screen calls them yet',
+    check('the inbox: p_for, the welcome, and the calls older apps still make are checked though no screen here makes them',
           "('inbox_page',array['p_before','p_before_id','p_for','p_limit','p_tab','p_types']::text[],false)" in r.stdout
-          and all(f"('{f}',array[{a}]::text[],false)" in r.stdout for f, a in (('inbox_count', ''), ('inbox_read', "'p_id'"), ('inbox_done', "'p_id','p_on'"), ('inbox_welcome', ''))), [r.returncode, r.stderr])
-    r = smoke(tree('seen', {'boards.js': "await sb.rpc('notifications_seen', all ? { p_all: true } : undefined);\n"
-                                     "await inviteToBoard(x ? { p_board: 1 } : { p_board: 2 });\n"}))
+          and all(f"('{f}',array[{a}]::text[],false)" in r.stdout for f, a in (('inbox_welcome', ''), ('my_notifications', "'lim','p_all'"), ('my_notification_count', "'p_all'"),
+                                                                              ('notifications_seen', "'p_all'"), ('notifications_seen', ''))), [r.returncode, r.stderr])
+    r = smoke(tree('inbox', {'inbox.js': open('docs/app/inbox.js', encoding='utf-8').read()}))
+    check("the inbox: its page's own calls are read, with their arguments",
+          r.returncode == 0 and all(f"('{f}',array[{a}]::text[],false)" in r.stdout for f, a in (('inbox_page', "'p_before','p_before_id','p_limit','p_tab','p_types'"), ('inbox_count', ''), ('inbox_read', "'p_id'"),
+                                                                                                ('inbox_done', "'p_id','p_on'"))), [r.returncode, r.stderr])
+    r = smoke(tree('seen', {'boards.js': "await inviteToBoard(x ? { p_board: 1 } : { p_board: 2 });\n"}))
     check('notifications_seen: both argument lists kept by hand are checked (p_all, and none)',
           r.returncode == 0 and "('notifications_seen',array['p_all']::text[],false)" in r.stdout
           and "('notifications_seen',array[]::text[],false)" in r.stdout, [r.returncode, r.stderr])

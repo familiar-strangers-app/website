@@ -8,7 +8,8 @@ import { placePicker } from './places.js?v=20270101090901';
 import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20270101090901';
 import { graph, cityHeat, rsvpChart } from './network.js?v=20270101090901';
 import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20270101090901';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270101090901';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270101090901';
+import { initInbox, inboxView, inboxNumber, countInbox } from './inbox.js?v=20270101090901';
 import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270101090901';
 import { businessWireSection } from './wire_biz.js?v=20270101090901';
 import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270101090901';
@@ -38,7 +39,6 @@ let privLoaded = false;
 let isAdmin = false;  // admin, with the authenticator code entered (the database decides)
 const NOT_ADMIN = { listed: false, unlocked: false, staff: false, backoffice: false };
 let adm = NOT_ADMIN;   // admin_status(): on the list, code entered, staff, office account
-let unseenNotes = 0;   // in-app notes not yet seen, for the menu
 
 // Every profile column members may read (the QR token is kept secret)
 const PROFILE_COLS = 'id,handle,first_name,last_name,city,city_id,country_code,roles,role_id,company,linkedin,locale,auto_accept,searchable,find_level,find_by_email,aka,avatar_path,card_photo,pass_on,deleting_at,created_at,updated_at';
@@ -179,15 +179,23 @@ function sidebar() {
     ...(kind === 'admin' ? adminMenu() : kind === 'biz' ? bizMenu(openBiz()) : memberMenu()));
 }
 
+// What hasn't been read in the inbox's Priority, beside Inbox and as a dot on the phone's menu button (inbox.js counts)
+const inboxCount = () => inboxNumber() ? h('span', { class: 'navcount', text: String(inboxNumber()), 'aria-label': t('inbox.unread', { count: inboxNumber() }) }) : null;
+const menuDot = () => fbNotice || inboxNumber() ? h('span', { class: 'navdot', 'aria-hidden': 'true' }) : null;
+function inboxShown() {
+  const a = document.querySelector('#side a[href="#/notes"]'), b = document.querySelector('.mbar button.menu');
+  if (a) { a.querySelectorAll('.navcount').forEach(x => x.remove()); a.append(inboxCount() || ''); }
+  if (b) { b.querySelectorAll('.navdot').forEach(x => x.remove()); b.append(menuDot() || ''); }
+}
+
 // The member's own menu. One item is black: a business's page and the Businesses view light Businesses, every other page
 // about your contacts and lists lights Contacts.
 function memberMenu() {
   const [r, arg] = route();
   const section = r === 'contacts' && arg === 'businesses' ? 'businesses' : { b: 'businesses', lists: 'contacts', event: 'events', log: 'events', series: 'events', person: 'contacts', m: 'contacts', network: 'contacts', following: 'contacts', card: 'profile', post: 'boards', '': 'profile' }[r] || r;
   const item = (key, to, ic, extra) => navItem('#/' + to, key, ic, section === (to === 'contacts/businesses' ? 'businesses' : to), extra);
-  const count = unseenNotes ? h('span', { class: 'navcount', text: String(unseenNotes), 'aria-label': t('notes_page.unseen', { count: unseenNotes }) }) : null;
   return [navSearch(),
-    navNav(...navGroup('nav.g_you', item('nav.profile', 'profile', 'profile'), navBiz(), item('nav.notes', 'notes', 'bell', count)),
+    navNav(...navGroup('nav.g_you', item('nav.profile', 'profile', 'profile'), navBiz(), item('inbox.heading', 'notes', 'inbox', inboxCount())),
       ...navGroup('nav.g_network', item('nav.contacts', 'contacts', 'contacts'), item('nav.businesses', 'contacts/businesses', 'building')),
       ...navGroup('nav.g_whats_on', item('nav.events', 'events', 'events'), item('nav.boards', 'boards', 'boards'), item('nav.wire', 'wire', 'wire'))),
     h('div', { class: 'side-foot' }, navHelp(),
@@ -245,7 +253,7 @@ function adminMenu() {
 function phoneBar() {
   const kind = menuKind(), o = kind === 'biz' ? openBiz() : null;
   return h('div', { class: 'mbar' },
-    h('button', { class: 'menu', 'aria-label': t('nav.menu'), onclick: openDrawer }, icon('menu', 20), fbNotice || unseenNotes ? h('span', { class: 'navdot', 'aria-hidden': 'true' }) : null),
+    h('button', { class: 'menu', 'aria-label': t('nav.menu'), onclick: openDrawer }, icon('menu', 20), menuDot()),
     kind === 'admin' ? h('a', { href: '#/admin', class: 'mbar-label', i18n: 'nav.admin' })
       : o ? h('a', { href: '#/b/' + o.b.handle + '/manage', class: 'mbar-biz' }, navLogo(o.b, 'nav-logo'), h('strong', { text: o.b.name }))
       : h('a', { href: '#/profile', class: 'dymo small' }, t('app.title')),
@@ -6801,7 +6809,7 @@ function businessTeamView(b, team, people, offices, handle) {
           if (ok) again(); } })] : null);
   }));
   // Ticket 12: nobody goes on the team without saying yes. The admin invites with a proposed role; the member answers in
-  // Updates. Invites still waiting are listed with Withdraw invite.
+  // the inbox. Invites still waiting are listed with Withdraw invite.
   const th = h('input', { placeholder: '@handle', maxlength: 31 }), tt = h('input', { maxlength: 120, placeholder: t('biz.title') });
   let adding = false;   // one invite at a time
   const said = { invited: ['team.invite_sent', 'ok'], waiting: ['team.invite_already', 'bad'], on_team: ['team.invite_on_team', 'bad'],
@@ -7752,24 +7760,9 @@ function goTo(to) {
   return location.hash !== was;
 }
 
-// The menu's count of unseen notes. Checked on each page, never blocking it; at most once every 30 seconds.
-let noteCheckedAt = 0;
-async function refreshNoteCount() {
-  if (Date.now() - noteCheckedAt < 30000) return;
-  noteCheckedAt = Date.now();
-  let { data, error } = await sb.rpc('my_notification_count', { p_all: true });   // p_all: holiday_over notes too
-  if (noSuchFn(error)) ({ data, error } = await sb.rpc('my_notification_count'));   // a database from before them
-  if (error || data === unseenNotes) return;
-  setNoteCount(data || 0);
-}
-function setNoteCount(n) {
-  unseenNotes = n;
-  const side = document.getElementById('side');
-  if (side) side.querySelectorAll('a[href="#/notes"] .navcount').forEach(x => x.remove());
-  const a = side && side.querySelector('a[href="#/notes"]');
-  if (a && n) a.append(h('span', { class: 'navcount', text: String(n), 'aria-label': t('notes_page.unseen', { count: n }) }));
-}
-initBoards({ here, fail, flash, me: () => me, isAdmin: () => isAdmin, noteCount: n => { noteCheckedAt = Date.now(); setNoteCount(n); } });
+initBoards({ here, fail, flash, me: () => me, isAdmin: () => isAdmin });
+initInbox({ here, flash, shown: inboxShown });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && me && !held && !closed) countInbox(true); });
 initWire({ here, fail, flash, me: () => me, newPromo: () => startButton('promo') });
 initWireSender({ here, fail, flash, me: () => me });
 initWireEditor({ here, fail, flash, me: () => me });
@@ -7832,7 +7825,7 @@ const ROUTES = [
   { path: 'boards/:id/:post?', view: p => boardView(p.id, p.post) },
   { path: 'boards', view: () => boardsView() },
   { path: 'post/:id/:reply?', view: p => boardPostView(p.id, p.reply) },
-  { path: 'notes', view: () => notesView() },
+  { path: 'notes', view: () => inboxView() },
   { path: 'wire/edit/:a?/:b?', view: p => wireEditView(p.a, p.b) },
   { path: 'wire/claim/:a?/:b?', view: p => wireClaimView(p.a, p.b) },
   { path: 'wire/p/:a?/:b?/:c?', view: p => wirePromoView(p.a, p.b, p.c) },
@@ -7992,7 +7985,7 @@ async function render() {
     if (adm.backoffice && Date.now() - reportsAt > 30000) readOpenReports();
   }
   track('view', r === 'event' || r === 'b' ? arg : null);   // event and business pages say which; member pages never do
-  if (me) refreshNoteCount();
+  if (me) countInbox();
   if (me && !adm.backoffice && (myBiz === null || Date.now() - myBizAt > 60000)) refreshMyBiz();   // My businesses in the menu, never blocking the page
   if (!(r === 'contacts' && arg === 'businesses')) dropDetour();   // left the make-a-business form: the way back to a new event or promo goes (ticket 11)
   return nav.run(() => hit ? row.view(hit.p) : notFoundView());

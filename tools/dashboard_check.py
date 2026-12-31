@@ -147,7 +147,7 @@ with sync_playwright() as p:
     check('the "+" is at least 44 by 44 to tap', box.get('width', 0) >= 44 and box.get('height', 0) >= 44, box)
     check('no full "+ Add a business" line', side(pg).locator('a.navbiz-add').count() == 0)
     order = side(pg).evaluate("n => [...n.querySelectorAll('a.nav-item')].map(a => a.getAttribute('href'))")
-    check('under Profile, before Updates', order[:3] == ['#/profile', '#/b/northside/manage', '#/notes'], order)
+    check('under Profile, before Inbox', order[:3] == ['#/profile', '#/b/northside/manage', '#/notes'], order)
     ctx.close()
 
     # 4. Five businesses: three show, the rest fold

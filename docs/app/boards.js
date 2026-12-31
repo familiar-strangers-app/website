@@ -1,8 +1,8 @@
 // Boards (roadmap step 4) and member roles (step 3): the boards list, a board, a thread, a new post,
-// the moderator's page, in-app notes and the admin roles page.
+// the moderator's page and the admin roles page.
 // Boards are private to their members. Everything goes through the board_* functions; the database checks who
 // may do what, so these screens only hide buttons that would be refused anyway.
-import { sb, h, field, hintFor, fullName, isFormer, goneHandle, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20270101090901';
+import { sb, h, field, hintFor, fullName, isFormer, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20270101090901';
 import { t, formatDate } from './i18n.js?v=20270101090901';
 import { avatar } from './media.js?v=20270101090901';
 import { renderNote, plainNote, noteEditor } from './notes.js?v=20270101090901';
@@ -730,77 +730,6 @@ export async function boardLibraryView() {
     h('p', { class: 'hint', i18n: 'library.intro' }),
     h('div', { class: 'libfilters' }, qf, boardSel), what, count, list, more));
   load(true);
-}
-
-// ---------- in-app notes ----------
-export async function notesView() {
-  const nav = ctx.here(), { page } = nav;
-  loading(page);
-  // p_all: 'holiday_over' notes too (batch 3). A database from before them doesn't know p_all: ask as before.
-  let { data, error } = await rpc('my_notifications', { lim: 60, p_all: true });
-  const all = !noSuchFn(error);
-  if (!all) ({ data, error } = await rpc('my_notifications', { lim: 60 }));
-  if (error) return ctx.fail(error);
-  const items = data || [];
-  // Ticket 12: invites to a business's team still waiting are listed at the top, from my_team_invites, so one is
-  // reachable even when its note is older than the 60 notes above. Accept or Decline there; the notes are only text.
-  // A failed read says so with Try again, never an empty list.
-  const invites = h('div', { class: 'teaminvites' });
-  const answer = inv => {
-    const box = h('div', { class: 'row teamanswer' });
-    const go = accept => async () => {
-      box.querySelectorAll('button').forEach(b => { b.disabled = true; });
-      const { data: d, error: e } = await sb.rpc('team_invite_answer', { p_invite: inv.id, p_accept: accept });
-      if (e) { box.querySelectorAll('button').forEach(b => { b.disabled = false; }); return ctx.fail(e); }
-      const st = (d || {}).status;
-      box.replaceChildren(h('span', { class: 'hint', text: st === 'accepted' ? t('team.accepted', { business: inv.business })
-        : st === 'declined' ? t('team.declined') : t('team.gone') }));
-      if (st === 'accepted') track('team_invite_accepted'); else if (st === 'declined') track('team_invite_declined');
-    };
-    box.append(h('button', { type: 'button', class: 'btn small teamaccept', i18n: 'team.accept', onclick: go(true) }),
-      h('button', { type: 'button', class: 'btn small ghost teamdecline', i18n: 'team.decline', onclick: go(false) }));
-    return box;
-  };
-  const loadInvites = async () => {
-    const r = await rpc('my_team_invites');   // tried twice
-    if (r.error && noSuchFn(r.error)) return invites.replaceChildren();   // a database from before team invites
-    if (r.error) {
-      console.error(r.error);
-      return invites.replaceChildren(h('div', { class: 'listsfailed teaminvitesfailed', role: 'alert' }, h('p', { class: 'typed', i18n: 'team.invites_failed' }),
-        h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => { invites.replaceChildren(); loadInvites(); } })));
-    }
-    const list = r.data || [];
-    invites.replaceChildren(...(list.length ? [h('h2', { i18n: 'team.invites_heading' }), h('ul', { class: 'plain notelist teaminvitelist' }, list.map(inv => {
-      const role = (inv.title || '').trim();
-      return h('li', { class: 'contact', 'data-invite': inv.id },
-        h('a', { href: inv.business_handle ? '#/b/' + inv.business_handle : '#/notes',
-          text: role ? t('notes_page.team_invite_as', { business: inv.business, role }) : t('notes_page.team_invite', { business: inv.business }) }),
-        h('div', { class: 'hint', text: formatDate(inv.created_at) }), answer(inv));
-    }))] : []));
-  };
-  const link = n => n.kind === 'team_invite' ? (n.business_handle ? '#/b/' + n.business_handle : '#/notes') : n.kind === 'holiday_over' ? (n.business_handle ? '#/b/' + n.business_handle : '#/settings')
-    : n.kind === 'wire_cover_due' ? '#/admin/wire/cover' : (n.kind === 'business_mention' || n.kind === 'business_claim') && n.business_handle ? '#/b/' + n.business_handle + '/inbox' : n.post_id ? '#/post/' + n.post_id + (n.reply_id ? '/' + n.reply_id : '') : n.kind === 'board_request' ? '#/boards/' + n.board_id + '/mod' : n.kind === 'board_invite' ? '#/boards' : '#/boards/' + n.board_id;
-  const line = n => {
-    const v = { name: goneHandle(n.actor_handle) ? t('net.former_member') : n.actor || t('boards.someone'), board: n.board || '', post: n.post || '', count: n.count || 1, others: n.others || 0, business: n.business || '' };
-    if (n.kind === 'holiday_over') {   // what you missed: say only the kinds that happened
-      const d = n.detail || {}, parts = [];
-      if (d.events > 0) parts.push(t('bizlinks.n_events', { count: d.events }));
-      if (d.promos > 0) parts.push(t('bizlinks.n_promos', { count: d.promos }));
-      return parts.length === 2 ? t('bizlinks.missed_two', { business: v.business, a: parts[0], b: parts[1] })
-        : parts.length ? t('bizlinks.missed_one', { business: v.business, a: parts[0] }) : t('bizlinks.missed_none', { business: v.business });
-    }
-    if (n.kind === 'team_invite') { const role = ((n.detail || {}).title || '').trim();
-      return role ? t('notes_page.team_invite_as', { business: v.business, role }) : t('notes_page.team_invite', v); }
-    if (n.kind === 'board_reply' && n.others) return t(v.others === 1 ? 'notes_page.board_reply_other' : 'notes_page.board_reply_others', v);   // picked by others, never by count (t() swaps _one on count)
-    if (n.kind === 'board_reply' && n.count > 1) return t('notes_page.board_reply_many', v);
-    return t('notes_page.' + n.kind, v);
-  };
-  page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'notes_page.heading' }), invites,
-    items.length ? h('ul', { class: 'plain notelist' }, items.map(n => h('li', { class: 'contact' + (n.seen ? '' : ' unseen') },
-      h('a', { href: link(n), text: line(n) }), h('div', { class: 'hint', text: formatDate(n.created_at) }))))
-      : h('p', { class: 'typed', i18n: 'notes_page.none' })));
-  await loadInvites();
-  if (items.some(n => !n.seen)) { await sb.rpc('notifications_seen', all ? { p_all: true } : undefined); ctx.noteCount(0); }
 }
 
 // ---------- inviting people to a board you moderate (a list's page, and People) ----------
