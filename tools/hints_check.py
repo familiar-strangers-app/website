@@ -50,10 +50,11 @@ with sync_playwright() as p:
     c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = c.new_page(); pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e))); pg.on('dialog', lambda d: d.dismiss())
 
-    pages = [('your name and photo', '#/profile/name'), ('business editor', '#/b/koze/edit'), ('event form', '#/b/koze/new-event'), ('settings', '#/settings')]
+    pages = [('your name and photo', '#/profile/name'), ('a work email being edited', '#/profile/work'), ('business editor', '#/b/koze/edit'), ('event form', '#/b/koze/new-event'), ('settings', '#/settings')]
     total = 0
     for name, route in pages:
         pg.goto(BASE + '/app/' + route); pg.wait_for_timeout(1200)
+        if route == '#/profile/work': pg.locator('.worktop + button').first.click(); pg.wait_for_timeout(300)
         rows = pg.evaluate(AUDIT); total += len(rows)
         # Settings has no field on the page since new-look 05 (its one box is in a pop-up, with no hint)
         check(f'{name}: has field hints to check', len(rows) > 0 or name == 'settings')
