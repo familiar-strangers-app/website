@@ -41,7 +41,9 @@ const PROFILE_COLS = 'id,handle,first_name,last_name,city,roles,company,linkedin
 
 // With no screen in the address the app opens your profile; the card is one tap from there, so a share is
 // recorded only when someone chooses to show it (Tim, 18 Dec).
-const route = () => (location.hash.replace(/^#\/?/, '') || 'profile').split('/');
+const partsOf = hash => (hash.replace(/^#\/?/, '') || 'profile').split('/');
+// While a card is over a page (new-look 04), that page and its menu still go by the page's own address
+const route = () => partsOf(navNow && navNow.base ? navNow.base.at : location.hash);
 
 function flash(msg, kind, ms = 3500) {
   const el = h('p', { class: 'flash ' + (kind || ''), role: 'status', text: msg });
@@ -372,14 +374,28 @@ function untilAfter(until, first, firstDay, err) {
 // A redraw after a small action is nav.run(() => view(…), 'again') (review-fixes 23): the screen stays as it is while
 // the view reads again (its "Loading…" line isn't drawn, so the page never shrinks and jumps to the top), and once the
 // new screen is drawn the window goes back to where it was.
-// On a computer a card opens over the page you're on (nav.show, new-look 04). That page stays as it is while the card is
-// read (nav.stay), and closing the card draws it again the same way, where you'd scrolled to.
+// On a computer a card opens over the page you're on (nav.show, new-look 04). The card's navigation keeps that page's as its
+// base: the page's own is still live, so what it was reading still arrives and draws beneath the card, and closing the card
+// makes it the current one again, with nothing drawn or read (nav.resume). While it's beneath, the page can't move the
+// address: nav.go and nav.swap wait until the card closes, and nav.address keeps what its address has become.
 let navNow = null, navIn = null;
+const addressNow = () => location.hash || '#/profile';
+// The page a card is over: { nav, at: its address, crossed: the window has been narrower than a pop-up needs since }. Answers
+// it for a card's address, and for the page's own address when the card is closing and the page is there to go back to.
+function beneath() {
+  if (!navNow || !session || !me || held || closed) return null;
+  const base = navNow.base;
+  if (SHOWS.test(location.hash)) return base || (wideShow() && pageUnder() && !SHOWS.test(navNow.at) ? { nav: navNow, at: navNow.at, crossed: false } : null);
+  return base && base.at === addressNow() && !base.crossed && wideShow() && pageUnder() && !base.at.startsWith('#/admin') ? base : null;
+}
 const isLoadingLine = kids => kids.length === 1 && kids[0] instanceof Element && kids[0].matches('p.hint') && kids[0].textContent === t('common.loading');
+const backToLink = to => { const a = to && document.activeElement === document.body && app.querySelector(`main a[href="${CSS.escape(to)}"]`); if (a) a.focus({ preventScroll: true }); };
 function startNav() {
-  const nav = {};
+  const nav = { at: addressNow(), over: beneath(), base: null, due: null };
+  if (nav.over && SHOWS.test(location.hash)) nav.base = nav.over;
   let keep = null, draws = 0;   // keep: the scroll position to put back, while a redraw is under way; draws: screens drawn
-  nav.live = () => navNow === nav;
+  const under = () => navNow !== nav && !!navNow.base && navNow.base.nav === nav;   // a card is over it
+  nav.live = () => navNow === nav || under();
   nav.run = (fn, again) => { if (!nav.live()) return; if (again === 'again') return redraw(fn); const was = navIn; navIn = nav; try { return fn(); } finally { navIn = was; } };
   // A redraw that ends (or throws) without drawing a screen, say its read failed: the old screen, whose controls the
   // action may have left disabled, gives way to "Couldn't connect" with Try again, and nothing is kept for later draws
@@ -394,27 +410,40 @@ function startNav() {
     return out;
   };
   nav.page = (...kids) => nav.run(() => {   // true when drawn
-    if (keep && isLoadingLine(kids)) return true;
+    if ((keep || nav.base) && isLoadingLine(kids)) return true;
     const k = keep; keep = null; draws++;
-    closeShow();
-    drawPage(...kids); pageAt = location.hash || '#/profile';
+    if (!under()) { nav.base = null; closeShow(); }
+    drawPage(...kids); pageAt = under() ? navNow.base.at : addressNow();
     if (k) window.scrollTo(0, k.y);
-    if (k && k.from && document.activeElement === document.body) { const a = app.querySelector(`main a[href="${CSS.escape(k.from)}"]`); if (a) a.focus({ preventScroll: true }); }
+    if (k && k.from) backToLink(k.from);
     return true;
   });
   nav.stay = (y, from) => { keep = { y, from }; };   // from: the card's address that closed; its link gets the focus back
-  nav.show = (...a) => nav.run(() => { keep = null; draws++; if (drawShow(...a)) under(); return true; });
+  nav.show = (...a) => nav.run(() => { keep = null; draws++; if (drawShow(...a)) behind(); return true; });
+  // what a card's address says instead of its card (it couldn't be read, it's gone): over a page, that's in the pop-up too
+  nav.instead = (title, ...kids) => nav.base ? nav.show('#/profile', title, ...kids) : nav.page(...kids);
   // a card opened from its own address has no page to be over: your profile is drawn behind it
-  const under = () => {
+  const behind = () => {
     const back = Object.assign({}, nav);
     back.live = () => nav.live() && !!showing;
     back.run = fn => { if (!back.live()) return; const was = navIn; navIn = back; try { return fn(); } finally { navIn = was; } };
     back.page = (...kids) => back.run(() => { drawPage(...kids); pageAt = '#/profile'; return true; });
     back.run(() => profileReadView());
   };
-  nav.whole = (...nodes) => nav.run(() => { keep = null; draws++; closeShow(); pageAt = null; app.replaceChildren(...nodes); return true; });
-  nav.go = to => nav.run(() => { location.hash = to; });
-  nav.swap = to => nav.run(() => { location.replace(to); });
+  nav.whole = (...nodes) => nav.run(() => { keep = null; draws++; navNow.base = null; closeShow(); pageAt = null; app.replaceChildren(...nodes); return true; });
+  const move = fn => nav.run(() => { if (under()) nav.due = fn; else fn(); });
+  nav.go = to => move(() => { location.hash = to; });
+  nav.swap = to => move(() => { location.replace(to); });
+  nav.address = to => nav.run(() => {   // the same page, under another address
+    if (!under()) { if (location.hash !== to) history.replaceState(null, '', to); return; }
+    navNow.base.at = pageAt = to; const x = showing && showing.querySelector('.showtop a'); if (x) x.setAttribute('href', to);
+  });
+  // the card over this page has closed: the page as it was, and the focus where it was (on the card's link if that's gone)
+  nav.resume = () => {
+    const from = showAt; navNow = nav; nav.at = addressNow();
+    closeShow(true); backToLink(from);
+    const due = nav.due; nav.due = null; if (due) due();
+  };
   navNow = nav;
   return nav;
 }
@@ -1020,7 +1049,7 @@ function cardFace() {
   return myWork.find(w => w.id === id) || null;
 }
 // What a work email's card is called: its business's page, else the name as typed (new-look 93), else the address
-const workName = w => w.biz ? w.biz.name : (w.business_typed || '').trim() || w.email;
+const workNameOrAddress = w => w.biz ? w.biz.name : (w.business_typed || '').trim() || w.email;
 // One work email: two tabs. Two or more, whichever businesses they're at: a list, open to start with, that folds away
 // once you pick (new-look 04). Two with the same name are told apart by the address.
 function faceTabs(face, folded, redraw) {
@@ -1030,24 +1059,24 @@ function faceTabs(face, folded, redraw) {
   if (myWork.length === 1) {
     const tab = (id, name) => h('button', { type: 'button', class: 'face' + (now === id ? ' on' : ''), role: 'tab', 'aria-selected': String(now === id),
       onclick: () => { if (now !== id) pick(id); } }, h('span', { text: name }));
-    return h('div', { class: 'facetabs', role: 'tablist', 'aria-label': t('card.faces') }, tab(null, t('card.face_personal')), tab(myWork[0].id, workName(myWork[0])));
+    return h('div', { class: 'facetabs', role: 'tablist', 'aria-label': t('card.faces') }, tab(null, t('card.face_personal')), tab(myWork[0].id, workNameOrAddress(myWork[0])));
   }
-  const same = (a, b) => workName(a).trim().toLowerCase() === workName(b).trim().toLowerCase();
-  const address = w => workName(w) !== w.email && myWork.some(o => o !== w && same(o, w)) ? w.email : null;
+  const same = (a, b) => workNameOrAddress(a).trim().toLowerCase() === workNameOrAddress(b).trim().toLowerCase();
+  const address = w => workNameOrAddress(w) !== w.email && myWork.some(o => o !== w && same(o, w)) ? w.email : null;
   const list = h('div', { class: 'facelist', id: 'facelist', hidden: !!folded });
   const chosen = h('button', { type: 'button', class: 'facepick', 'aria-expanded': String(!folded), 'aria-controls': 'facelist', onclick: () => fold(!list.hidden) },
-    h('span', {}, face ? workName(face) : t('card.face_personal'), face && address(face) ? [' · ', h('span', { class: 'addr', text: address(face) })] : null), icon('down', 18));
+    h('span', {}, face ? workNameOrAddress(face) : t('card.face_personal'), face && address(face) ? [' · ', h('span', { class: 'addr', text: address(face) })] : null), icon('down', 18));
   const fold = shut => { list.hidden = shut; chosen.setAttribute('aria-expanded', String(!shut)); };
   const row = (id, pic, name, sub) => h('button', { type: 'button', class: 'face' + (now === id ? ' on' : ''), 'aria-pressed': String(now === id),
     onclick: () => { if (now === id) { fold(true); chosen.focus(); } else pick(id); } },
     pic, h('span', { class: 'cardname' }, h('span', { class: 'nm', text: name }), sub ? h('span', { class: 'hint', text: sub }) : null));
   list.append(row(null, avatar(me), t('card.face_personal')),
-    ...myWork.map(w => row(w.id, w.biz ? navLogo(w.biz, 'sm') : h('span', { class: 'logo sm nopage', 'aria-hidden': 'true' }, icon('mail', 18)), workName(w), address(w))));
+    ...myWork.map(w => row(w.id, w.biz ? navLogo(w.biz, 'sm') : h('span', { class: 'logo sm nopage', 'aria-hidden': 'true' }, icon('mail', 18)), workNameOrAddress(w), address(w))));
   return h('div', { class: 'cardfaces', role: 'group', 'aria-label': t('card.faces') }, chosen, list);
 }
 // The one line under your handle: which card this is, or what you do and where, then your city
 function cardLine(face) {
-  const role = face && (face.title || me.roles), at = face && (face.biz || (face.business_typed || '').trim()) ? workName(face) : null;
+  const role = face && (face.title || me.roles), at = face && (face.biz || (face.business_typed || '').trim()) ? workNameOrAddress(face) : null;
   const what = !face ? t('card.personal') : role && at ? t('card.role_at', { role, business: at }) : role || at || t('settings.work_card');
   return h('p', { class: 'hint', text: [what, me.city].filter(Boolean).join(' · ') });
 }
@@ -1075,7 +1104,6 @@ async function keepAwake(on) {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.body.classList.contains('showing')) keepAwake(true); });
 // The addresses that show a card: yours, a business's, a person's, an event's
 const SHOWS = /^#\/(card|[bm]\/[^/]+\/card|event\/[^/]+\/card)/;
-window.addEventListener('hashchange', () => { if (!SHOWS.test(location.hash)) { document.body.classList.remove('showing'); keepAwake(false); } });
 
 // The share tools under a shown card: copy link, send, save the QR (or an image), print
 // linkFor(method), when given, makes that button's own tagged link (ownLink), a share only once it's used. The code on
@@ -1119,14 +1147,15 @@ function shareTools(url, title, canvas, fileName, printKey, linkFor, acts, what,
 }
 // Showing a card: yours, an event's, a business's or one passed on, all in one look (new-look 04). On a phone it's the whole
 // screen. On a computer it's a pop-up over the page you're on, or over your profile when it was opened from its own address,
-// and closing it (its x, or Escape) goes back to that page. closeHref: where the x goes on a phone. title: what is shown.
+// and closing it (its x, Escape or Back) leaves that page as it was. closeHref: where the x goes on a phone. title: what is shown.
 // Answers true when there's no page to be over, so one has to be drawn.
 let showing = null, showAt = '';   // the open pop-up, and the address it's for
 let pageAt = null;                 // the address of the page that's drawn (nav.page), or null when it isn't a page
-const wideShow = () => matchMedia('(min-width:900px)').matches;
+const wideMq = matchMedia('(min-width:900px)'), wideShow = () => wideMq.matches;
+wideMq.addEventListener('change', () => { if (!wideMq.matches && navNow.base) navNow.base.crossed = true; });
 const pageUnder = () => !!pageAt && !SHOWS.test(pageAt) && !!app.querySelector('.shell');
-function closeShow() {
-  if (showing) { const d = showing; showing = null; d.remove(); }
+function closeShow(focusBack) {   // focusBack: a pop-up closed as the browser does it puts the focus back where it was
+  if (showing) { const d = showing; showing = null; if (focusBack) d.close(); d.remove(); }
   document.body.classList.remove('showing'); keepAwake(false);
 }
 function drawShow(closeHref, title, ...kids) {
@@ -1764,7 +1793,7 @@ async function disconnectFrom(who, connection, nav, redraw) {
   // since, the page just loads again as it is now.
   if (!ended) { const at = await standing(who.member); if (!mine() || !nav.live()) return; if (!at || (at.conn && at.conn.status === 'accepted')) return redraw(); }
   // by id: someone who isn't listed can stop being found by their handle once you aren't connected
-  history.replaceState(null, '', '#/m/' + encodeURIComponent(who.member));
+  nav.address('#/m/' + encodeURIComponent(who.member));
   redraw(who.member);
   const done = await personPop({ title: t('member.disconnected_title'), ok: t('common.done'), cancel: false, body: h('p', { text: t('member.disconnected_body', { name }) }) });
   if (done) nav.go('#/contacts');
@@ -1805,7 +1834,7 @@ async function blockPerson(who, nav, redraw) {
   const blocked = yes || await pressed === true;   // left while it was on its way: it may have gone through all the same
   if (!mine() || !nav.live()) return;
   if (!blocked) return redraw(who.member);          // no answer, or a no: the page as it now stands
-  history.replaceState(null, '', '#/m/' + encodeURIComponent(who.member));   // by id, as after a disconnect
+  nav.address('#/m/' + encodeURIComponent(who.member));   // by id, as after a disconnect
   redraw(who.member);
   if (!yes) return;
   let report = false;
@@ -2915,7 +2944,7 @@ async function searchView(raw, kindArg, fArg) {
   try { const o = JSON.parse(dec(fArg) || '{}'); st.f = o.f || {}; st.sort = o.s || ''; } catch (e) {}
   const hashOf = () => '#/search/' + encodeURIComponent(st.q) + (st.kind !== 'all' || Object.keys(st.f).length || st.sort
     ? '/' + st.kind + (Object.keys(st.f).length || st.sort ? '/' + encodeURIComponent(JSON.stringify({ f: st.f, s: st.sort || undefined })) : '') : '');
-  const sync = () => { const next = hashOf(); if (location.hash !== next) history.replaceState(null, '', next); };
+  const sync = () => nav.address(hashOf());
 
   // Matching ignores accents, case and full-width letters, like the database does, so "jose" marks "José".
   const fold = c => c.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
@@ -4201,7 +4230,7 @@ async function contactsView(kindArg) {
     onData: () => {
       const s = table && table.state; if (!s) return;
       const want = '#/contacts' + (s.status && s.status !== 'all' ? '/' + s.status : '');
-      if (nav.live() && location.hash !== want) history.replaceState(null, '', want);   // never once the member has moved on
+      nav.address(want);   // never once the member has moved on
       if (s.q !== lastQ) { lastQ = s.q; findOthers(s.q); }
     }
   });
@@ -4930,7 +4959,8 @@ async function eventView(id, mode) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   let { data: ev, error } = await sb.from('events').select('*').eq('id', id).maybeSingle();
   if (error) { await new Promise(r => setTimeout(r, 1200)); ({ data: ev, error } = await sb.from('events').select('*').eq('id', id).maybeSingle()); }
-  const loadFailed = () => page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.load_failed' }), h('p', { class: 'typed', i18n: 'events.load_failed_body' }),
+  const instead = mode === 'card' ? (...kids) => nav.instead(t('events.showing'), ...kids) : page;
+  const loadFailed = () => instead(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.load_failed' }), h('p', { class: 'typed', i18n: 'events.load_failed_body' }),
     h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.try_again', onclick: () => nav.run(() => eventView(id, mode)) }))));
   if (error) return loadFailed();
   if (!ev) {
@@ -4941,11 +4971,11 @@ async function eventView(id, mode) {
     const p = r.data;
     if (p && p.private === true) {
       const host = p.host || {};
-      return page(h('section', { class: 'card pinned evpriv' }, h('h1', { i18n: 'evpage.private' }),
+      return instead(h('section', { class: 'card pinned evpriv' }, h('h1', { i18n: 'evpage.private' }),
         host.name ? h('p', {}, ...(() => { const [a, b] = t('events.hosted_by', { name: '\u0000' }).split('\u0000');
           return [a, host.handle ? h('a', { href: '#/b/' + host.handle, text: host.name }) : h('strong', { text: host.name }), b]; })()) : null));
     }
-    return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.gone' }), h('p', { class: 'typed', i18n: 'events.gone_body' }),
+    return instead(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.gone' }), h('p', { class: 'typed', i18n: 'events.gone_body' }),
       h('p', {}, h('a', { href: '#/events', i18n: 'events.see_all' }))));
   }
   // Who sees a hidden event is its business's admins' to change (hidden events 09), so the edit form asks for your role,
@@ -5272,7 +5302,7 @@ async function businessesView(which) {
     onData: () => {
       const s = table && table.state; if (!s) return;
       const want = '#/contacts/businesses' + (s.status && s.status !== 'all' ? '/' + s.status : '');
-      if (nav.live() && location.hash !== want) history.replaceState(null, '', want);   // never once the member has moved on
+      nav.address(want);   // never once the member has moved on
     }
   });
   // a tap anywhere on a row (not on a link or button in it) opens the business's page
@@ -5350,6 +5380,8 @@ async function businessView(handle, mode) {
   const nav = here(), { page } = nav;
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const { data: rows, error } = await (isUuid(handle) ? sb.from('businesses').select('*').eq('id', handle) : sb.from('businesses').select('*').ilike('handle', handle)).limit(1);
+  if (error && mode === 'card') return nav.instead(t('biz.showing', { name: decodeOr(handle) || '' }), h('section', { class: 'card pinned', role: 'alert' }, h('p', { class: 'typed', i18n: 'bizpage.load_failed' }),
+    h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => businessView(handle, mode)) })));
   if (error) return fail(error);
   const b = rows && rows[0]; if (!b) return nav.run(() => bizMissing(handle, hd => '#/b/' + encodeURIComponent(hd) + (mode ? '/' + mode : ''), () => nav.run(() => businessView(handle, mode))));
   if (mode === 'card') return nav.run(() => businessCardView(b));
@@ -6075,9 +6107,10 @@ async function profileFor(x) {
   return null;
 }
 async function passCardView(x) {
-  const nav = here(), { page } = nav;
+  const nav = here();
+  const instead = (who, ...kids) => nav.instead(t('member.showing_card', { name: who }), ...kids);
   const p = await profileFor(x);
-  if (!p) return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
+  if (!p) return instead(decodeOr(x) || '', h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
   const name = p.first_name || p.handle, back = '#/m/' + encodeURIComponent(p.handle);
   let pass = null;
   for (let i = 0; i < 3; i++) {
@@ -6085,7 +6118,7 @@ async function passCardView(x) {
     if (!error) { pass = data; break; }
     await new Promise(r => setTimeout(r, 700 * (i + 1)));
   }
-  if (!pass) return page(h('section', { class: 'card pinned' }, h('p', { class: 'typed', text: t('member.no_pass', { name }) }), h('p', {}, h('a', { href: back, i18n: 'common.back' }))));
+  if (!pass) return instead(name, h('section', { class: 'card pinned' }, h('p', { class: 'typed', text: t('member.no_pass', { name }) }), h('p', {}, h('a', { href: back, i18n: 'common.back' }))));
   const card = { id: pass.card_id, code: pass.code };
   // Each show, send and copy gets its own tag, so whoever connects through it sees you introduced them
   const link = method => ownLink(pass.handle, card, 'pass_' + method);
@@ -7006,9 +7039,10 @@ function notFoundView() {
 // ones go stale, and after each of its own awaits a render that has gone stale stops.
 async function render() {
   const nav = startNav();
+  if (nav.over && !nav.base) return nav.over.nav.resume();   // a card closing over its page
   if (SHOWS.test(location.hash)) { if (wideShow() && pageUnder()) nav.stay(0); }   // a card, over the page that's there
   else if (showing) { const back = pageAt === (location.hash || '#/profile'), from = showAt; closeShow(); if (back) nav.stay(window.scrollY, from); }
-  const parts = route(), [r, arg] = parts, hit = matchRoute(parts), row = hit ? hit.row : {};
+  const parts = partsOf(location.hash), [r, arg] = parts, hit = matchRoute(parts), row = hit ? hit.row : {};
   if (!session && row.open) return nav.run(() => row.view(hit.p));
   if (!session && row.signedOut && nav.run(() => row.signedOut(hit.p))) return;
   if (!session && closed) return nav.run(() => closedView());
@@ -7087,10 +7121,14 @@ async function render() {
     if (!s && was) { stopTracking(); me = priv = null; privLoaded = false; moreReads = null; render(); }
   });
   let lastHash = location.hash;
-  window.addEventListener('hashchange', () => {
-    if (leaveGuard && leaveGuard() && !confirm(t('edit.leave'))) { history.replaceState(null, '', lastHash || '#/'); return; }
+  window.addEventListener('hashchange', e => {
+    if (e.oldURL && !navNow.base) navNow.at = new URL(e.oldURL).hash || '#/profile';   // a page can have changed its own address
+    const stays = !!beneath();   // a card opening over this page, or closing: nothing is left, so nothing is asked
+    if (!stays && leaveGuard && leaveGuard() && !confirm(t('edit.leave'))) { history.replaceState(null, '', lastHash || '#/'); return; }
     const leftCard = lastHash.startsWith('#/scan/');   // no profile yet: from the card to the profile form, and back
-    leaveGuard = null; lastHash = location.hash;
+    if (!stays) leaveGuard = null;
+    lastHash = location.hash;
+    if (!SHOWS.test(location.hash)) { document.body.classList.remove('showing'); keepAwake(false); }
     if ((session && me) || !session || held || leftCard || onCard()) render();   // signed out: help pages and sign-in
   });
   window.addEventListener('beforeunload', e => { if (leaveGuard && leaveGuard()) { e.preventDefault(); e.returnValue = ''; } });

@@ -183,6 +183,73 @@ with sync_playwright() as p:
         check('signed out: the card goes with everything else', pg.locator('dialog').count() == 0 and 'Tim Bern' not in pg.locator('body').inner_text()); c.close()
         c, pg = open_at(mock([A, B, C, D, E]), '#/card'); pg.set_viewport_size({'width': 1280, 'height': 500})
         check('taller than the window: the pop-up scrolls', pg.evaluate("() => { const d = document.querySelector('.showdlg'); return d.scrollHeight > d.clientHeight && d.getBoundingClientRect().bottom <= innerHeight; }")); c.close()
+        # ---- the page beneath stays as it was: what's typed, its scroll, its focus, with nothing asked and nothing read ----
+        asked = lambda pg, say: (lambda l: (pg.on('dialog', lambda d: (l.append(d.message), d.accept() if say[0] else d.dismiss())), l)[1])([])
+        reads = lambda pg: pg.evaluate("[(window.__rpcs || []).map(r => r.fn).filter(f => !/track|activity/.test(f)).length, (window.__fromCalls || []).length]")
+        same = lambda pg: pg.evaluate("document.querySelector('main') === window.__was")
+        def mark_page(pg): pg.evaluate("window.__was = document.querySelector('main')")
+        event = '#/event/' + ev['id']
+        PAGES = (('the introduce box', '#/m/leo', 'main textarea[placeholder]', '#/m/leo/card', lambda pg: pg.locator('main button', has_text='Introduce').first.click()),
+            ('the tag box', '#/m/leo', 'main input[maxlength="40"]', '#/m/leo/card', None), ('the add-organizer box', event, 'main input[placeholder="@handle"]', event + '/card', None),
+            ('feedback', '#/feedback', 'main textarea', '#/card', None), ('your profile form', '#/profile/edit', 'main form[data-guard] input[type=text], main form[data-guard] input:not([type])', '#/card', None))
+        for name, page, box_sel, card, first in PAGES:
+            for how in ('x', 'Escape', 'Back'):
+                c, pg = open_at(mock([A]), page); said = asked(pg, [False]); pg.set_viewport_size({'width': 1280, 'height': 420})
+                if first: first(pg)
+                field = pg.locator(box_sel).first; field.click(); pg.keyboard.type('half typed'); pg.wait_for_timeout(500); mark_page(pg); typed = field.input_value()
+                pg.evaluate("scrollTo(0, 500)"); y = pg.evaluate('scrollY'); at = pg.evaluate("window.__at = document.activeElement, document.activeElement.tagName")
+                pg.evaluate('a => { location.hash = a; }', card); pg.wait_for_timeout(900)
+                opened = wide_open(pg) and same(pg) and not said; n = reads(pg)
+                if not wide_open(pg): check(f'{name}, closed with {how}: the card opens, asking nothing', False, said); c.close(); continue
+                if how == 'x': pg.locator('.showtop a.iconbtn').click()
+                elif how == 'Escape': pg.keyboard.press('Escape')
+                else: pg.go_back()
+                pg.wait_for_timeout(900)
+                got = [opened, same(pg), field.input_value() if same(pg) else None, pg.evaluate('scrollY') == y, pg.evaluate('document.activeElement === window.__at'), reads(pg) == n, said, pg.url.endswith(page), pg.locator('dialog').count()]
+                check(f'{name}, closed with {how}: the page is as it was', got == [True, True, typed, True, True, True, [], True, 0] and 'half typed' in typed, got); c.close()
+
+        # ---- leaving still asks, from the card and after it ----
+        c, pg = open_at(mock([A]), '#/profile/edit'); say = [False]; said = asked(pg, say)
+        field = pg.locator(PAGES[4][2]).first; field.click(); pg.keyboard.type('half typed'); pg.evaluate("location.hash = '#/card'"); pg.wait_for_timeout(900)
+        leave = lambda: (pg.evaluate("() => { const a = Object.assign(document.createElement('a'), { href: '#/events', textContent: 'x' }); document.querySelector('.showmode').append(a); a.click(); a.remove(); }"), pg.wait_for_timeout(900))
+        leave(); check('a link in the card asks before the page beneath is left; No keeps both', len(said) == 1 and wide_open(pg) and pg.url.endswith('#/card') and 'half typed' in field.input_value() and pg.evaluate("document.body.classList.contains('showing')"), said)
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(700); check('then the card closes over the page, asking nothing', len(said) == 1 and 'half typed' in field.input_value())
+        pg.evaluate("location.hash = '#/events'"); pg.wait_for_timeout(700); check('and the page itself still asks', len(said) == 2 and pg.url.endswith('#/profile/edit'), said)
+        pg.evaluate("location.hash = '#/card'"); pg.wait_for_timeout(900); say[0] = True; leave()
+        check('Yes leaves both', len(said) == 3 and pg.url.endswith('#/events') and pg.locator('dialog').count() == 0 and pg.locator('main form[data-guard]').count() == 0, said); c.close()
+
+        # ---- what the page beneath was reading or doing still arrives, and its menu and address stay its own ----
+        c, pg = open_at(mock([A]), '#/contacts', "window.__hold = { rsvps: true };"); pg.evaluate("a => { location.hash = a; }", event); pg.wait_for_timeout(600)
+        pg.evaluate("a => { location.hash = a; }", '#/card'); pg.wait_for_timeout(900)
+        check('a page still loading is under the card', wide_open(pg) and pg.locator('main h1', has_text='Northside').count() == 0)
+        pg.evaluate("window.__release('rsvps')"); pg.wait_for_timeout(900)
+        lit = lambda pg: pg.evaluate("[...document.querySelectorAll('#side .nav-item.on')].map(a => a.getAttribute('href'))")
+        check('it arrives beneath the card, which stays', wide_open(pg) and pg.url.endswith('#/card') and pg.locator('main h1', has_text='Northside').count() >= 1 and lit(pg) == ['#/events'], lit(pg))
+        pg.go_back(); pg.wait_for_timeout(700); check('and is there when it closes', pg.locator('main h1', has_text='Northside').count() >= 1 and pg.url.endswith(event) and lit(pg) == ['#/events'])
+        pg.evaluate("window.__MOCK.tables.profiles.push({ id: 'zz', handle: 'zed', first_name: 'Zed', last_name: 'Ng' }); window.__hold = { event_organizers: true }"); mark_page(pg)
+        pg.locator('main input[placeholder="@handle"]').fill('@zed'); pg.locator('main form.search button', has_text='Add').click(); pg.wait_for_timeout(500)
+        pg.evaluate("a => { location.hash = a; }", event + '/card'); pg.wait_for_timeout(600); pg.evaluate("window.__release('event_organizers')"); pg.wait_for_timeout(1200)
+        check('an action’s own redraw goes beneath the card too', wide_open(pg) and not same(pg) and pg.locator('main', has_text='Zed Ng').count() == 1); pg.keyboard.press('Escape'); pg.wait_for_timeout(700)
+        check('and the page works once the card is closed', pg.locator('main', has_text='Zed Ng').count() == 1 and pg.url.endswith(event)); c.close()
+
+        # ---- too narrow for a pop-up meanwhile: the page is drawn again, and asks first when there's something to lose ----
+        c, pg = open_at(mock([A]), '#/contacts'); mark_page(pg); pg.evaluate("location.hash = '#/card'"); pg.wait_for_timeout(700)
+        pg.set_viewport_size({'width': 700, 'height': 900}); pg.wait_for_timeout(300); pg.locator('.showtop a.iconbtn').click(); pg.wait_for_timeout(900)
+        check('narrower than 900 since: the page is drawn again', not same(pg) and pg.url.endswith('#/contacts') and pg.locator('dialog, .showmode').count() == 0 and pg.locator('main h1').count() >= 1); c.close()
+
+        c, pg = open_at(mock([A]), '#/profile/edit'); said = asked(pg, [False]); field = pg.locator(PAGES[4][2]).first; field.click(); pg.keyboard.type('half typed')
+        pg.evaluate("location.hash = '#/card'"); pg.wait_for_timeout(700); pg.set_viewport_size({'width': 700, 'height': 900}); pg.wait_for_timeout(300); pg.locator('.showtop a.iconbtn').click(); pg.wait_for_timeout(700)
+        check('with words not saved it asks first; No keeps them', len(said) == 1 and wide_open(pg) and 'half typed' in field.input_value(), said); c.close()
+
+        # ---- a card that can't be read, over a page: said in the pop-up, and the page beneath stays ----
+        for name, page, init, words in (('passed-on', '#/m/leo', "window.__rpcFailIf = f => f === 'pass_on_card';", 'Back'), ('event', event, 'events', 'Try again'), ('business', '#/b/boxbrats', 'businesses', 'Try again')):
+            c, pg = open_at(mock([A]), page); mark_page(pg); pg.evaluate(init if 'window' in init else "window.__readFail = { %s: true }" % init)
+            pg.evaluate("a => { location.hash = a; }", page + '/card'); pg.wait_for_timeout(5500)
+            check(f'{name}: a card that can’t be read says so in the pop-up', wide_open(pg) and same(pg) and words in show(pg), pg.locator('body').inner_text()[-300:])
+            if words == 'Try again' and wide_open(pg):
+                pg.evaluate("window.__readFail = {}"); pg.locator('.showmode button', has_text='Try again').click(); pg.wait_for_timeout(1200)
+                check(f'{name}: Try again shows it, still over the page', wide_open(pg) and same(pg) and pg.locator('.showcard').count() == 1)
+            pg.keyboard.press('Escape'); pg.wait_for_timeout(600); check(f'{name}: and the page is there', same(pg) and pg.locator('dialog').count() == 0); c.close()
         # ---- a print of an event's poster from the pop-up ----
         c, pg = open_at(mock([A]), '#/event/' + ev['id'] + '/card')
         pg.locator('.acts .act', has_text='Print poster').click(); [pg.wait_for_timeout(300) for _ in range(40) if not pg.evaluate('window.__printed')]; pg.emulate_media(media='print')
