@@ -34,6 +34,7 @@ SIGNED_IN = {
     '#/profile/name': ['#/profile/name', ['profileNameView']],
     '#/profile/work': ['#/profile/work', ['profileWorkView']],
     '#/profile/roles': ['#/profile/roles', ['profileRolesView']],
+    '#/profile/cities': ['#/profile/cities', ['profileCitiesView']],
     '#/profile/birthday': ['#/profile/birthday', ['profileReadView', 'birthday']],
     '#/notes': ['#/notes', ['notesView']],
     '#/contacts': ['#/contacts', ['contactsView', None]],

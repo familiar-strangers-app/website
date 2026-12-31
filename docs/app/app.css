@@ -1589,6 +1589,9 @@ dialog.setdlg.persondlg.birthask .saybox p{margin:2px 0 0}
 .scancard h1.name{margin:0;font-size:24px;line-height:1.15}
 .scancard .handle{margin:0}
 .cardhead .hint{font-size:var(--text-small)}
+.cardhead :is(.cardrole,.cardbiz){margin-top:6px}
+.cardbiz .cardcity{color:var(--muted)}
+@media (max-width:599px){.cardbiz .dot{display:none}.cardbiz .cardcity{display:block;margin-top:6px;font-size:var(--text-small)}}
 .scancard .cardrule{border:0;border-top:var(--line) solid var(--ink);margin:20px 0 0}
 .detail{padding:11px 0;border-bottom:var(--line-thin) solid var(--grey-line);font-size:var(--text-note);overflow-wrap:anywhere}
 .detail .label{display:block;font-size:var(--text-label);font-weight:400;margin-bottom:3px}
@@ -1788,6 +1791,31 @@ dialog.showdlg:focus{outline:none}
 dialog.showdlg::backdrop{background:var(--scrim)}
 .showdlg .showmode .showname{font:900 var(--text-head)/1.15 var(--head)}
 body:has(>dialog.showdlg){overflow:hidden}
+/* what an open card asks (new-look 120): a sheet along the bottom of a phone, a box on a computer */
+dialog.setdlg.persondlg.asksheet h2{display:block;min-height:0;margin:0;font:900 var(--text-name)/1.15 var(--head);overflow-wrap:anywhere}
+.asksheet h2:focus{outline:none}
+dialog.setdlg.persondlg.asksheet p{margin:18px 0 0;font-size:var(--text-note)}
+dialog.setdlg.persondlg.asksheet .askwhy{margin:0 0 6px;font-size:var(--text-small);font-weight:700;color:var(--pink-deep)}
+.asksheet .asktop{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.asksheet .asktop>h2{min-width:0}
+.asksheet .cardhead{margin-top:18px}
+.asksheet .cardhead .avatar.lg{width:64px;height:64px;font-size:21px}
+dialog.setdlg.persondlg.asksheet .cardhead p{margin:0;font-size:var(--text)}
+dialog.setdlg.persondlg.asksheet .cardhead .name{font:900 24px/1.2 var(--head)}
+dialog.setdlg.persondlg.asksheet .cardhead .handle{font-weight:700}
+dialog.setdlg.persondlg.asksheet .cardhead .hint{font-size:var(--text-small)}
+.asksheet .cardrows{margin-top:12px}
+.askbtns{display:grid;grid-template-columns:1.4fr 1fr;gap:10px;margin-top:20px}
+.askbtns.even{grid-template-columns:1fr 1fr}
+.askbtns.one{grid-template-columns:1fr}
+.askbtns .btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px}
+.askbtns.even .icon{fill:currentColor;color:var(--pink-deep)}
+dialog.setdlg.persondlg.asksheet .askbtns+div+.hint{margin-top:14px;font-size:var(--text-small)}
+dialog.setdlg.persondlg.asksheet .askbad{margin-top:14px;color:var(--red)}
+.asksheet .saybox{margin-top:18px}
+dialog.setdlg.persondlg.asksheet .saybox p{margin-top:4px}
+@media (max-width:699px){dialog.setdlg.persondlg.asksheet{padding:20px 18px 24px}}
+@media print{dialog.asksheet{display:none}}
 @media print{
   body.showing .showtop,body.showing .facetabs,body.showing .cardfaces,body.showing .linkbox,body.showing .acts,body:has(>dialog.showdlg)>#app{display:none!important}
   body.showing .showcard{break-inside:avoid}
@@ -1868,3 +1896,45 @@ dialog.rolepick .btn[aria-disabled=true]{opacity:.45;cursor:default}
 @media (max-width:699px){dialog.setdlg.persondlg.holddlg.rolepick{margin-top:90px}}
 @media (min-width:900px){.rolefind input,.rolefind input:focus{font-size:var(--text)}}
 /* ==== end of what you do ==== */
+/* ==== cities (new-look 65c): the section on the profile, the cities page, and the picker (cities.js) ==== */
+.cityline{margin:0;overflow-wrap:anywhere}
+.mypage .cityline .hint{margin:0}
+.citysec{max-width:520px;margin-top:18px}
+.citysec>.label{margin:0;font-size:var(--text-label);font-weight:400}
+.citysec>.hint{margin:2px 0 0;font-size:var(--text-small)}
+.citysec .notsaved{margin:8px 0}.citysec .notsaved:not([hidden])+.citypanel{border-top:var(--line) solid var(--ink)}
+.citypick>.fielderr:not(:empty){display:block;margin-top:6px;font-size:var(--text-note);font-weight:700}
+.cityrow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;margin-top:6px;padding:6px 8px 6px 12px;border:var(--line) solid var(--ink);background:var(--white)}
+.cityrow strong{min-width:0;overflow-wrap:anywhere}.cityrow .btn{flex:none}
+.citypick{position:relative}
+.citybox{display:flex;align-items:center}
+.citybox>.icon,.citybox>.cityx{display:none;flex:none}
+.cityx{display:inline-flex;align-items:center;justify-content:center;flex:none;width:40px;height:40px;padding:0;border:0;background:none;color:var(--ink);cursor:pointer}
+.citypanel{max-height:330px;overflow:auto;border:var(--line) solid var(--ink);background:var(--white)}
+.citynote{padding:12px;background:var(--grey);border-bottom:var(--line-thin) solid var(--grey-line);color:var(--ink)}
+.citynote .hint{margin:0}
+.cityopt{padding:10px 12px;min-height:52px;border-bottom:var(--line-thin) solid var(--grey-line);font:var(--text)/1.4 var(--mono);cursor:pointer}
+.cityopt:last-child{border-bottom:0}
+.cityopt strong{display:block}.citypick .cityopt .hint{display:block;margin:0;font-size:var(--text-small)}
+.cityopt:hover,.cityopt[aria-selected=true]{background:var(--pale)}
+/* in a form: the list floats, so nothing under it moves, and the glass and the X are there while the box is in use */
+.citypick:not(.open)>.citypanel{position:absolute;left:0;right:0;margin-top:-2px;z-index:15}
+.citypick:not(.open)>.citypanel:not([hidden])~.citywas{visibility:hidden}
+.citypick:not(.open) .citybox{position:relative}
+.citypick:not(.open) .citybox>.icon{position:absolute;left:8px;pointer-events:none}
+.citypick:not(.open) .citybox>.cityx{position:absolute;right:0}
+.citypick:not(.open) .citybox:focus-within>.icon,.citypick:not(.open) .citybox:has([aria-invalid=true])>.icon{display:block}
+.citypick:not(.open) .citybox:focus-within:not(:has(input:placeholder-shown))>.cityx{display:inline-flex}
+.f .citypick:not(.open) .citybox:focus-within input,.f .citypick:not(.open) .citybox:has([aria-invalid=true]) input{padding-left:32px;padding-right:40px}
+/* on the cities page: the drawn box, with the list always open under it */
+.citypick.open .citybox{gap:8px;min-height:48px;margin-top:6px;padding-left:12px;border:var(--line) solid var(--ink);background:var(--white)}
+.citypick.open .citybox>.icon{display:block}.citypick.open .citybox>.cityx{display:inline-flex}
+.citypick.open input{flex:1;min-width:0;border:0;outline:0;background:transparent;padding:10px 0;font:var(--text-field) var(--mono);color:var(--ink)}
+.citypick.open .citypanel{border-top:0}
+.citypick.open{display:flex;flex-direction:column}.citypick.open .citywas{order:-1;margin-top:8px}
+/* the city someone typed that isn't on our list, beside the empty box */
+.citytag{display:inline-flex;align-items:center;min-height:40px;padding:0 10px;border:var(--line) solid var(--ink);background:var(--white);font-weight:700;overflow-wrap:anywhere}
+.citytag:has(.cityx){padding-right:0}
+.citywas{margin-top:8px}.citywas:empty{display:none}
+.citywas .hint{margin:4px 0 0;font-size:var(--text-small);font-weight:700}
+/* ==== end of cities ==== */

@@ -94,6 +94,23 @@ function storageList(folder, o) {
   rows.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
   return Promise.resolve({ data: rows.slice(0, (o && o.limit) || 100).map(f => ({ id: 'f' + f.path, updated_at: f.created_at, ...f, path: undefined, name: f.path.split('/').pop() })), error: null });
 }
+// New-look 65c: public.cities, some of the main ones and one that isn't, unless a test gives its own (an empty list: none).
+// Members read five of its columns (20261231103158_cities_read_columns.sql).
+const CITY_READS = ['id', 'name', 'region', 'country_code', 'main'];
+if (S.tables && !S.tables.cities) S.tables.cities = [['Adelaide', 'AU'], ['Auckland', 'NZ'], ['Bogotá', 'CO'], ['Buenos Aires', 'AR'], ['Hong Kong', 'HK'], ['Lima', 'PE'], ['London', 'GB'],
+  ['Los Angeles', 'US'], ['Melbourne', 'AU'], ['Mexico City', 'MX'], ['New York City', 'US'], ['Osaka', 'JP'], ['São Paulo', 'BR'], ['Seoul', 'KR'], ['Singapore', 'SG'], ['Tokyo', 'JP'],
+  ['Washington DC', 'US'], ['Wellington', 'NZ'], ['Zztown', 'NZ', null]].map(([name, country_code, main = true]) => ({ id: 'city-' + name, name, region: null, country_code, main, osm_type: 'R', osm_id: 1 }));
+// private.city_link on profiles (20261226191221_cities_main.sql): what a save of `set` makes of a row's city, link and country
+function cityLink(old, set) {
+  if (!['city', 'city_id'].some(k => k in set)) return null;
+  const list = S.tables.cities || [], now = { city: null, city_id: null, ...old, ...set }, had = old.city_id ?? null;
+  const given = now.city_id != null && now.city_id !== had && list.find(c => c.id === now.city_id);
+  if (given) return { city: given.name, city_id: given.id, country_code: given.country_code };
+  if (now.city_id != null && now.city === (old.city ?? null)) return null;
+  const hits = list.filter(c => c.main && c.name.toLowerCase() === String(now.city ?? '').trim().toLowerCase()), c = hits.length === 1 ? hits[0] : null;
+  return { city_id: c && c.id, country_code: c && c.country_code };
+}
+((S.tables || {}).profiles || []).forEach(p => { if (!('city_id' in p)) Object.assign(p, cityLink({}, { city: p.city ?? null })); });   // the rows from before were matched the same way
 function q(table) {
   // window.__fromCalls lists every table request by name, as window.__rpcs lists the functions (review-fixes 23 counts
   // the requests one action makes)
@@ -113,8 +130,9 @@ function q(table) {
   const PK = { rsvps: ['event_id', 'profile_id'] };
   const api = Object.assign(Object.create(Builder), { _hold: table,
     // select(cols, { count: 'exact', head: true }) answers with a count and no rows; window.__countFail makes it fail
-    // window.__readFail = { table: true } makes only reads (select) of that table fail; a write still goes through
-    select(c, o) { if (hangs(window.__readFail, table)) err = err || { message: 'network' }; if (o && o.head) { head = true; if (window.__countFail) err = { message: 'network' }; } return api; }, eq(k, v) { if (del) del.where[k] = v; rows = rows.filter(r => r[k] === v); return api; },
+    // window.__readFail = { table: true } makes only reads (select) of that table fail; a write still goes through, an update that asks for its row back too
+    select(c, o) { if (!pending && hangs(window.__readFail, table)) err = err || { message: 'network' };
+      if (table === 'cities' && !String(c || '*').split(',').every(k => CITY_READS.includes(k.trim()))) err = err || { code: '42501', message: 'permission denied for table cities' }; if (o && o.head) { head = true; if (window.__countFail) err = { message: 'network' }; } return api; }, eq(k, v) { if (del) del.where[k] = v; rows = rows.filter(r => r[k] === v); return api; },
     in(k, vs) { rows = rows.filter(r => vs.includes(r[k])); return api; }, is(k, v) { rows = rows.filter(r => (r[k] ?? null) === v); return api; }, gte() { return api; },
     order() { return api; }, lt() { return api; }, ilike(k, v) { rows = rows.filter(r => String(r[k]).toLowerCase() === v.toLowerCase()); return api; },
     limit() { return api; }, range(a, b) { rows = rows.slice(a, b + 1); return api; },
@@ -135,7 +153,7 @@ function q(table) {
       if (table === 'connections' && S.requests) { if (S.requests.used >= 20) { err = { code: 'FS429', message: 'daily request limit', details: S.requests.resets_at || null }; return api; } S.requests.used++; }
       if (PK[table] && (S.tables[table] || []).some(x => PK[table].every(k => x[k] === r[k]))) { err = { code: '23505', message: 'duplicate key' }; return api; }
       if (table === 'profiles' && handleTaken(r)) { err = HANDLE_TAKEN; return api; }
-      (S.tables[table] = S.tables[table] || []).push(Object.assign({ id: 'new-' + Math.random() }, r)); rows = [S.tables[table].at(-1)];
+      (S.tables[table] = S.tables[table] || []).push(Object.assign({ id: 'new-' + Math.random() }, r, table === 'profiles' ? cityLink({}, r) : null)); rows = [S.tables[table].at(-1)];
       // like the database's trigger: whoever makes a business is its admin
       if (table === 'businesses' && r.created_by) (S.tables.business_members = S.tables.business_members || []).push({ business_id: rows[0].id, profile_id: r.created_by, role: 'admin' });
       return api; },
@@ -159,7 +177,7 @@ function q(table) {
         if (!err) rows.forEach(x => { if (x.ended_at && 'ends_on' in pending && (pending.ends_on ?? null) !== (x.ends_on ?? null)) x.ended_at = null; });
       }
       const before = pending && table === 'work_emails' ? rows.map(x => ({ ...x })) : null;
-      if (pending && !err) rows.forEach(x => Object.assign(x, pending, VERSIONED.includes(table) ? { rev: nextRev(x, pending) } : null));
+      if (pending && !err) rows.forEach(x => Object.assign(x, pending, table === 'profiles' ? cityLink(x, pending) : null, VERSIONED.includes(table) ? { rev: nextRev(x, pending) } : null));
       if (pending && !err && before) rows.forEach((x, i) => workRoleKept(x, before[i]));
       if (pending && !err && table === 'profiles') rows.forEach(x => pickKept(x, 'roles'));
       // 20261220213032_guest_list_event_owned.sql: deleting a contact who is a guest of an event works; the guest stays on
@@ -1505,7 +1523,8 @@ function beforeBatch3(name, a) {
   }
   return null;
 }
-export function createClient() {
+export function createClient(url, key, options) {
+  window.__client = window.__client || options;   // a test asks its global.fetch, which the stub itself never uses
   return {
     auth: {
       getSession: () => Promise.resolve({ data: { session: S.session } }),

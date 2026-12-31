@@ -11,7 +11,8 @@
 -- The migration runs a second time after the first checks, beside a second Kansas City that isn't a main one.
 -- Holds on a database that already has the migration: there the trigger links the old rows as they are made (`had`), so
 -- the fill has nothing to do and no rev moves.
--- When a later ticket lets members add cities, or hides columns of the list from them, checks 2 and 9 are that ticket's.
+-- Which columns of the list members read is cities_read_columns_checks.sql's. When a later ticket lets members add cities,
+-- checks 2 and 9 are that ticket's.
 -- declare: had boolean; ann uuid; bob uuid; del uuid; dsu uuid; b1 uuid; ser uuid; e1 uuid; e2 uuid; e3 uuid; e4 uuid; ex uuid; night2 uuid; night4 uuid; d date := current_date + 3; events0 jsonb; events1 jsonb; series0 jsonb; series1 jsonb; cities0 jsonb; rk uuid; tk uuid; li uuid; zt uuid; tw uuid; n int; n2 int; txt text; txt2 text; j jsonb; r record; t text; c text; v_city text; v_id uuid; v_cc text; k uuid; em text; sx uuid; nx uuid; lt uuid; ss uuid[] := '{}'; sv text[] := '{}'; ids uuid[]; rv int; hosted jsonb;
 -- before:
   perform set_config('request.jwt.claims', '{}', true);
@@ -440,7 +441,7 @@
       (q.c = 'city_id' and ((q.r = 'authenticated' and q.t in ('profiles', 'events', 'event_series')) or (q.r = 'anon' and q.t = 'signups' and q.p = 'INSERT')));
     if txt is null then ok := ok + 1; else problems := problems || ('write grants not as asked: ' || txt); end if;
     if not has_function_privilege('anon', 'private.city_link()', 'execute') and not has_function_privilege('authenticated', 'private.city_link()', 'execute')
-       and not has_table_privilege('anon', 'public.cities', 'SELECT') and has_table_privilege('authenticated', 'public.cities', 'SELECT')
+       and not has_table_privilege('anon', 'public.cities', 'SELECT') and has_column_privilege('authenticated', 'public.cities', 'main', 'SELECT')   -- which columns: cities_read_columns_checks.sql
     then ok := ok + 1; else problems := problems || 'the trigger''s function or the list is open wider than asked'::text; end if;
     select count(*) into n from pg_trigger a join pg_trigger b on b.tgrelid = a.tgrelid
     where (a.tgname, b.tgname) in (('events_city_link', 'events_stale_save'), ('series_city_link', 'series_stale_save')) and a.tgname < b.tgname;

@@ -69,7 +69,7 @@ with sync_playwright() as p:
     towns = iter(range(1000))
     def edit(pg):   # your name and photo, with something changed: its Save
         go(pg, '#/profile/name'); save = pg.locator('main form button[type=submit]:visible', has_text='Save').first
-        save.wait_for(timeout=5000); pg.locator('main input[name=city]').fill(f'Town {next(towns)}'); return save
+        save.wait_for(timeout=5000); pg.locator('main input[name=city]').fill(('Lima', 'Tokyo')[next(towns) % 2]); pg.keyboard.press('Escape'); return save
 
     # 1. the block in Settings, as drawn, and the speaker: off, Jazzy picked
     c, pg = ctx_for(mock())
@@ -327,7 +327,7 @@ with sync_playwright() as p:
     STOP = lambda **k: 'Object.assign(window, %s)' % json.dumps(k)
     # what, address, what's changed, what makes it fail, how many saves it makes, and what holds it back
     OWN = [('ways, LinkedIn among them', '#/profile', linked, STOP(__refuse={'profiles': True}), 3, 'profiles'), ('ways', '#/profile', lambda pg: (opened(pg, '#ways-edit'), fill(pg, '#ways input[name=instagram]', 'other')), STOP(__upsertFail={'profile_private': True}), 1, 'profile_private'),
-           ('your name', '#/profile/name', lambda pg: fill(pg, 'main input[name=city]', 'Osaka'), STOP(__refuse={'profiles': True}), 1, 'profiles'), ('a birthday', '#/profile', born(1988), CALL('birthday_save'), 1, 'birthday_save'),
+           ('your name', '#/profile/name', lambda pg: (pg.locator('main input[name=city]').fill('Osaka'), pg.keyboard.press('Escape')), STOP(__refuse={'profiles': True}), 1, 'profiles'), ('a birthday', '#/profile', born(1988), CALL('birthday_save'), 1, 'birthday_save'),
            ('a birthday under 18, asked about', '#/profile', born(datetime.now().year - 16), CALL('birthday_save'), 1, 'birthday_save'), ('the story', '#/profile', lambda pg: (opened(pg, '.storyopen'), fill(pg, 'textarea[name=good_at]', 'Hearing it')), STOP(__upsertFail={'profile_story': True}), 1, 'save profile_story'),
            ("a work email's business", '#/profile/work', firm, STOP(__refuse={'work_emails': True}), 1, 'work_emails'), ("a work email's role", '#/profile/work', role, CALL('role_business_set'), 1, 'role_business_set'),
            ("a work email's role and address", '#/profile/work', address, CALL('work_email_add'), 2, 'work_email_add')]

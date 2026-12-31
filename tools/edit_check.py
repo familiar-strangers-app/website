@@ -42,7 +42,7 @@ with sync_playwright() as p:
         ok.append(len(dialogs) == 1 and pg.url.endswith('#/profile') and pg.locator('input[name=signal]').input_value() == 'tim.1')
         if W >= 900:
             pg = fresh(); pg.goto(BASE + '/app/#/profile/name'); pg.wait_for_timeout(900)
-            pg.locator('input[name=city]').fill('Lima'); pg.locator('.editp button[type=submit]').click(); pg.wait_for_timeout(800)
+            pg.locator('input[name=city]').fill('Lima'); pg.keyboard.press('Escape'); pg.locator('.editp button[type=submit]').click(); pg.wait_for_timeout(800)
             ok.append(any(w['table'] == 'profiles' and w['op'] == 'update' for w in pg.evaluate('window.__writes || []')))
             if pg.evaluate('window.__badUpdate || null'): errs.append('update sends id on ' + pg.evaluate('window.__badUpdate'))
         if not all(ok): errs.append(f'{W}: {ok}')

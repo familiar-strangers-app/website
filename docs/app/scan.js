@@ -3,11 +3,11 @@
 // Two pages draw a card with scanCard(): card.js (signed out, under the public header) and app.js (signed in, inside
 // the app's frame, at #/scan/<handle>/<code>/<face or ->/<share tag or ->). Both people say yes: a press asks, and
 // nobody is asked by opening a card.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog, land, noSuchFn } from './lib.js?v=20261231191820';
-import { t, locale } from './i18n.js?v=20261231191820';
-import { avatar } from './media.js?v=20261231191820';
-import { read, sendSame, sameMember } from './db.js?v=20261231191820';
-import { dayMonth } from './pubhead.js?v=20261231191820';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog, land, noSuchFn } from './lib.js?v=20261231233240';
+import { t, locale } from './i18n.js?v=20261231233240';
+import { avatar } from './media.js?v=20261231233240';
+import { read, sendSame, sameMember } from './db.js?v=20261231233240';
+import { dayMonth } from './pubhead.js?v=20261231233240';
 
 ICONS.asked = 'M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2';
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -191,15 +191,21 @@ const keepAsked = p => { if (p.tag) try { sessionStorage.setItem(ASKED, scanOf(p
 // ---------- the card ----------
 const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener', text });
 const mail = a => h('a', { href: 'mailto:' + a, text: a });
+// The business's name, when there's no page to open: a work card's as typed, or a personal card's company. They look the
+// same: under what they do, with their city below it on a phone and beside it on a computer (new-look 103 part 5).
+// One with a page is in details, below
+const plainBiz = card => card.face && card.face.name ? '' : (card.company || '').trim();
 const head = (card, kind) => h('div', { class: 'cardhead' }, badged(avatar(card, 'lg'), kind), h('div', {},
   h('h1', { class: 'name', text: fullName(card) }),
   card.aka ? h('p', { class: 'hint aka', text: t('profile.aka_line', { name: card.aka }) }) : null,
   h('p', { class: 'handle', text: '@' + card.handle }),
-  h('p', { class: 'hint', text: [card.roles, card.city].filter(Boolean).join(' · ') })));
+  plainBiz(card) ? [card.roles ? h('p', { class: 'cardrole', text: card.roles }) : null,
+    h('p', { class: 'cardbiz' }, h('b', { text: plainBiz(card) }), card.city ? [h('b', { class: 'dot', text: ' · ' }), h('span', { class: 'cardcity', text: card.city })] : null)]
+    : h('p', { class: 'hint', text: [card.roles, card.city].filter(Boolean).join(' · ') })));
 // What's on the card, exactly as open_card gives it
 function details(card, inApp) {
   const f = card.face, biz = x => (inApp ? '#/b/' : 'business.html?h=') + encodeURIComponent(x);
-  const works = f && f.name ? [f.handle ? h('a', { href: biz(f.handle), text: f.name }) : f.name, f.description ? h('p', { class: 'hint', text: f.description }) : null] : card.company;
+  const works = f && f.name ? [f.handle ? h('a', { href: biz(f.handle), text: f.name }) : f.name, f.description ? h('p', { class: 'hint', text: f.description }) : null] : null;
   return [works ? detail(t('scan.works_with'), works) : null,
     card.email ? detail(t('signin.email'), mail(card.email)) : null,
     card.work_email ? detail(f && f.name ? t('scan.work_email', { name: f.name }) : t('profile.work_email'), mail(card.work_email)) : null,
