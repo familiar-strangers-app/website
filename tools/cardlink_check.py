@@ -57,7 +57,7 @@ with sync_playwright() as p:
           'rpc': {'am_i_admin': False, 'am_i_approved': True, 'my_signup': None, 'my_card_token': 't'}}
     # The box has no browser rule (new-look 79), so what isn't a whole web address gets our words under the box too
     en = json.load(open('docs/app/i18n/en.json'))
-    for val, saved in (('mailto:tim@example.com', False), ('javascript:alert(1)', False), ('linkedin.com/in/tim', False), ('https://', False),
+    for val, saved in (('mailto:tim@example.com', False), ('javascript:alert(1)', False), ('example.com/in/tim', False), ('linkedin.com/in/tim', True), ('https://', False),
                        ('https://linkedin.com/in/tim b', False), ('https://www.linkedin.com/in/tim', True)):
         c, pg = ctx_for(pm)
         pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(1200)
@@ -66,7 +66,7 @@ with sync_playwright() as p:
         pg.locator('form button[type=submit]').first.click(); pg.wait_for_timeout(900)
         ups = [w for w in pg.evaluate('window.__writes || []') if w['table'] == 'profiles']
         err = ' '.join(pg.evaluate("[...document.querySelectorAll('p.error, .fielderr')].map(e => e.textContent)"))
-        if saved: check(f'profile: {val} saves', ups and 'web address' not in err, (ups, err))
+        if saved: check(f'profile: {val} saves, as a whole address', [w['r'] for w in ups] == [{'linkedin': val if val.startswith('https://') else 'https://' + val}] and 'web address' not in err, (ups, err))
         else:
             words = en['profile.linkedin_space' if ' ' in val else 'profile.linkedin_web']   # a space has its own words (new-look 87)
             under = pg.evaluate("(document.querySelector('input[name=linkedin] + .fielderr') || {}).textContent || ''")
