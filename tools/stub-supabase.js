@@ -95,7 +95,7 @@ function storageList(folder, o) {
   return Promise.resolve({ data: rows.slice(0, (o && o.limit) || 100).map(f => ({ id: 'f' + f.path, updated_at: f.created_at, ...f, path: undefined, name: f.path.split('/').pop() })), error: null });
 }
 // New-look 65c: public.cities, some of the main ones and one that isn't, unless a test gives its own (an empty list: none).
-// Members read five of its columns (20261231110001_cities_read_columns.sql).
+// Members read five of its columns (20261231103158_cities_read_columns.sql).
 const CITY_READS = ['id', 'name', 'region', 'country_code', 'main'];
 if (S.tables && !S.tables.cities) S.tables.cities = [['Adelaide', 'AU'], ['Auckland', 'NZ'], ['Bogotá', 'CO'], ['Buenos Aires', 'AR'], ['Hong Kong', 'HK'], ['Lima', 'PE'], ['London', 'GB'],
   ['Los Angeles', 'US'], ['Melbourne', 'AU'], ['Mexico City', 'MX'], ['New York City', 'US'], ['Osaka', 'JP'], ['São Paulo', 'BR'], ['Seoul', 'KR'], ['Singapore', 'SG'], ['Tokyo', 'JP'],
