@@ -132,7 +132,7 @@ with sync_playwright() as p:
         check(W, 'Not on the list?' not in pg.locator('#work-add').inner_text(), 'adding: the line shows with the list open')
         shot(pg, W, 'typed')
         pg.locator('input[name=role]').fill('Head of sync'); pg.wait_for_timeout(150)
-        check(W, not pg.locator('.bizmenu').is_visible(), 'adding: the list stays open once you leave the box')
+        check(W, not pg.locator('.bizbox:has(input[name=business]) .bizmenu').is_visible(), 'adding: the list stays open once you leave the box')
         pg.locator('input[name=business]').fill('Harbour Sounds ')   # the list is open as the button is pressed
         pg.locator('#work-add button[type=submit]').click(); pg.wait_for_timeout(700)
         check(W, rpcs(pg, 'work_email_add') == [{'p_email': 'tim@harboursounds.co.nz', 'p_business': None, 'p_title': 'Head of sync', 'p_position': 2, 'p_replaces': None}], f'adding: {rpcs(pg, "work_email_add")}')
@@ -179,13 +179,13 @@ with sync_playwright() as p:
         check(W, row(pg, 'bookings@old.com').inner_text().split('\n')[-2] == 'Old Label · Director', 'the other email at that business changed')
         nothing_else(W, pg, 'editing', updates=2)
         shot(pg, W, 'nopage')
-        # a save that fails three times stays open with what was typed; leaving asks first
+        # a save that fails three times stays open with what was typed; leaving asks first. With a page linked the role goes by its own call
         edit(pg, 'bookings@old.com'); pg.locator('input[name=role]').fill('Bookings')
-        pg.evaluate("window.__tableFail = { work_emails: true }"); n = len(writes(pg, 'work_emails', 'update')); save(pg)
-        check(W, pg.locator('input[name=role]').input_value() == 'Bookings' and pg.locator('.worklist form .notsaved').is_visible() and len(writes(pg, 'work_emails', 'update')) == n + 3, 'a save that failed: closed, silent or not tried again')
+        pg.evaluate("window.__rpcFailIf = n => n === 'role_business_set'"); n = len(writes(pg, 'work_emails', 'update')); save(pg)
+        check(W, pg.locator('input[name=role]').input_value() == 'Bookings' and pg.locator('.worklist form .notsaved').is_visible() and rpcs(pg, 'role_business_set') == [{'p_business': 'b1', 'p_words': 'Bookings'}] * 3 and len(writes(pg, 'work_emails', 'update')) == n, 'a save that failed: closed, silent or not tried again')
         pg.evaluate("location.hash = '#/contacts'"); pg.wait_for_timeout(300)
         check(W, len(dialogs) == 1 and pg.url.endswith('#/profile/work'), f'leaving with something typed: {dialogs}')
-        pg.evaluate("window.__tableFail = {}"); save(pg)
+        pg.evaluate("window.__rpcFailIf = null"); save(pg)
         check(W, 'Old Label · Bookings' in text(pg), 'saving again after a failure')
         ctx.close()
 
@@ -335,9 +335,9 @@ with sync_playwright() as p:
         ctx, pg, dialogs = open_ctx(W, two()); go(pg); edit(pg, 'tim@old.com')
         biz_box = pg.locator('input[name=business]'); biz_box.press('End'); biz_box.type('x'); biz_box.press('Backspace')
         pg.locator('input[name=role]').fill('Director'); save(pg)
-        check(W, writes(pg, 'work_emails', 'update') == [{'title': 'Director'}] and row(pg, 'tim@old.com').locator('.logo svg').count() == 0, f"a letter typed and taken away: {writes(pg, 'work_emails', 'update')}")
+        check(W, rpcs(pg, 'role_business_set') == [{'p_business': 'b1', 'p_words': 'Director'}] and not writes(pg, 'work_emails', 'update') and row(pg, 'tim@old.com').locator('.logo svg').count() == 0, f"a letter typed and taken away: {writes(pg, 'work_emails', 'update')}")
         edit(pg, 'tim@old.com'); biz_box.press('End'); biz_box.type('x'); biz_box.press('Backspace'); pg.locator('.bizopt').last.click(); save(pg)
-        check(W, writes(pg, 'work_emails', 'update')[1:] == [{'business_id': None, 'business_typed': 'Old Label'}], f"just the name, picked: {writes(pg, 'work_emails', 'update')}"); ctx.close()
+        check(W, writes(pg, 'work_emails', 'update') == [{'business_id': None, 'business_typed': 'Old Label'}], f"just the name, picked: {writes(pg, 'work_emails', 'update')}"); ctx.close()
 
         # 6e. Another member signs in here while a save has no answer: nothing is sent as them, tried again, or said to them
         INTO = "window.__MOCK.session = { user: { id: 'u9', email: 'ann@post.example' } }; window.__authCb('SIGNED_IN', window.__MOCK.session);"
@@ -348,11 +348,11 @@ with sync_playwright() as p:
         def ready_gone(pg): edit(pg, 'tim@old.com'); pg.locator('button', has_text='Remove this email').click(); pg.wait_for_timeout(300)
         submit = lambda pg: pg.locator('.worklist form button[type=submit]').click()
         button = lambda words: lambda pg: pg.locator('.worklist button', has_text=words).first.click()
-        sent = lambda pg: [c['fn'] for c in pg.evaluate('window.__rpcs || []') if c['fn'].startswith('work_email')] + [w['op'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'work_emails']
+        sent = lambda pg: [c['fn'] for c in pg.evaluate('window.__rpcs || []') if c['fn'].startswith(('work_email', 'role_'))] + [w['op'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'work_emails']
         for what, hold, ready, press, once in (
                 ('adding', 'work_email_add', ready_add, submit, ['work_email_add']),
                 ('the name of an added one', 'work_email_name_set', ready_add, submit, ['work_email_add', 'work_email_name_set']),
-                ('changing a role and an address', 'work_emails', ready_edit, submit, ['update']),
+                ('changing a role and an address', 'role_business_set', ready_edit, submit, ['role_business_set']),
                 ('removing', 'work_emails', ready_gone, lambda pg: pg.locator('dialog[open] .danger').click(), ['delete']),
                 ('undo', 'work_email_withdraw', None, button('Undo'), ['work_email_withdraw']),
                 ('send it again', 'work_email_send', None, button('Send it again'), ['work_email_send']),
