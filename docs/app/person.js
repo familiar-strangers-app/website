@@ -57,8 +57,8 @@ async function peopleById(ids) {
 // ---------- a part, and a section of them ----------
 const kids = (...nodes) => [...h('div', {}, ...nodes).childNodes];
 // What a failed read says, with Try again: again(button)
-export const partFailed = (again, alert) => h('p', { class: 'partfailed', role: alert ? 'alert' : null }, h('span', { i18n: 'ask.email_failed' }), ' ',
-  h('button', { type: 'button', class: 'link', i18n: 'common.try_again', onclick: e => { const b = e.currentTarget; if (b.hasAttribute('aria-busy')) return; b.setAttribute('aria-busy', 'true'); again(b); } }));
+export const partFailed = (again, alert) => h('div', { class: 'searchbox partfailed', role: alert ? 'alert' : null }, h('strong', { i18n: 'search.failed' }), h('p', { i18n: 'search.failed_body' }),
+  h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: e => { const b = e.currentTarget; if (b.hasAttribute('aria-busy')) return; b.setAttribute('aria-busy', 'true'); again(b); } }));
 const list = nodes => nodes.flatMap((n, i) => i ? [locale() === 'ja' ? '、' : ', ', n] : [n]);
 // ask() answers as db.js's read(); draw(data) gives what to show, or nothing. label: what this is, said over a failure.
 // first(): shown until it has answered, and beside a failure. el.load() reads it again; el.ready is its first answer.
@@ -121,7 +121,7 @@ const EXT_MAX = 100;
 // As it's saved: a tab or a line break pasted with it goes, and so do spaces around it
 export const extTyped = v => v.replace(/[\t\r\n]+/g, ' ').trim();
 const ownNotes = id => from(sb => sb.from('contact_notes').select('*').eq('owner', ctx.me()).eq('contact', id));
-export const extRow = id => id ? detail(t('person.ext'), [id, h('p', { class: 'hint', i18n: 'person.ext_what' })]) : null;
+export const extRow = id => id ? detail(t('person.ext'), [id, h('p', { class: 'hint extwhat', i18n: 'person.ext_what' })]) : null;
 // The menu's row, for the first one and for a change. It reads what's there as it opens, and sends only a change.
 export const extItem = (id, changed) => ({ label: t('person.ext_change'), hint: t('person.ext_hint'), icon: 'hash', onclick: () => changeExt(id, changed) });
 async function changeExt(id, changed) {
@@ -178,7 +178,7 @@ export function personParts(p, { connected, named, name, both }) {
 
   // Under their name: the main role and where, the other roles on one line, then anywhere else they work
   const place = w => w.handle ? h('a', { href: '#/b/' + encodeURIComponent(w.handle), text: w.name }) : w.name;
-  const roleAt = (role, where) => role && where ? withNode('person.at', 'place', where, { role }) : role || where;
+  const roleAt = (role, where) => role && where ? t('person.at', { role: '\n1', place: '\n2' }).split(/(\n[12])/).map(x => x === '\n1' ? role : x === '\n2' ? where : x && h('span', { class: 'hint', text: x })) : role || where;
   const same = (a, b) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
   const lines = got => {
     const places = got ? got.works.places : [], role = roleOf(p), others = got && Array.isArray(got.others) ? got.others : [];

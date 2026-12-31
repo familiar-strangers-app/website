@@ -1479,6 +1479,8 @@
  "search.f_written_month": "この1か月",
  "search.f_written_3months": "この3か月",
  "search.f_written_year": "この1年",
+ "search.failed": "読み込めませんでした",
+ "search.failed_body": "おそらく接続の問題です。何も失われていません。",
  "boards.belongs_to": "所属",
  "boards.belongs_none": "なし",
  "boards.belongs_hint": "公開ボードはそのビジネスのページに表示されます。管理者になっているビジネスだけが選べます。",

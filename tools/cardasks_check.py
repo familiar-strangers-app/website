@@ -249,7 +249,7 @@ with sync_playwright() as p:
         c, pg = opened(mock([ask()]), '#/contacts'); had = pg.locator('.reqrow').count(); pg.evaluate("location.hash = '#/card'"); go(pg, 2500); goes(pg, 'c-u3'); go(pg, 5000); said = 'no longer available' in text(pg); press(pg, 'Close'); shut(pg)
         check('one a check found gone: Contacts doesn’t have it once the card closes', had == 1 and said and pg.locator('.reqrow').count() == 0, (had, said, pg.locator('.reqrow').count())); c.close()
         ana = dict(ask(ANA), status='accepted', accepted_at=ago(days=3)); held = lambda pg: pg.evaluate("[...document.querySelectorAll('main input')].map(x => x.value)")
-        for n, box in enumerate(['How we met', 'a tag']):
+        for n, box in enumerate(['How you met', 'a tag']):
             for name in ['Accept', 'Not now']:
                 c, pg = opened(mock([ask(), ana]), '#/m/ana'); go(pg, 2000)
                 if n: pg.locator('#tab-notes').click()
