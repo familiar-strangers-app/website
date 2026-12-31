@@ -1443,7 +1443,8 @@ function beforeBatch3(name, a) {
   }
   return null;
 }
-export function createClient() {
+export function createClient(url, key, options) {
+  window.__client = window.__client || options;   // a test asks its global.fetch, which the stub itself never uses
   return {
     auth: {
       getSession: () => Promise.resolve({ data: { session: S.session } }),

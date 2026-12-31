@@ -41,6 +41,8 @@ step2_check.py 1280
 sharekept_check.py
 scanask_check.py 390
 scanask_check.py 1280
+cardasks_check.py 390
+cardasks_check.py 1280
 block_check.py 390
 block_check.py 1280
 report_check.py 390
