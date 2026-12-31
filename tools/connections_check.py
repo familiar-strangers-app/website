@@ -81,7 +81,7 @@ with sync_playwright() as p:
     ctx, pg = open_page(b, mock(), '#/contacts')
     pg.locator('.reqrow button', has_text='Accept').click(); pg.wait_for_timeout(700)
     check('People: Accept sends connection_accept', rpcs(pg, 'connection_accept') == [{'p_connection': 'c3'}], rpcs(pg, 'connection_accept'))
-    pg.locator('main li.result', has_text='Sam Zz').locator('button', has_text='Connect').click(); pg.wait_for_timeout(700)
+    pg.locator('main .introrow', has_text='Sam Zz').locator('button', has_text='Connect').click(); pg.wait_for_timeout(700)
     check('an introduction: Connect sends connect_request', rpcs(pg, 'connect_request') == [{'p_member': SAM['id'], 'p_message': None, 'p_source': 'app'}], rpcs(pg, 'connect_request'))
     pg.fill('.dt[data-table="contacts"] .dt-search', 'ana'); pg.wait_for_timeout(1200)
     pg.locator('.found button', has_text='Connect').first.click(); pg.wait_for_timeout(700)

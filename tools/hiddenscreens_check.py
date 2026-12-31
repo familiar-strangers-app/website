@@ -258,7 +258,7 @@ with sync_playwright() as p:
               and d['row']['on'] == want['on'], d)
         check(f'contacts, {role}: no page errors', not pe, pe); ctx.close()
     # an answer that still lists the nameless event (search_v2 has no stand-in in the stub, so the test gives its answers)
-    ctx, pg, pe = open_at(mock('notgoing', rpc={'my_contacts_table': {'counts': {'all': 0}, 'total': 0, 'rows': [], 'facets': {}, 'choices': {'all': 1, 'attended': [
+    ctx, pg, pe = open_at(mock('notgoing', rpc={'my_contacts_table': {'counts': {'all': 1}, 'total': 1, 'rows': [{'id': EM, 'kind': 'not_on_app', 'name': 'Kai Friend'}], 'facets': {}, 'choices': {'all': 1, 'attended': [
         {'value': EH, 'title': None, 'translations': None, 'starts_at': None, 'timezone': None, 'count': 1, 'whole': 1}, {'value': EM, 'title': 'Open night', 'translations': {}, 'starts_at': iso(day), 'timezone': 'UTC', 'count': 1, 'whole': 1}]}}}), '/app/#/contacts')
     pg.locator('.dt-pickbtn').click(); pg.wait_for_timeout(300)
     opts = pg.locator('.pickpart[aria-label="Events attended"] .pickrow').all_inner_texts()

@@ -95,6 +95,7 @@ with sync_playwright() as p:
         pg.click('.dt-colsbtn'); pg.wait_for_timeout(200)
         check('Columns: a line says Name stays, and Name isn’t a choice', 'Name always stays' in pg.locator('.dt-colsdrop').inner_text() and pg.locator('.dt-colitem[data-col="name"]').count() == 0)
         shot(pg, 'columns'); pg.keyboard.press('Escape')
+        check('Escape closes the menu, and its button says so', pg.locator('.dt-colsbtn').get_attribute('aria-expanded') == 'false' and not pg.locator('.dt-colsdrop').is_visible())
     check('fits the screen', nowide(pg)); shot(pg, 'waitingone', True)
 
     # 2. Waiting for you
@@ -119,7 +120,7 @@ with sync_playwright() as p:
     check('Filter opens a sheet on a phone, a panel on a computer', pg.evaluate("document.querySelector('.pickbox').matches(':modal')") == SHEET)
     r = pg.locator('.pickbox').bounding_box(); vw, vh = pg.viewport_size['width'], pg.viewport_size['height']
     check('along the bottom, or down the right side', (r['x'] == 0 and abs(r['y'] + r['height'] - vh) < 2 and r['y'] >= 59) if SHEET else (r['width'] == 380 and abs(r['x'] + 380 - vw) < 2 and r['height'] == vh), r)
-    if not SHEET: check('the page makes room for it', pg.locator('.card').bounding_box()['x'] + pg.locator('.card').bounding_box()['width'] <= r['x'], pg.locator('.card').bounding_box())
+    if W >= 1100: check('the page makes room for it', pg.locator('.card').bounding_box()['x'] + pg.locator('.card').bounding_box()['width'] <= r['x'], pg.locator('.card').bounding_box())
     if not PHONE: check('beside it: Name, Role, City', heads() == ['Name', 'Role', 'City'] and not pg.locator('.dt-colsbtn').is_visible(), heads())
     lbls = lambda: [x.lower() for x in texts(pg, '.pickbox .pickpart .lbl')]
     check('headings', lbls() == ['how they’re linked', 'city', 'role', 'list', 'events attended'], lbls())

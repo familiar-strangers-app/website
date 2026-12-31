@@ -79,7 +79,7 @@ export function dataTable(o) {
     root.querySelectorAll('.dt-menu').forEach(m => { if (!m.hidden && !m.parentNode.contains(e.target)) { m.hidden = true; const b = m.parentNode.querySelector('[aria-expanded]'); if (b) b.setAttribute('aria-expanded', 'false'); } });
   };
   document.addEventListener('click', closeMenus, true);
-  const keys = e => { if (e.key === 'Escape') { if (!panel.hidden) closePanel(); root.querySelectorAll('.dt-menu').forEach(m => { m.hidden = true; }); } };
+  const keys = e => { if (e.key === 'Escape') { if (!panel.hidden) closePanel(); root.querySelectorAll('.dt-menu').forEach(m => { m.hidden = true; const b = m.parentNode.querySelector('[aria-expanded]'); if (b) b.setAttribute('aria-expanded', 'false'); }); } };
   document.addEventListener('keydown', keys);
   const gone = new MutationObserver(() => { if (!root.isConnected) { document.removeEventListener('click', closeMenus, true); document.removeEventListener('keydown', keys); gone.disconnect(); } });
   setTimeout(() => { if (root.parentNode) gone.observe(document.body, { childList: true, subtree: true }); }, 0);
