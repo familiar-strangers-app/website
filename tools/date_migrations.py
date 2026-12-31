@@ -134,6 +134,8 @@ LATER = {
     'hold_answers': '20261230225344',
     'account_closing': '20261230233501',
     'kept_holds': '20261231002643',
+    'hold_last_answers': '20261231023504',
+    'event_translations_with_description': '20261231023500',
 }
 
 MIG = 'supabase/migrations'

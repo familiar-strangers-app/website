@@ -246,12 +246,20 @@ with sync_playwright() as p:
     EV = {'id': CODE, 'title': 'Boxing Day', 'translations': {}, 'starts_at': iso(now + timedelta(days=5)), 'ends_at': None, 'timezone': 'Pacific/Auckland', 'venue': 'Whammy Bar', 'city': 'Auckland', 'address': '1 Street', 'description': 'Three bands.', 'members_only': False,
           'cancelled': False, 'rsvp_open': True, 'over': False, 'poster_path': None, 'cover_path': None, 'look': {}, 'poster_line': None, 'host': {'name': 'Loud Cousins', 'handle': 'loudcousins', 'logo_path': None, 'business': True}, 'house': False, 'signed_in': True, 'member': True, 'my_rsvp': None}
     PRIV = {'private': True, 'host': EV['host'], 'signed_in': True}
+    PRIVEV = dict(EV, visibility='hidden', translations={'ja': {'title': 'ボクシングデー', 'description': '三つのバンド'}})
     BIZ = {'id': 'b9', 'name': 'Loud Cousins', 'handle': 'loudcousins', 'city': 'Auckland', 'logo_path': None, 'description': 'We run nights.', 'links': [], 'parent': None, 'followers': 4, 'next_event': None}
     INV = {'event_id': CODE, 'first_name': 'Kit', 'from_name': 'Loud Cousins', 'message': None, 'rsvp': None, 'can_rsvp': True, 'address': None}
     CAN = lambda what: f'Your account is on hold, so you can’t {what}. {ABOUT}'
     GOINGTO = f'Your account is on hold. You’re still down as going. {ABOUT}'
+    # what the poster is drawn with: its words, and whether a scan code (drawn square, 104 across) is on it
+    DRAWN = "window.__said = []; window.__codes = 0; { const C = CanvasRenderingContext2D.prototype, f = C.fillText, d = C.drawImage; C.fillText = function (s) { window.__said.push(String(s)); return f.apply(this, arguments); }; C.drawImage = function (i, x, y, w, h) { if (w === 104 && h === 104) window.__codes++; return d.apply(this, arguments); }; }"
+    def scan(pg): pg.wait_for_function("window.__said.some(s => /BOXING|Boxing/.test(s))"); return pg.evaluate("[window.__said.filter(s => /scan/i.test(s)).length > 0, window.__codes > 0]")
+    INVITED = en['evpage.invited'].upper()
     def look(name, m, says, has, page=None, hsh='#/profile'):
-        ctx, pg, pe = open_page(b, m, hsh, page=page, wait='.youonhold', settle=400)
+        ctx, pg, pe = open_page(b, m, hsh, page=page, wait='.youonhold', settle=400, init=DRAWN)
+        if has == 'Boxing Day':
+            check(name + ': the poster asks for no scan', scan(pg) == [False, False], scan(pg))
+            check(name + ': “You’re invited to” only when Kit isn’t going', (pg.locator('.evdetails .invited.label').count() == 1) == (name in ('an event', 'an event, from the app', 'an event, maybe')), words(pg, 'main'))
         rest = ' '.join(pg.locator('main').inner_text().replace(pg.locator('.youonhold').inner_text(), '').split())
         check(name + ': the box, at the top', words(pg, '.youonhold') == says and pg.evaluate("(() => { const b = document.querySelector('.youonhold').getBoundingClientRect(); return [...document.querySelectorAll('main .card')].every(c => c.getBoundingClientRect().top >= b.bottom); })()"), words(pg, 'main'))
         check(name + ': the page under it, to look at', has in rest and not [x for x in NOPE if x in rest] and pg.locator('main button:not(.addcal)').filter(has_not_text='calendar').count() == 0 and nowide(pg), rest)
@@ -262,15 +270,34 @@ with sync_playwright() as p:
     for name, args, says, has, kw in (('a card, from the app', (H(),), CAN('connect'), 'Kit Marlow', dict(hsh=f'#/scan/kit/{CODE}')),
             ('an event', (H(public_event=EV),), CAN('RSVP'), 'Boxing Day', dict(page='event.html?id=' + CODE)), ('an event, from the app', (H(public_event=EV),), CAN('RSVP'), 'Boxing Day', dict(hsh='#/event/' + CODE)),
             ('an event, going', (H('going', public_event=EV),), GOINGTO, 'Boxing Day', dict(page='event.html?id=' + CODE)), ('an event, maybe', (H('maybe', public_event=EV),), CAN('RSVP'), 'Boxing Day', dict(page='event.html?id=' + CODE)),
-            ('a private event, going', (H('going', public_event=PRIV),), GOINGTO, 'This is a private event Run by Loud Cousins', dict(page='event.html?id=' + CODE)),
+            ('a private event, going', (H('going', public_event=PRIVEV),), GOINGTO, 'Boxing Day', dict(page='event.html?id=' + CODE)), ('a private event, maybe', (H('maybe', public_event=PRIVEV),), CAN('RSVP'), 'This is a private event', dict(page='event.html?id=' + CODE)),
+            ('a private event, going, a database from before', (H('going', public_event=PRIV),), GOINGTO, 'This is a private event Run by Loud Cousins', dict(page='event.html?id=' + CODE)),
             ('a private event', (H(public_event=PRIV),), CAN('RSVP'), 'Loud Cousins', dict(page='event.html?id=' + CODE)),
             ('a guest invite', (H(public_event=EV, guest_invite_view=dict(INV, connect_to={'id': KIT, 'first_name': 'Ana'}), invite_clicked=None),), CAN('RSVP'), 'Boxing Day', dict(page=f'event.html?id={CODE}&g={CODE}')),
             ('a business', (H(public_business=BIZ),), 'Your account is on hold, so you can only look. ' + ABOUT, 'We run nights.', dict(page='business.html?h=loudcousins')), ('a business, from the app', (H(public_business=BIZ),), 'Your account is on hold, so you can only look. ' + ABOUT, 'We run nights.', dict(hsh='#/b/loudcousins'))):
         ctx, pg, pe = look(name, *args, says, has, **kw)
-        check(name + ': the street address only when Kit is going', ('1 Street' in pg.content()) == (name == 'an event, going'), words(pg, 'main')); closes(pg, name, pe, ctx)
+        check(name + ': the street address only when Kit is going', ('1 Street' in pg.content()) == (name in ('an event, going', 'a private event, going')), words(pg, 'main')); closes(pg, name, pe, ctx)
+    # a private event they're still going to: its title, day and place, and only the calendar to press. A guest invite's link changes nothing
+    for how, page, rpc in (('its link', f'event.html?id={CODE}', {}), ('a guest invite', f'event.html?id={CODE}&g={CODE}', {'guest_invite_view': dict(INV, from_name='Ana Ruiz', connect_to={'id': KIT, 'first_name': 'Ana'}), 'invite_clicked': None})):
+        ctx, pg, pe = open_page(b, H('going', public_event=PRIVEV, **rpc), page=page, wait='.youonhold', settle=400); text = words(pg, 'main .evdetails')
+        check('private and going, ' + how + ': title, day and place', 'Boxing Day' in text and 'Whammy Bar, Auckland 1 Street' in text and words(pg, '.evwhen') and 'Run by Loud Cousins' in text and 'Three bands' not in text and en['evpage.members_only'] not in text and 'Ana' not in text and 'Leo' not in pg.content(), text)
+        check('private and going, ' + how + ': only the calendar to press', pg.locator('main section :is(a, button, input, select)').all_inner_texts() == [en['evpage.add_calendar']] and rpcs(pg, 'guest_invite_view') == [], pg.locator('main section :is(a, button)').all_inner_texts())
+        two = pg.evaluate("(() => { const q = s => document.querySelector(s), st = q('.evstreet'), w = q('.evwhere'); if (!st) return null; const r = document.createRange(); r.selectNode(st.previousSibling); const a = r.getBoundingClientRect(), z = st.getBoundingClientRect(); return [st.innerText, z.top >= a.bottom - 2, Math.abs(z.left - a.left) < 1, parseFloat(getComputedStyle(st).fontSize) < parseFloat(getComputedStyle(w).fontSize)]; })()")
+        check('private and going, ' + how + ': the street under the place, smaller', two == ['1 Street', True, True, True], two)
+        with pg.expect_download() as got: pg.locator('.evbtns button').click()
+        ics = open(got.value.path()).read(); check('private and going, ' + how + ': the calendar has the day and the place', 'SUMMARY:Boxing Day' in ics and '1 Street' in ics and 'DTSTART:' in ics and 'Three bands' not in ics, ics)
+        shot(pg, 'Held_' + SIZE + '_private-going-' + how.replace(' ', '-')); closes(pg, 'private, going, ' + how, pe, ctx)
+    for lang in ('ja', 'es-419'):
+        ctx, pg, pe = open_page(b, H('going', public_event=PRIVEV), page='event.html?id=' + CODE, wait='.youonhold', init=f"localStorage.setItem('fs_locale', '{lang}');", settle=400); text = words(pg, 'main')
+        check('private and going, ' + lang, 'evpage.' not in text and ('ボクシングデー' in text) == (lang == 'ja') and '三つ' not in pg.content() and nowide(pg), text); closes(pg, 'private, going, ' + lang, pe, ctx)
+    ctx, pg, pe = open_page(b, H('going', public_event=dict(PRIVEV, over=True)), page='event.html?id=' + CODE, wait='.youonhold', settle=400)
+    check('private, and over: nothing to press', pg.locator('main section :is(a, button)').count() == 0 and words(pg, '.youonhold') == CAN('RSVP'), words(pg, 'main')); closes(pg, 'private, over', pe, ctx)
     ctx, pg, pe = open_page(b, mock(rpc={'public_event': dict(EV, member=False, signed_in=True), 'guest_invite_view': INV, 'invite_clicked': None}), page=f'event.html?id={CODE}&g={CODE}', wait='[data-rsvp=going]')
-    check('not on hold: nothing of it', pg.locator('.youonhold').count() == 0); pg.evaluate("window.__MOCK.onHold = { deleting_at: null }"); pg.locator('[data-rsvp=going]').click(); pg.wait_for_selector('.youonhold')
+    check('not on hold: nothing of it', pg.locator('.youonhold').count() == 0 and pg.locator('.evstreet').count() == 0); pg.evaluate("window.__MOCK.onHold = { deleting_at: null }"); pg.locator('[data-rsvp=going]').click(); pg.wait_for_selector('.youonhold')
     check('put on hold while it’s open: the answer turns it to the box, asked once', words(pg, '.youonhold') == CAN('RSVP') and len(rpcs(pg, 'guest_rsvp')) == 1 and pg.locator('[data-rsvp]').count() == 0, words(pg, 'main')); closes(pg, 'an answer refused', pe, ctx)
+    # not on hold, and going: the poster and the page as they are for everyone else
+    ctx, pg, pe = open_page(b, mock(rpc={'public_event': dict(EV, member=False, my_rsvp='going')}), page='event.html?id=' + CODE + '&stay=1', wait='.evdetails', settle=400, init=DRAWN)
+    check('not on hold, and going: the poster has its scan code, the line above the title and the address on one line', scan(pg) == [True, True] and pg.locator('.evdetails .invited.label').count() == 1 and 'Whammy Bar, 1 Street, Auckland' in words(pg, 'main') and pg.locator('.evstreet').count() == 0, [scan(pg), words(pg, 'main')]); closes(pg, 'not on hold, going', pe, ctx)
     ctx, pg, pe = open_page(b, mock(held=True, rpc={'public_event': EV}), page='event.html?id=' + CODE, init="window.__rpcFailIf = n => n === 'public_event';", wait='main button', settle=300)
     check('an event that can’t be loaded: says that, never a hold', pg.locator('.youonhold').count() == 0 and en['evpage.load_failed'] in words(pg, 'main'), words(pg, 'main')); closes(pg, 'event, no connection', pe, ctx)
     # their own page, when the email that says why couldn't be sent

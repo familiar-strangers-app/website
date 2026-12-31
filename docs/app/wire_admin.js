@@ -3,13 +3,13 @@
 // checks, plus problems (couldn't be processed) and ignored (robots, blocked senders). One email shows the cleaned
 // promo as blocks, its check results as pills, who forwarded it, duplicates, and a one-minute link to the raw email.
 // Everything is drawn from plain values with h(), so nothing a sender wrote is ever put on the page as HTML.
-import './release.js?v=20261231145107';   // first: stops here if this file is from a newer release than the app that asked (see release.js)
-import { h, backLink, icon, isFormer } from './lib.js?v=20261231145107';
-import { t, formatDate, locale } from './i18n.js?v=20261231145107';
-import { track } from './activity.js?v=20261231145107';
-import { mediaUrl, avatar } from './media.js?v=20261231145107';
-import { ROLES } from './boards.js?v=20261231145107';
-import { dataTable, statusPill, kv } from './table.js?v=20261231145107';
+import './release.js?v=20261231152829';   // first: stops here if this file is from a newer release than the app that asked (see release.js)
+import { h, backLink, icon, isFormer } from './lib.js?v=20261231152829';
+import { t, formatDate, locale } from './i18n.js?v=20261231152829';
+import { track } from './activity.js?v=20261231152829';
+import { mediaUrl, avatar } from './media.js?v=20261231152829';
+import { ROLES } from './boards.js?v=20261231152829';
+import { dataTable, statusPill, kv } from './table.js?v=20261231152829';
 
 // sb: the database calls behind the 30-minute idle check (askFirst in admin_lock.js): never import the client here.
 let ctx = null, sb = null;   // { sb, here, fail, flash, isAdmin } from app.js. Each screen takes its navigation with ctx.here() and draws

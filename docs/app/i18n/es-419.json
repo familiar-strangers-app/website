@@ -3046,12 +3046,16 @@
   "reports.close_ask": "¿Cerrar la cuenta de {name} para siempre?",
   "reports.close_body": "Esto no se puede deshacer. A {name} le llega el aviso “Cerramos tu cuenta”. Es lo mismo que eliminar una cuenta: sus publicaciones se quedan, como las de un exmiembro.",
   "reports.close_type": "Escribe {name} para confirmar",
-  "reports.close_hint": "Si {name} tiene un negocio a su cargo, les pedimos a las demás personas que lo administran que se hagan cargo.",
+  "reports.close_hint": "Si {name} ayuda a llevar un negocio, las demás personas que lo administran siguen a cargo.",
   "reports.closed": "La cuenta de {name} está cerrada",
   "reports.closed_told": "Le estamos enviando un correo a {name}. Quedó en el registro de administración.",
+  "reports.closed_no_email": "La cuenta de {name} está cerrada, pero no pudimos enviarle un correo.",
+  "reports.closed_logged": "Quedó en el registro de administración.",
   "reports.close_alone": "Primero, {names} necesita a alguien más que lo administre",
   "reports.close_alone_two": "Primero, {names} necesitan a alguien más que los administre",
   "reports.close_alone_more": "Primero, {count} negocios necesitan a alguien más que los administre",
   "reports.close_alone_body": "{name} es la única persona que lo hace. La cuenta puede seguir en pausa hasta que haya alguien más.",
+  "reports.close_alone_body_two": "{name} es la única persona que administra los dos. La cuenta puede seguir en pausa hasta que haya alguien más.",
+  "reports.close_alone_body_more": "{name} es la única persona que los administra a todos. La cuenta puede seguir en pausa hasta que cada uno tenga a alguien más.",
   "reports.ok": "OK"
 }

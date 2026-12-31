@@ -6,14 +6,14 @@
 // event, and told apart from a missing event (null) and a failed read (loadFailed). A guest link on a hidden event gets
 // the event from guest_invite_view's own `event` key instead, unless the invite is someone else's (hidden events 11): to a
 // signed-in member who isn't a reader it answers private with `not_yours`, and the private page says so in one line.
-import { sb, h, isGone, forgetGoneSession, memberLeft, untilLoaded, land, sessionSoon, asStranger, isOnHold } from './lib.js?v=20261231145107';
-import { t, loadLocale, pickLocale } from './i18n.js?v=20261231145107';
-import { pubHeader, pubIcon, withNode, shortDay, timeSpan, shortTime } from './pubhead.js?v=20261231145107';
-import { avatar, logoBox } from './media.js?v=20261231145107';
-import { posterBlock, titleOf, descOf } from './poster.js?v=20261231145107';
-import { read } from './db.js?v=20261231145107';
-import { waitDialog, unblockDialog, limitDialog, youOnHold } from './scan.js?v=20261231145107';
-import { noteJoinLink } from './doors.js?v=20261231145107';
+import { sb, h, isGone, forgetGoneSession, memberLeft, untilLoaded, land, sessionSoon, asStranger, isOnHold } from './lib.js?v=20261231152829';
+import { t, loadLocale, pickLocale } from './i18n.js?v=20261231152829';
+import { pubHeader, pubIcon, withNode, shortDay, timeSpan, shortTime } from './pubhead.js?v=20261231152829';
+import { avatar, logoBox } from './media.js?v=20261231152829';
+import { posterBlock, titleOf, descOf } from './poster.js?v=20261231152829';
+import { read } from './db.js?v=20261231152829';
+import { waitDialog, unblockDialog, limitDialog, youOnHold } from './scan.js?v=20261231152829';
+import { noteJoinLink } from './doors.js?v=20261231152829';
 
 const root = document.getElementById('app');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -30,7 +30,8 @@ let ev = null, priv = null, loadFailed = false, guest = null, saving = false, sa
 let db = sb;   // what this page reads and answers with: asStranger() while it isn't known who's signed in
 // connecting with whoever invited you (hidden events 11): `connectTo` is this load's answer, and what became of the request
 let connectTo = null, connecting = false, requested = false;
-let held = null;   // this person's own account is on hold (new-look 58 part 4): { going }. They look, as a stranger would, and that's all
+let held = null;   // this person's own account is on hold (new-look 58 part 4): { going, priv }. They look, as a stranger would, and that's all.
+// priv: a private event they're still going to (`private_going`): its title, day and place, and only the calendar to press
 
 // The language file, through db.js. If it can't be loaded: "Couldn't connect" with Try again, in the chosen language
 // (never a page of raw keys, never a dead link), until it can.
@@ -83,6 +84,8 @@ function applyGuest() {
 // Whoever it's from: a business's logo, square, or a person's initials, round
 const mark = (business, logo, name) => business ? logoBox(logo, name) : avatar({ name });
 const iconLine = (icon, cls, text) => h('p', { class: 'iconline ' + cls }, pubIcon(icon), h('span', { text }));
+// the street on a smaller line of its own, under the place
+const streetUnder = place => h('p', { class: 'iconline evwhere twolines' }, pubIcon('place'), h('span', {}, h('span', { text: place }), h('span', { class: 'hint evstreet', text: ev.address })));
 const fullPlace = () => [ev.venue, ev.address, ev.city].filter(Boolean).join(', ');
 function guestHello() {
   const from = guest.from_name || '', host = ev.host || {};
@@ -177,22 +180,22 @@ function show() {
   const short = ev.members_only && !(ev.member ?? ev.signed_in) && !guest; // members-only, seen by someone who isn't a member (an invited guest sees it all)
   const ended = ev.cancelled || ev.over;
   const host = ev.host || {};
-  const info = { ev, host, house: !!ev.house, url: pageUrl() };
+  const info = { ev, host, house: !!ev.house, url: pageUrl(), noScan: !!held };   // on hold they can't answer, so the poster asks for no scan
   const section = h('section', { class: 'card pinned evpub' });
   const { el: posterEl, layout } = posterBlock(info, { onLayout: l => { section.dataset.layout = l; } });
   section.dataset.layout = layout;
-  const hostNode = host.business && host.handle ? h('a', { href: 'business.html?h=' + encodeURIComponent(host.handle) }, h('strong', { text: host.name }))
+  const hostNode = host.business && host.handle && !(held && held.priv) ? h('a', { href: 'business.html?h=' + encodeURIComponent(host.handle) }, h('strong', { text: host.name }))
     : h('strong', { text: host.name || '' });
   const place = [ev.venue, ev.city].filter(Boolean).join(', ');
   const desc = short ? null : descOf(ev);
   const answering = guest && !ended && !held && guest.can_rsvp;
   const details = h('div', { class: 'evdetails' },
     ev.cancelled ? h('p', { class: 'banner', i18n: 'evpage.cancelled' }) : ev.over ? h('p', { class: 'banner', i18n: 'evpage.finished' }) : null,
-    guest ? guestHello() : h('p', { class: 'invited label', i18n: 'evpage.invited' }),
+    guest ? guestHello() : held && held.going ? null : h('p', { class: 'invited label', i18n: 'evpage.invited' }),
     h('h1', { class: 'evtitle', text: titleOf(ev) }),
     iconLine('when', 'evwhen', whenText()),
     // a guest's answer shows the street address with it; without one (closed, over, a save that failed) it goes here
-    ev.address && !(answering && guest.rsvp && !saveFailed) ? iconLine('place', 'evwhere', fullPlace())
+    ev.address && !(answering && guest.rsvp && !saveFailed) ? (held && held.going && place ? streetUnder(place) : iconLine('place', 'evwhere', fullPlace()))
       : [place ? iconLine('place', 'evwhere', place) : null, ended || held || ev.address ? null : h('p', { class: 'hint evafter', i18n: 'evpage.address_after' })],
     host.name ? h('p', { class: 'evhost' }, guest && guest.from_name === host.name ? null : mark(host.business, host.logo_path, host.name), h('span', {}, withNode('evpage.run_by', 'name', hostNode))) : null,
     short ? h('p', { class: 'typed', i18n: 'evpage.members_only' }) : null,
@@ -241,7 +244,7 @@ async function load() {
     if (r.state !== 'answered') loadFailed = true;
     else if (r.data && r.data.private === true) priv = r.data;   // a hidden event this caller can't read: never an event
     else ev = r.data || null;
-    if (r.data && r.data.on_hold === true) held = { going: r.data.my_rsvp === 'going' };
+    if (r.data && r.data.on_hold === true) held = { going: r.data.my_rsvp === 'going', priv: r.data.private_going === true };
   }
   // a guest link on a hidden event: the guest's own invite carries the event (`event`). A token for another event, or
   // none, leaves the private page; a read that fails is "couldn't load", never private (that would tell an invited
@@ -254,7 +257,8 @@ async function load() {
     else if (r.data && r.data.not_yours === true) priv = Object.assign({}, priv, { not_yours: true });
   }
   // a guest link: who invited them, their answer so far. A link that doesn't match, or can't be read, just shows the public page.
-  if (ev && validG && !guest) {
+  // Not over a private event somebody on hold is going to: their own answer stands, and a guest invite names who sent it.
+  if (ev && validG && !guest && !(held && held.priv)) {
     const r = await ask(s => db.rpc('guest_invite_view', { p_token: g }).abortSignal(s));
     if (r.state === 'answered') guest = r.data && r.data.event_id === id ? r.data : null;
     applyGuest();

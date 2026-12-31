@@ -1214,6 +1214,8 @@ dialog.reportdlg{position:fixed;inset:0;z-index:41;border:var(--line) solid var(
 .reportreply:focus{outline:none}
 .reportscrim.over{z-index:42}dialog.reportdlg.holdask{z-index:43;margin-top:90px;max-height:calc(100% - 106px)}
 .holdask h2{font:900 var(--text-head)/1.15 var(--head)}.holdask h2+p{margin-top:12px}.holdask .lbl{display:block;margin:16px 0 4px}
+/* what asks before a draft goes is over the box it's about, on a computer: under its top edge, and clear of the menu as it is */
+@media (min-width:700px){dialog.appdialog.overreport{margin-top:150px}}@media (min-width:900px){dialog.appdialog.overreport{left:260px}}
 dialog.reportdlg.holdask.closed{margin-top:150px;max-height:calc(100% - 166px)}   /* as drawn: lower than the questions */
 .holdask textarea{display:block;width:100%;border:var(--line) solid var(--ink);padding:10px 12px;font:var(--text)/1.5 var(--mono);color:var(--ink);background:var(--white);border-radius:var(--corner);resize:vertical}
 .holdask textarea+.hint{margin-top:8px}.reportdlg.holdask .reportend .warn{flex-basis:100%}.reportdlg.holdask h2+.hint{margin-top:8px}.reportend .btn[aria-disabled=true]{opacity:.45}
@@ -1350,6 +1352,7 @@ a.pill.listpill{text-decoration:none;color:inherit}a.pill.listpill:hover{border-
 .pubwrap .evpub p.label{margin:0;font-size:var(--text-label)}
 .pubwrap .card .iconline{display:flex;gap:8px;align-items:flex-start;margin-top:6px}
 .iconline .icon{flex:none;margin-top:3px}.iconline span{min-width:0}
+.pubwrap .card .iconline.twolines{align-items:center}.iconline.twolines .icon{margin-top:0}.iconline .evstreet{display:block;font-size:var(--text-small)}
 .pubwrap .evpub .evwhen{margin-top:12px}
 .pubwrap .evpub .evafter{margin:4px 0 0 24px}
 .evpub .evhost,.evpub .invited:not(.label){display:flex;gap:10px;align-items:center}
