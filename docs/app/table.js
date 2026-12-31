@@ -247,8 +247,9 @@ export function dataTable(o) {
   function draw() {
     drawChips(); drawColsMenu(); drawBar();
     const nobody = !rows.length && o.none ? o.none() : null;
+    const onChip = !!nobody && chips.contains(document.activeElement);   // the chips go, so the focus moves on
     root.classList.toggle('dt-nobody', !!nobody);
-    if (nobody) body.replaceChildren(nobody);
+    if (nobody) { body.replaceChildren(nobody); if (onChip) body.querySelector('a[href],button').focus({ preventScroll: true }); }
     else if (!rows.length) body.replaceChildren(h('p', { class: 'typed dt-empty', text: o.empty ? o.empty(st) : t('table.empty') }));
     else body.replaceChildren(...[].concat(mq.matches ? drawPhone() : drawTable()));
     more.replaceChildren(rows.length && !(o.picker && rows.length >= total) ? h('span', { class: 'hint', text: t('table.showing', { shown: rows.length, total }) }) : '',
