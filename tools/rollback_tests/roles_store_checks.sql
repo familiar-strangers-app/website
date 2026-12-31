@@ -1,11 +1,101 @@
 -- Checks for the roles_store migration (new look, ticket 103 part 4a): the list of roles, a member's main role, other roles
 -- and role at each business, and that the store and the columns today's app writes say the same.
 -- People (all through pg_temp.test_member): Ann, who sets roles, on nobody's team at first; Bob, another member; Cal, who
--- made Zzrs One and has a work email there; Dee, who deletes her account.
+-- made Zzrs One and has a work email there; Dee, who deletes her account. From before the migration: Eve, with a role of
+-- every shape on her work emails and teams, at businesses Fay made; Gil and Hal, for the profile's own words.
+-- The migration is run again inside the suite, on a database that has it: it adds only what isn't there, and the old rows
+-- are written with the tables' triggers off, so they are the same rows either way.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
--- declare: ann uuid; bob uuid; cal uuid; dee uuid; cl_ann text; cl_bob text; cl_cal text; cl_dee text; one uuid; two uuid; three uuid; w1 uuid; w2 uuid; w3 uuid; wc uuid; a_r uuid; prod uuid; sup uuid; o1 uuid; o2 uuid; j jsonb; j2 jsonb; got text; n int; r record; before_rows text;
+-- declare: ann uuid; bob uuid; cal uuid; dee uuid; cl_ann text; cl_bob text; cl_cal text; cl_dee text; one uuid; two uuid; three uuid; w1 uuid; w2 uuid; w3 uuid; wc uuid; a_r uuid; prod uuid; sup uuid; o1 uuid; o2 uuid; j jsonb; j2 jsonb; got text; n int; r record; eve uuid; fay uuid; gil uuid; hal uuid;
+
+-- before:
+  perform set_config('request.jwt.claims', '{}', true);
+  eve := pg_temp.test_member('zzrs.eve', 'Eve');
+  fay := pg_temp.test_member('zzrs.fay', 'Fay');
+  gil := pg_temp.test_member('zzrs.gil', 'Gil');
+  hal := pg_temp.test_member('zzrs.hal', 'Hal');
+  -- one line a work email or a team place: biz names the business, none for no page. on_mail and on_team: which it is;
+  -- title is the work email's role, team the team's words
+  create temp table zzrs_shape (label text primary key, biz text, typed text, on_mail boolean, title text, on_team boolean, team text);
+  insert into zzrs_shape values
+    ('same 1',            'A', null, true, 'Booker', true, 'Booker'),          -- two work emails that agree, and the team
+    ('same 2',            'A', null, true, 'Booker', false, null),
+    ('differ 1',          'B', null, true, 'Agent', true, 'From the invite'),  -- two that don't, and words from an invite
+    ('differ 2',          'B', null, true, 'Manager', false, null),
+    ('empty, team words', 'C', null, true, null, true, 'Team words'),          -- the one that shows something else after
+    ('one of two empty 1', 'D', null, true, 'Curator', true, null),
+    ('one of two empty 2', 'D', null, true, null, false, null),                -- its card takes the other's role: Eve's own there
+    ('listed',            'E', null, true, 'Music producer', true, 'Music producer'),
+    ('other capitals',    'F', null, true, 'music PRODUCER', true, 'MUSIC producer'),
+    ('all empty',         'G', null, true, null, true, null),
+    ('blank ends',        'H', null, true, '  Scout ', true, ' Scout'),
+    ('team only',         'I', null, false, null, true, 'Only on the team'),
+    ('not on the team',   'J', null, true, 'Adviser', false, null),
+    ('empty, no team',    'K', null, true, null, false, null),
+    ('typed business',    null, 'Zzrs Typed', true, 'Freelance', false, null),
+    ('typed, empty',      null, 'Zzrs Typed too', true, null, false, null),
+    ('no business',       null, null, true, 'Loose', false, null);
+  create temp table zzrs_biz as select b.biz, gen_random_uuid() as id from (select distinct s.biz from zzrs_shape s where s.biz is not null) b;
+  insert into public.businesses (id, name, handle, created_by) select b.id, 'Zzrs Old ' || b.biz, 'zzrsold' || lower(b.biz) || substr(md5(random()::text), 1, 8), fay from zzrs_biz b;
+  create temp table zzrs_mail as select s.label, gen_random_uuid() as id, row_number() over (order by s.label)::int as pos from zzrs_shape s where s.on_mail;
+  insert into public.work_emails (id, profile_id, email, business_id, business_typed, position, confirmed_at, confirmed_how)
+    select m.id, eve, 'zzrs.old' || m.pos || '@work.example.test', b.id, s.typed, m.pos, now(), 'link'
+    from zzrs_mail m join zzrs_shape s on s.label = m.label left join zzrs_biz b on b.biz = s.biz;
+  insert into public.business_members (business_id, profile_id, role) select b.id, eve, 'team' from zzrs_shape s join zzrs_biz b on b.biz = s.biz where s.on_team;
+  alter table public.work_emails disable trigger user;
+  alter table public.business_members disable trigger user;
+  alter table public.profiles disable trigger user;
+  update public.work_emails w set title = s.title from zzrs_mail m join zzrs_shape s on s.label = m.label where w.id = m.id;
+  update public.business_members t set title = s.team from zzrs_shape s join zzrs_biz b on b.biz = s.biz where s.on_team and t.business_id = b.id and t.profile_id = eve;
+  update public.profiles p set roles = case p.id when eve then 'Music producer' when gil then 'tour MANAGER, Music artist ' end where p.id in (eve, gil, hal);
+  alter table public.work_emails enable trigger user;
+  alter table public.business_members enable trigger user;
+  alter table public.profiles enable trigger user;
+  -- every row that holds a role, everyone's, without the two columns the migration adds; and all that Eve's, Gil's and Hal's
+  -- cards and pages show, read as Fay
+  execute $f$
+  create function pg_temp.rs_rows() returns table (k text, v jsonb) language sql volatile as $q$
+    select 'profile ' || p.id, to_jsonb(p) - 'role_id' from public.profiles p
+    union all select 'work email ' || w.id, to_jsonb(w) - 'role_id' from public.work_emails w
+    union all select 'team place ' || m.business_id || ' ' || m.profile_id, to_jsonb(m) - 'role_id' - 'title_own' from public.business_members m $q$ $f$;
+  execute $f$
+  create function pg_temp.rs_shown(who uuid[]) returns table (k text, v jsonb) language sql volatile as $q$
+    select 'card: ' || coalesce((select m.label from zzrs_mail m where m.id = c.work_email_id), 'personal ' || c.profile_id), private.card_json(c)
+    from public.cards c where c.profile_id = any (who)
+    union all select 'page: ' || (select m.label from zzrs_mail m where m.id = x.id), to_jsonb(x) from unnest(who) w(id), public.member_work(w.id) x $q$ $f$;
+  perform set_config('request.jwt.claims', json_build_object('sub', fay, 'role', 'authenticated')::text, true);
+  create temp table zzrs_rows as select * from pg_temp.rs_rows();
+  create temp table zzrs_shown as select * from pg_temp.rs_shown(array[eve, gil, hal]);
+  perform set_config('request.jwt.claims', '{}', true);
+-- end before
 
   perform set_config('request.jwt.claims', '{}', true);
+
+  -- 0. the migration changes no stored role, and only what an empty work email shows
+  begin
+    -- there is something to compare: 16 cards of Eve's work emails and 3 personal ones, 16 lines on her page
+    if (select count(*) from zzrs_mail) = 16 and (select count(*) from zzrs_shown where k like 'card: %') = 19 and (select count(*) from zzrs_shown where k like 'page: %') = 16
+       and (select count(*) from zzrs_rows where k like 'team place %' || eve) = 9
+    then ok := ok + 1; else problems := problems || '0 the old rows are not all there'::text; end if;
+    select string_agg(coalesce(a.k, b.k) || ' was ' || coalesce(coalesce(b.v ->> 'title', b.v ->> 'roles'), 'empty') || ', is ' || coalesce(coalesce(a.v ->> 'title', a.v ->> 'roles'), 'empty'), '; ' order by coalesce(a.k, b.k)) into got
+    from pg_temp.rs_rows() a full join zzrs_rows b on b.k = a.k where a.v is distinct from b.v;
+    if got is null then ok := ok + 1; else problems := problems || ('0 stored rows changed: ' || left(got, 1200)); end if;
+    -- what shows: the same, but for an empty work email at a business where Eve has a role: the team's words, or the role on
+    -- her other work email there, where her main role (card) or nothing (page) showed
+    perform set_config('request.jwt.claims', json_build_object('sub', fay, 'role', 'authenticated')::text, true);
+    with want as (
+      select b.k, case when e.words is null then b.v else b.v || jsonb_build_object(case when b.k like 'card: %' then 'roles' else 'title' end, e.words) end as v
+      from zzrs_shown b left join (values ('empty, team words', 'Team words'), ('one of two empty 2', 'Curator')) e(label, words) on b.k in ('card: ' || e.label, 'page: ' || e.label))
+    select string_agg(coalesce(a.k, w.k) || ' wanted ' || coalesce(w.v::text, 'none') || ', is ' || coalesce(a.v::text, 'none'), '; ' order by coalesce(a.k, w.k)) into got
+    from pg_temp.rs_shown(array[eve, gil, hal]) a full join want w on w.k = a.k where a.v is distinct from w.v;
+    perform set_config('request.jwt.claims', '{}', true);
+    if got is null then ok := ok + 1; else problems := problems || ('0 what shows: ' || left(got, 1200)); end if;
+    -- nothing is guessed about old words: a listed name typed before is still typed, and team words aren't marked Eve's
+    if not exists (select 1 from public.profiles where id in (eve, gil, hal) and role_id is not null)
+       and not exists (select 1 from public.work_emails where profile_id = eve and role_id is not null)
+       and not exists (select 1 from public.business_members where profile_id = eve and (role_id is not null or title_own))
+    then ok := ok + 1; else problems := problems || '0 old words were given a pick or an owner'::text; end if;
+  exception when others then perform set_config('request.jwt.claims', '{}', true); problems := problems || ('0 stopped: ' || sqlerrm); end;
 
   -- rs_run runs one query as a member (or, with null claims, as a stranger) and gives its one value as text; rs_write one
   -- write, and gives the rows it changed. Either gives 'ERR <sqlstate>' when it is refused.
