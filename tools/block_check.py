@@ -180,6 +180,7 @@ with sync_playwright() as p:
         for how in ('it had gone through', 'nobody knows, and it hadn’t', 'it hadn’t'):
             c, pg, press = start(); press().click(); pg.wait_for_selector('dialog[open] h2:text-is("You’ve blocked Sam")'); pg.evaluate("window.__hold={member_unblock:true}")
             if 'hadn' in how: pg.evaluate("window.__rpcFailIf = n => n === 'member_unblock' || (n === 'my_blocks' && window.__deaf); window.__deaf = " + str('nobody' in how).lower())
+            if where == 'their page': pg.wait_for_timeout(500)   # on a computer Cancel is where their page's button was, and a double tap there does nothing
             btn(pg, 'Unblock and connect').click(); pg.wait_for_timeout(60); pg.locator('dialog[open]').get_by_role('button', name='Cancel', exact=True).click(); pg.wait_for_timeout(60)
             if 'hadn' not in how: pg.evaluate("window.__release('member_unblock')")
             else: pg.evaluate("window.__hold = {}")
