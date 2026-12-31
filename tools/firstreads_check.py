@@ -144,7 +144,7 @@ with sync_playwright() as p:
     sw = pg.locator('main input[role=switch]').first
     sw.click(force=True); pg.wait_for_timeout(2000)
     up2 = [w for w in writes(pg) if w['table'] == 'profile_private']
-    check('re-read still failing: a card switch is refused, nothing written', len(up2) == 1 and pg.locator('.flash.bad').count() >= 1, up2)
+    check('re-read still failing: a card switch is refused, nothing written, and it says so under the switch', len(up2) == 1 and pg.locator('label.switchrow + .notsaved[role=alert]').count() == 1, up2)
     pg.evaluate("location.hash = '#/profile/edit'"); pg.wait_for_timeout(2000)
     check('re-read still failing: the edit form doesn\'t open, "Couldn\'t connect" instead', pg.locator('input[name=first_name]').count() == 0 and screen(pg), main(pg)[:200])
     pg.evaluate('window.__tableFail = {}'); again(pg)

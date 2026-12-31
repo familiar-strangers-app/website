@@ -37,7 +37,7 @@ let adm = NOT_ADMIN;   // admin_status(): on the list, code entered, staff, offi
 let unseenNotes = 0;   // in-app notes not yet seen, for the menu
 
 // Every profile column members may read (the QR token is kept secret)
-const PROFILE_COLS = 'id,handle,first_name,last_name,city,roles,company,linkedin,locale,auto_accept,searchable,find_level,find_by_handle,find_by_email,aka,avatar_path,card_photo,pass_on,deleting_at,created_at,updated_at';
+const PROFILE_COLS = 'id,handle,first_name,last_name,city,roles,company,linkedin,locale,auto_accept,searchable,find_level,find_by_email,aka,avatar_path,card_photo,pass_on,deleting_at,created_at,updated_at';
 
 // With no screen in the address the app opens your profile; the card is one tap from there, so a share is
 // recorded only when someone chooses to show it (Tim, 18 Dec).
@@ -66,14 +66,14 @@ function fail(err) {
 }
 
 // ---------- header ----------
-async function changeLang(code) {
+async function changeLang(code, saved) {   // saved: the member's row has it already
   await untilLoaded(() => loadLocale(code), bareShow);
-  if (me && !held) await sb.from('profiles').update({ locale: code }).eq('id', me.id);
+  if (me && !held && !saved) await sb.from('profiles').update({ locale: code }).eq('id', me.id);
   if (me) me.locale = code;
   render();
 }
-function langPicker() {
-  const sel = h('select', { 'aria-label': t('lang.label'), class: 'lang', onchange: e => changeLang(e.target.value) },
+function langPicker(pick = changeLang) {
+  const sel = h('select', { 'aria-label': t('lang.label'), class: 'lang', onchange: e => pick(e.target.value) },
     LOCALES.map(l => h('option', { value: l.code, disabled: !l.ready, selected: l.code === locale() },
       l.ready ? l.label : `${l.label} (${t('lang.soon')})`)));
   return sel;
@@ -539,47 +539,84 @@ function waitingView() {
 }
 
 // ---------- profile: who you are, ways to reach you and who sees what, with the switches right here ----------
-// A switch that saves as soon as it's flipped. save(on) returns true when it worked.
-function switchRow(label, on, save, sub) {
-  const box = h('input', { type: 'checkbox', role: 'switch', checked: !!on });
-  box.onchange = async () => {
-    box.disabled = true;
-    const ok = await save(box.checked);
-    box.disabled = false;
-    if (!ok) box.checked = !box.checked; else flash(t('common.saved'));
-  };
-  return h('label', { class: 'switchrow' }, h('span', { class: 'swlabel' }, label, sub ? h('span', { class: 'hint', text: sub }) : null), box, h('span', { class: 'sw', 'aria-hidden': 'true' }));
+// A save that failed under a switch or a choice: the words show there (savesItself). An account that's gone or on hold
+// turns the app to its own page, which says so: null, so nothing more is said. Any other: false.
+const notKept = error => { if (isGone(error) || (held && isOnHold(error))) { fail(error); return null; } console.error(error); return false; };
+// "That didn’t save" under a switch or a choice, and read out: show(box) puts it there, clear() takes it away. When the
+// row has left the page (they went on before the answer came), the ordinary message says it instead.
+function notSavedNote(row) {
+  let note = null, by = null;
+  const clear = () => { if (note) { note.remove(); by.removeAttribute('aria-describedby'); note = null; } };
+  return { clear, show: box => {
+    clear();
+    if (!row.isConnected) return flash(t('common.error'), 'bad');
+    note = hintFor(by = box, 'settings.not_saved', null, 'p'); note.className = 'notsaved'; note.setAttribute('role', 'alert');
+    row.after(note);
+  } };
 }
-// Who can find you (ticket 32): the three choices and, under the middle one, its two ticks. The one control for
-// Settings and first-time setup. el.value() is what to save. With onChange (Settings) each change saves at once:
-// onChange(value) answers true when it worked, else the control goes back to what it was.
-function findControl(p, onChange) {
-  const levels = ['anyone', 'exact', 'nobody'];
-  const radios = levels.map(v => h('input', { type: 'radio', name: 'find_level', value: v, checked: (levels.includes(p.find_level) ? p.find_level : 'exact') === v }));
-  const byHandle = h('input', { type: 'checkbox', name: 'find_by_handle', checked: p.find_by_handle !== false });
-  const byEmail = h('input', { type: 'checkbox', name: 'find_by_email', checked: !!p.find_by_email });
-  const value = () => ({ find_level: (radios.find(r => r.checked) || radios[1]).value, find_by_handle: byHandle.checked, find_by_email: byEmail.checked });
-  const sync = () => { byHandle.disabled = byEmail.disabled = value().find_level !== 'exact'; };
-  let last = value();
-  const changed = async () => {
-    sync();
-    if (!onChange) return;
-    const next = value(), all = [...radios, byHandle, byEmail];
-    all.forEach(x => { x.disabled = true; });
-    const ok = await onChange(next);
-    all.forEach(x => { x.disabled = false; });
-    if (ok) last = next;
-    else { radios.forEach(r => { r.checked = r.value === last.find_level; }); byHandle.checked = last.find_by_handle; byEmail.checked = last.find_by_email; }
-    sync();
+// Boxes that save as soon as one is changed. All of them wait for the answer; when it didn't save, back() puts them back
+// and the words show under `row`. Answers changed(box, save), and save() answers true when it worked
+// (null: it didn't, and the app has said so itself).
+function savesItself(row, boxes, back) {
+  const note = notSavedNote(row);
+  return async (box, save) => {
+    const had = document.activeElement === box;
+    note.clear();
+    boxes.forEach(x => { x.disabled = true; });
+    const ok = await save();
+    boxes.forEach(x => { x.disabled = false; });
+    if (ok) flash(t('common.saved')); else { back(); if (ok !== null) note.show(box); }
+    if (had && document.activeElement === document.body) box.focus();   // a box that can't be used for a moment loses the focus
+    return ok;
   };
-  [...radios, byHandle, byEmail].forEach(x => x.addEventListener('change', changed));
-  sync();
-  const choice = (box, key, cls, hint) => h('label', { class: 'ch' + (cls ? ' ' + cls : '') }, box, hint ? h('span', {}, h('span', { i18n: key }), h('span', { class: 'hint', i18n: hint })) : h('span', { i18n: key }));
-  const el = h('div', { class: 'findctl', role: 'radiogroup', 'aria-label': t('profile.find_heading') },
-    choice(radios[0], 'profile.find_anyone'), choice(radios[1], 'profile.find_exact'),
-    choice(byHandle, 'profile.find_by_handle', 'findtick'), choice(byEmail, 'profile.find_by_email', 'findtick'),
-    choice(radios[2], 'profile.find_nobody', '', 'profile.find_nobody_hint'));
-  el.value = value;
+}
+// A switch as a box and its row. sub is the line under its label: words, or words with a link in them
+function switchParts(label, on, sub) {
+  const box = h('input', { type: 'checkbox', role: 'switch', checked: !!on });
+  return [box, h('label', { class: 'switchrow' }, h('span', { class: 'swlabel' }, label, sub ? h('span', { class: 'hint' }, sub) : null), box, h('span', { class: 'sw', 'aria-hidden': 'true' }))];
+}
+// A switch that saves as soon as it's flipped. save(on) returns true when it worked. The words of a failed save go in
+// after the row, so the row has to be in the page by then.
+function switchRow(label, on, save, sub) {
+  const [box, row] = switchParts(label, on, sub);
+  const changed = savesItself(row, [box], () => { box.checked = !box.checked; });
+  box.onchange = () => changed(box, () => save(box.checked));
+  return row;
+}
+// Who can find you (new-look 104): the three choices, and the "Find me by email" switch under them. The one control for
+// Settings, the first-time form and the profile. What differs:
+//   save         Settings and the profile: each change saves at once. save({ find_level }) or save({ find_by_email }), only
+//                what changed, answers true when it worked. Without it nothing is saved, and el.value() is what to save.
+//   nobodyHint   the switch's line while the third choice is picked, as a key. Without it the line never changes.
+// With the third choice picked the switch shows off and can't be pressed; what it was stays, and any other choice shows it.
+function findControl(p, { save, nobodyHint } = {}) {
+  const LEVELS = [['anyone', 'profile.find_anyone', 'profile.find_anyone_hint'], ['exact', 'profile.find_handle'], ['nobody', 'profile.find_nobody', 'profile.find_nobody_hint']];
+  let level = LEVELS.some(([v]) => v === p.find_level) ? p.find_level : 'exact', byEmail = !!p.find_by_email;
+  const radios = LEVELS.map(([v]) => h('input', { type: 'radio', name: 'find_level', value: v }));
+  const hint = h('span');
+  const [box, row] = switchParts(t('profile.find_email'), false, hint);
+  box.name = 'find_by_email';
+  const draw = () => {
+    const off = level === 'nobody';
+    radios.forEach(r => { r.checked = r.value === level; });
+    box.checked = byEmail && !off; box.disabled = off;
+    hint.textContent = t(off && nobodyHint || 'profile.find_email_hint');
+  };
+  const choices = h('div', { role: 'radiogroup', 'aria-label': t('profile.find_heading') }, LEVELS.map(([, key, sub], i) =>
+    h('label', { class: 'ch' }, radios[i], h('span', {}, h('span', { i18n: key }), sub ? h('span', { class: 'hint', i18n: sub }) : null))));
+  const all = [...radios, box], picked = savesItself(choices, all, draw), flipped = savesItself(row, all, draw);
+  radios.forEach(r => r.addEventListener('change', async () => {
+    if (!save || await picked(r, () => save({ find_level: r.value }))) level = r.value;
+    draw();
+  }));
+  box.addEventListener('change', async () => {
+    const on = box.checked;
+    if (!save || await flipped(box, () => save({ find_by_email: on }))) byEmail = on;
+    draw();
+  });
+  draw();
+  const el = h('div', { class: 'findctl' }, choices, row);
+  el.value = () => ({ find_level: level, find_by_email: byEmail });
   return el;
 }
 async function profileReadView() {
@@ -587,10 +624,10 @@ async function profileReadView() {
   const p = me, pv = priv || {};
   const shows = Object.assign({ email: false, work_email: false, channels: true }, pv.card_shows || {});
   const saveShows = async (k, on) => {
-    if (!(await privReady())) { fail(new Error('private details not loaded')); return false; }   // never over details we couldn't read
+    if (!(await privReady())) return notKept(new Error('private details not loaded'));   // never over details we couldn't read
     const next = Object.assign({ email: false, work_email: false, channels: true }, priv && priv.card_shows, { [k]: on });
     const { error } = await sb.from('profile_private').upsert({ id: me.id, card_shows: next });
-    if (error) { fail(error); return false; }
+    if (error) return notKept(error);
     shows[k] = on; priv = Object.assign(priv || {}, { card_shows: next }); track('card_shows_' + k + (on ? '_on' : '_off')); return true;
   };
   const chans = Object.entries(pv.channels || {}).filter(([, v]) => v);
@@ -2444,8 +2481,7 @@ function promoChoices(s) {
 function senderSheet(s, done) {
   const close = () => { dlg.remove(); document.body.classList.remove('modal-open'); };
   const isBiz = s.sender_kind === 'business';
-  const sw = (key, on) => { const box = h('input', { type: 'checkbox', role: 'switch', checked: !!on });
-    return [box, h('label', { class: 'switchrow' }, h('span', { class: 'swlabel', i18n: key }), box, h('span', { class: 'sw', 'aria-hidden': 'true' }))]; };
+  const sw = (key, on) => switchParts(t(key), on);
   const [inv, invRow] = sw('hear.invites', s.invites);
   const [news, newsRow] = s.news == null ? [null, null] : sw('hear.news', s.news);
   // a business you follow also has job and creative switches (they go with the follow, not emails yet)
@@ -2534,25 +2570,28 @@ function wireFiltersBlock(prefs) {
     const args = { p_issue_on: null, p_types: null, p_genres: null, p_territories: null, p_source: 'settings' };
     args['p_' + group] = list;
     const { error } = await sb.rpc('wire_prefs_set', args);
-    if (error) { fail(error); return false; }
+    if (error) return notKept(error);
     cur[group] = list; track('wire_filters', group); flash(t('common.saved')); return true;
   };
   const typeLabel = v => t('wirebiz.type_' + v);
   const groupEl = (group, choices, label) => {
     const el = h('div', { class: 'chips', role: 'group', 'aria-label': t('hear.f_' + group) });
+    const note = notSavedNote(el);
+    const change = async (box, list) => { note.clear(); const ok = await saveList(group, list); if (ok) draw(); else if (ok !== null) note.show(box); };
     const draw = () => {
       if (group === 'types') {
         el.replaceChildren(...choices.map(v => h('button', { type: 'button', class: 'chip' + (cur.types.includes(v) ? ' on' : ''), 'aria-pressed': String(cur.types.includes(v)), text: label(v),
-          onclick: async () => { if (await saveList('types', cur.types.includes(v) ? cur.types.filter(x => x !== v) : [...cur.types, v])) draw(); } })));
+          onclick: e => change(e.currentTarget, cur.types.includes(v) ? cur.types.filter(x => x !== v) : [...cur.types, v]) })));
         return;
       }
       const left = choices.filter(v => !cur[group].includes(v));
       const add = h('select', { class: 'chip add', 'aria-label': t('hear.f_add', { group: t('hear.f_' + group) }), onchange: async () => {
-        const v = add.value; if (v && await saveList(group, [...cur[group], v])) draw(); } },
+        const v = add.value; if (!v) return;
+        await change(add, [...cur[group], v]); add.value = ''; } },
         h('option', { value: '', text: t('hear.f_add_short') }), left.map(v => h('option', { value: v, text: label(v) })));
       el.replaceChildren(...cur[group].map(v => h('span', { class: 'chip on' }, label(v),
         h('button', { type: 'button', class: 'x', 'aria-label': t('ctags.remove', { tag: label(v) }), text: '×',
-          onclick: async () => { if (await saveList(group, cur[group].filter(x => x !== v))) draw(); } }))), left.length ? add : null);
+          onclick: e => change(e.currentTarget, cur[group].filter(x => x !== v)) }))), left.length ? add : null);
     };
     draw();
     return [h('p', { class: 'flabel', i18n: 'hear.f_' + group }), el];
@@ -2610,7 +2649,7 @@ async function hearFromBlock(email) {
     wireFollowing = wf || null;
     const kindRow = (key, scope, on, sub) => switchRow(t(key), on, async v => {
       const { error } = await sb.rpc('set_email_kind', { p_scope: scope, p_on: v });
-      if (error) { fail(error); return false; } track('email_kind_' + scope, v ? 'on' : 'off'); return true; }, sub);
+      if (error) return notKept(error); track('email_kind_' + scope, v ? 'on' : 'off'); return true; }, sub);
     // snooze everything
     const snoozed = d.snoozed_until && new Date(d.snoozed_until) > new Date();
     const snoozeRow = h('div', { class: 'switchrow static' }, h('span', { class: 'swlabel' }, t('hear.snooze_all'),
@@ -2641,7 +2680,7 @@ async function hearFromBlock(email) {
       // event reminders (ticket 35): on unless turned off (an older answer without the key counts as on)
       kindRow('hear.reminders', 'reminders', d.reminders !== false),
       snoozeRow,
-      kindRow('hear.all_emails', 'all', d.all),
+      kindRow('hear.all_emails', 'all', d.all, t('hear.all_emails_hint')),   // the drawn line's other half is true once new-look 118 part 3 is live
       wp ? wireFiltersBlock(wp) : null,
       h('h3', { class: 'label', i18n: 'hear.by_sender' }),
       senders.length > 6 ? searchField(t('hear.find_sender'), v => drawList(v)) : null,
@@ -2780,17 +2819,16 @@ async function listSettingsBlock() {
     if (el) el.focus();
   };
   await draw();
-  const box = h('input', { type: 'checkbox', checked: on !== false });
-  box.onchange = async () => {
-    box.disabled = true;
+  const box = h('input', { type: 'checkbox', checked: on !== false }), row = h('label', { class: 'ch' }, box, h('span', { i18n: 'settings.business_lists' }));
+  const changed = savesItself(row, [box], () => { box.checked = !box.checked; });
+  box.onchange = () => changed(box, async () => {
     const { error } = await sb.rpc('business_lists_set', { p_on: box.checked });
-    box.disabled = false;
-    if (error) { box.checked = !box.checked; return fail(error); }
-    track('setting_business_lists_' + (box.checked ? 'on' : 'off')); flash(t('common.saved'));
-  };
+    if (error) return notKept(error);
+    track('setting_business_lists_' + (box.checked ? 'on' : 'off')); return true;
+  });
   return h('div', { class: 'listsettings' },
     h('p', { class: 'hint', i18n: 'bizlinks.intro' }),
-    h('label', { class: 'ch' }, box, h('span', { i18n: 'settings.business_lists' })),
+    row,
     h('p', { class: 'hint', i18n: 'settings.business_lists_hint' }),
     list);
 }
@@ -6204,16 +6242,22 @@ async function settingsView() {
   const nav = here(), { page } = nav;
   const saveCol = async (col, on) => {
     const { error } = await sb.from('profiles').update({ [col]: on }).eq('id', me.id);
-    if (error) { fail(error); return false; }
+    if (error) return notKept(error);
     me[col] = on; track('setting_' + col + (on ? '_on' : '_off')); return true;
   };
   // Your birthday (new-look 104): off until you switch it on. Only this one is sent, so the rest of the row stays as it is
   const saveBirthdayShown = async on => {
-    if (!(await privReady())) { fail(new Error('private details not loaded')); return false; }
+    if (!(await privReady())) return notKept(new Error('private details not loaded'));
     const { error } = await sb.from('profile_private').upsert({ id: me.id, birthday_shown: on });
-    if (error) { fail(error); return false; }
+    if (error) return notKept(error);
     priv = Object.assign(priv || {}, { birthday_shown: on }); track('setting_birthday_shown' + (on ? '_on' : '_off')); return true;
   };
+  // With no birthday saved (and only when that's known) the line says so, with the way to add one
+  const birthdayHint = [t('settings.birthday_shown_hint')];
+  if (privLoaded && !(priv && priv.birth_day && priv.birth_month)) {
+    const [before, after] = t('settings.birthday_none').split('{link}');
+    birthdayHint.push((locale() === 'ja' ? '' : ' ') + before, h('a', { href: '#/profile/edit', i18n: 'settings.birthday_add' }), after);
+  }
   // Account: sign-in email (Supabase sends a confirmation link) and language
   const email = (session.user && session.user.email) || '';
   const emailNote = h('p', { class: 'hint', role: 'status' });
@@ -6224,7 +6268,15 @@ async function settingsView() {
   const langNow = h('div', { class: 'setval', text: (LOCALES.find(l => l.code === locale()) || {}).label || '' });
   const langRow = h('div', { class: 'setrow' }, h('div', {}, h('span', { class: 'label', id: 'setlang', i18n: 'lang.label' }), langNow),
     h('button', { type: 'button', class: 'btn small ghost', id: 'setlangbtn', 'aria-labelledby': 'setlangbtn setlang', i18n: 'settings.change', onclick: e => {
-      const sel = langPicker(); langNow.replaceChildren(sel); e.currentTarget.remove(); sel.focus(); } }));
+      const sel = langPicker(async code => {   // saved first: when it can't be, the page stays in the language it was in
+        langNote.clear(); sel.disabled = true;
+        const { error } = await sb.from('profiles').update({ locale: code }).eq('id', me.id);
+        sel.disabled = false;
+        if (!error) return changeLang(code, true);
+        sel.value = locale(); if (notKept(error) !== null) langNote.show(sel); sel.focus();
+      });
+      langNow.replaceChildren(sel); e.currentTarget.remove(); sel.focus(); } }));
+  const langNote = notSavedNote(langRow);
 
   // Your plan, only when an FS app owner set one by hand (new-look 81). Asked for with the page's other reads and put in
   // when it answers, so nothing waits for it; no answer, or no plan, leaves the page as it is.
@@ -6255,17 +6307,19 @@ async function settingsView() {
         h('div', {},
           h('h2', { i18n: 'settings.account' }), emailRow, emailNote, langRow,
           h('h2', { i18n: 'settings.privacy' }),
-          label('profile.find_heading'), findControl(me, async v => {
+          label('profile.find_heading'), findControl(me, { save: async v => {
             const { error } = await sb.from('profiles').update(v).eq('id', me.id);
-            if (error) { fail(error); return false; }
-            Object.assign(me, v, { searchable: v.find_level === 'anyone' }); track('find_level_' + v.find_level); flash(t('common.saved')); return true;
-          }),
+            if (error) return notKept(error);
+            Object.assign(me, v);
+            if (v.find_level) { me.searchable = v.find_level === 'anyone'; track('find_level_' + v.find_level); } else track('setting_find_by_email' + (v.find_by_email ? '_on' : '_off'));
+            return true;
+          } }),
           switchRow(t('profile.auto_accept'), me.auto_accept, on => saveCol('auto_accept', on), t('profile.auto_accept_hint')),
           label('settings.your_card'),
           switchRow(t('settings.pass_on'), me.pass_on, on => saveCol('pass_on', on)),
           switchRow(t('settings.card_photo'), me.card_photo, on => saveCol('card_photo', on), me.avatar_path ? null : t('settings.no_photo_yet')),
           label('settings.your_birthday'),
-          switchRow(t('settings.birthday_shown'), priv && priv.birthday_shown, saveBirthdayShown, t('settings.birthday_shown_hint')),
+          switchRow(t('settings.birthday_shown'), priv && priv.birthday_shown, saveBirthdayShown, birthdayHint),
           label('bizlinks.heading'), await listSettingsBlock(),
           h('a', { class: 'setlink', href: '#/contacts/blocked/settings' }, h('span', { i18n: 'block.list' }), icon('next', 16))),
         h('div', { id: 'emails' }, h('h2', { i18n: 'settings.emails' }), await hearFromBlock(email))),

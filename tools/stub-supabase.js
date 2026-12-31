@@ -190,10 +190,11 @@ function addressMember(email) {
   if (!e) return null;
   return u && low(u.email) === e ? u.id : ((S.tables.work_emails || []).find(w => low(w.email) === e) || {}).profile_id || null;
 }
-// ...and found by email: "Anyone on the app", or the middle level (null reads as it) with the email tick on
+// ...and found by email, as private.found_by_email answers (20261231100002_find_three_choices.sql): the switch is on, and the
+// choice isn't "Nobody"
 function foundByEmail(email) {
   const id = addressMember(email), p = id && (S.tables.profiles || []).find(x => x.id === id);
-  return p && (p.find_level === 'anyone' || ((p.find_level ?? 'exact') === 'exact' && p.find_by_email === true)) ? id : null;
+  return p && p.find_level !== 'nobody' && p.find_by_email === true ? id : null;
 }
 // ---- Hidden events 06: who reads a hidden event, as private.can_see_event answers (20261222031033_hidden_event_settings.sql) ----
 // An event in S.tables.events with visibility 'hidden' is read only by a signed-in member who is invited to it
@@ -391,10 +392,16 @@ const holdOn = id => (S.holds || {})[id] || null;
 // Paged functions, worked out from the fake tables when a test doesn't give them directly.
 const derived = {
   // Ticket 32: people whose profile row a member can't read (S.names: [{ id, first_name, last_name, avatar_path }]) by
-  // name and picture; and the exact @handle, from the fake profiles (a test that gives S.rpc.find_member wins)
+  // name and picture; and the exact @handle, from the fake profiles (a test that gives S.rpc.find_member wins).
+  // An exact email: only someone seen in full (on 'anyone', or connected), with "Find me by email" on (foundByEmail)
   member_names(a) { return (S.names || []).filter(p => (a.p_ids || []).includes(p.id)).map(p => isHeldMember(p.id) ? Object.assign({}, p, { avatar_path: null }) : p); },
   find_member(a) {
-    const uid = S.session && S.session.user.id, s = String(a.q || '').trim().toLowerCase().replace(/^@/, '');
+    const uid = S.session && S.session.user.id, typed = String(a.q || '').trim().toLowerCase(), s = typed.replace(/^@/, '');
+    if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(typed)) {
+      const id = foundByEmail(typed), p = id && id !== uid && !(S.heldMembers || []).includes(id) && S.tables.profiles.find(x => x.id === id);
+      const seen = p && (p.find_level === 'anyone' || (S.tables.connections || []).some(c => c.status === 'accepted' && [c.requester, c.addressee].includes(uid) && [c.requester, c.addressee].includes(id)));
+      return seen ? [Object.assign({}, p, { matched: 'email' })] : [];
+    }
     return (S.tables.profiles || []).filter(p => p.id !== uid && !(S.heldMembers || []).includes(p.id) && (p.handle || '').toLowerCase() === s).map(p => Object.assign({}, p, { matched: 'handle' }));
   },
   // Ticket 51: a work email waits in work_email_requests until its link is opened. S.workLimit makes the next
@@ -984,7 +991,7 @@ const derived = {
   // true only for someone on hold you have nothing to do with; by handle, only where the handle would find them
   member_unavailable(a) {
     const uid = S.session && S.session.user.id, T = S.tables;
-    const p = (T.profiles || []).find(x => a.p_member ? x.id === a.p_member : (x.handle || '').toLowerCase() === String(a.p_handle || '').toLowerCase() && x.find_level !== 'nobody' && x.find_by_handle !== false);
+    const p = (T.profiles || []).find(x => a.p_member ? x.id === a.p_member : (x.handle || '').toLowerCase() === String(a.p_handle || '').toLowerCase() && x.find_level !== 'nobody');
     if (!p || !(S.heldMembers || []).includes(p.id) || blockOf(p.id) || shutOut(p.id)) return false;
     return !(T.connections || []).some(c => [c.requester, c.addressee].includes(uid) && [c.requester, c.addressee].includes(p.id))
       && !(T.saved_contacts || []).some(s => s.owner === uid && s.member === p.id && !s.removed_at);
@@ -992,7 +999,7 @@ const derived = {
   // As 20261230225344_hold_answers.sql answers: null for anyone not on hold, and with a block either way
   member_away(a) {
     const uid = S.session && S.session.user.id, T = S.tables, two = x => [x.requester, x.addressee];
-    const p = (T.profiles || []).concat(S.names || []).find(x => a.p_member ? x.id === a.p_member : (x.handle || '').toLowerCase() === String(a.p_handle || '').toLowerCase() && x.find_level !== 'nobody' && x.find_by_handle !== false);
+    const p = (T.profiles || []).concat(S.names || []).find(x => a.p_member ? x.id === a.p_member : (x.handle || '').toLowerCase() === String(a.p_handle || '').toLowerCase() && x.find_level !== 'nobody');
     if (!p || !isHeldMember(p.id) || blockOf(p.id) || shutOut(p.id)) return null;
     const c = (T.connections || []).find(x => two(x).includes(uid) && two(x).includes(p.id)), live = c && c.status === 'pending' && askLive(c) && !(S.notNows || []).includes(c.id);
     const state = (c && c.status === 'accepted') || (T.saved_contacts || []).some(s => s.owner === uid && s.member === p.id && !s.removed_at) ? 'details'

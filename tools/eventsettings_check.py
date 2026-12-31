@@ -276,9 +276,10 @@ with sync_playwright() as p:
         ctx.close()
     # hidden events 11: a contact whose address is a member's who can be found by email is invited as that member, in the app only
     # or not; one who can't be found by email is left out like anyone not on the app, and nobody is told why
-    for label, email, found, want in (('found', False, {'find_level': 'anyone'}, f'Invited 1. 1 {R} Left out: Ana Ruiz.'), ('found by the email tick', False, {'find_level': None, 'find_by_email': True}, f'Invited 1. 1 {R} Left out: Ana Ruiz.'),
-                                      ('email tick off', False, {'find_level': 'exact', 'find_by_email': False}, f'Nobody new was invited. 2 {R} Left out: Ana Ruiz, Leo.'),
-                                      ('nobody', False, {'find_level': 'nobody', 'find_by_email': True}, f'Nobody new was invited. 2 {R} Left out: Ana Ruiz, Leo.'), ('found, by email link too', None, {'find_level': 'anyone'}, 'Invited 1.')):
+    for label, email, found, want in (('found', False, {'find_level': 'anyone', 'find_by_email': True}, f'Invited 1. 1 {R} Left out: Ana Ruiz.'), ('found by the email switch', False, {'find_level': None, 'find_by_email': True}, f'Invited 1. 1 {R} Left out: Ana Ruiz.'),
+                                      ('email switch off', False, {'find_level': 'exact', 'find_by_email': False}, f'Nobody new was invited. 2 {R} Left out: Ana Ruiz, Leo.'),
+                                      ('anyone, switch off', False, {'find_level': 'anyone', 'find_by_email': False}, f'Nobody new was invited. 2 {R} Left out: Ana Ruiz, Leo.'),
+                                      ('nobody', False, {'find_level': 'nobody', 'find_by_email': True}, f'Nobody new was invited. 2 {R} Left out: Ana Ruiz, Leo.'), ('found, by email link too', None, {'find_level': 'anyone', 'find_by_email': True}, 'Invited 1.')):
         m = mock('hidden', email); T = m['tables']; T['profiles'][2].update(found); T['work_emails'] = [{'profile_id': 'g0', 'email': 'leo@work.example'}]
         T['offline_contacts'] = [{'id': 'oc1', 'owner': 'u1', 'name': 'Leo', 'email': 'Leo@work.example', 'links': []}, {'id': 'oc2', 'owner': 'u1', 'name': 'Ana Ruiz', 'email': 'ana@example.com', 'links': []}]
         T['list_members'] = [{'list_id': LIST, 'profile_id': None, 'offline_id': o} for o in ('oc1', 'oc2')]

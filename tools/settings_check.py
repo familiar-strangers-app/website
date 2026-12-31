@@ -151,7 +151,45 @@ with sync_playwright() as p:
     # a save that fails puts the switch back
     pg.evaluate('window.__tableFail = { profiles: 1 }')
     if sw(THREE[0]).count(): sw(THREE[0]).click(); pg.wait_for_timeout(500)
-    check('a switch whose save fails goes back', sw(THREE[0]).count() == 1 and sw(THREE[0]).locator('input').is_checked())
+    NOT_SAVED = 'That didn’t save. Check your connection and try again.'
+    # the words under a row, read out and tied to the switch or choice they're about; and no other message for it
+    note = lambda row: row.locator('xpath=following-sibling::*[1][contains(@class, "notsaved")]')
+    said = lambda row, box: (note(row).count() == 1 and note(row).inner_text() == NOT_SAVED and note(row).get_attribute('role') == 'alert'
+                             and box.get_attribute('aria-describedby') == note(row).get_attribute('id') and pg.locator('.flash.bad').count() == 0)
+    check('a switch whose save fails goes back, and says so under it', sw(THREE[0]).count() == 1 and sw(THREE[0]).locator('input').is_checked() and said(sw(THREE[0]), sw(THREE[0]).locator('input')), pg.locator('.notsaved').all_inner_texts())
+    if sw(THREE[0]).count(): sw(THREE[0]).click(); pg.wait_for_timeout(500)
+    check('... and the words go once it saves', note(sw(THREE[0])).count() == 0 and not sw(THREE[0]).locator('input').is_checked())
+    # the same for the other switches and choices here: an email kind, all emails, the businesses tick, the language
+    pg.evaluate("window.__rpcFailIf = name => ['set_email_kind', 'business_lists_set'].includes(name)")
+    for n in ('Event invites', 'All Familiar Strangers emails'):
+        sw(n).click(); pg.wait_for_timeout(400)
+        check(f'{n}: a failed save goes back and says so', sw(n).locator('input').is_checked() and said(sw(n), sw(n).locator('input')), pg.locator('.notsaved').all_inner_texts())
+    tick = pg.locator('main .listsettings label.ch'); tick.click(); pg.wait_for_timeout(400)
+    check('the businesses tick: a failed save goes back and says so', tick.locator('input').is_checked() and said(tick, tick.locator('input')), pg.locator('.notsaved').all_inner_texts())
+    pg.evaluate('window.__rpcFailIf = null'); tick.click(); pg.wait_for_timeout(400)
+    check('... and saves the next time', not tick.locator('input').is_checked() and note(tick).count() == 0 and rpcs(pg, 'business_lists_set')[-1] == {'p_on': False}, rpcs(pg, 'business_lists_set'))
+    pg.locator('main #setlangbtn').click(); pg.wait_for_timeout(200)
+    lang, langrow = pg.locator('main select.lang'), pg.locator('main .setrow:has(select.lang)')
+    pg.evaluate('window.__tableFail = { profiles: 1 }'); lang.select_option('ja'); pg.wait_for_timeout(600)
+    check('the language: a failed save stays in the language it was, and says so', lang.input_value() == 'en' and lang.is_enabled() and pg.locator('main h1').inner_text() == 'Settings' and said(langrow, lang), pg.locator('.notsaved').all_inner_texts())
+    before = len(profupd()); lang.select_option('ja'); pg.wait_for_timeout(1200)
+    check('... and changes the next time, saved once', pg.locator('main h1').inner_text() == '設定' and profupd()[before:] == [{'locale': 'ja'}], profupd()[before:])
+    pg.locator('main #setlangbtn').click(); pg.locator('main select.lang').select_option('en'); pg.wait_for_timeout(1200)
+    # each of them again, left before its answer comes: a save that failed is said on the page they're on
+    ERR = json.load(open('docs/app/i18n/en.json'))['common.error']
+    def language(): pg.locator('main #setlangbtn').click(); pg.locator('main select.lang').select_option('ja')
+    for what, key, press in (('a switch', 'profiles', lambda: sw(THREE[0]).click()), ('an email kind', 'set_email_kind', lambda: sw('Event invites').click()),
+                             ('the businesses tick', 'business_lists_set', lambda: pg.locator('main .listsettings label.ch').click()), ('the language', 'profiles', language)):
+        pg.evaluate("location.hash = '#/settings'"); pg.wait_for_timeout(4000)
+        pg.evaluate("k => { window.__hold = { [k]: 1 }; if (k === 'profiles') window.__tableFail = { profiles: 1 }; else window.__rpcFailIf = n => n === k; }", key)
+        press(); pg.wait_for_timeout(200); pg.evaluate("location.hash = '#/help'"); pg.wait_for_timeout(700)
+        n = pg.evaluate('k => window.__release(k)', key); pg.wait_for_timeout(400)
+        check(f'{what}, left before the answer: a failed save is said there', n == 1 and pg.locator('.flash.bad').all_inner_texts() == [ERR], (n, pg.locator('.flash').all_inner_texts()))
+        pg.evaluate('window.__tableFail = null; window.__rpcFailIf = null')
+    # the account was closed meanwhile: the app's own page says so, and no message about the save beside it
+    cg, pgg = ctx_for(mock()); pgg.goto(BASE + '/app/#/settings'); pgg.wait_for_timeout(1000)
+    pgg.evaluate('window.__MOCK.gone = window.__MOCK.closed = true'); pgg.locator('main label.switchrow', has_text=THREE[0]).click(); pgg.wait_for_timeout(1500)
+    check('the account was closed: its own page, and no message about the save as well', pgg.locator('main .settwo').count() == 0 and pgg.locator('.flash').count() == 0 and ERR not in pgg.locator('body').inner_text(), pgg.locator('body').inner_text()[:300]); cg.close()
     pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(1000)
     ptxt = pg.locator('main').inner_text()
     check('none of the three switches is on the profile', not any(n in ptxt for n in THREE) and 'Show my photo on my card' not in ptxt and 'Who sees what' not in ptxt, ptxt[-500:])
@@ -529,6 +567,8 @@ with sync_playwright() as p:
     BDAY = {'en': ('Your birthday', 'Show it to people I’m connected to', 'Day and month. Nobody sees the year.'),
             'ja': ('あなたの誕生日', 'つながりのある人に見せる', '月と日だけ。年は誰にも見えません。'),
             'es-419': ('Tu cumpleaños', 'Mostrarlo a las personas con las que conecto', 'Día y mes. Nadie ve el año.')}
+    NO_BDAY = {'en': 'Day and month. Nobody sees the year. Nothing shows until you add your birthday.', 'ja': '月と日だけ。年は誰にも見えません。誕生日を追加するまで、何も表示されません。',
+               'es-419': 'Día y mes. Nadie ve el año. No se muestra nada hasta que agregues tu cumpleaños.'}
     def bday_page(row, lang='en'):
         mb = mock(me={'locale': lang}); mb['tables']['profile_private'] = row
         c, pg = ctx_for(mb, lang)
@@ -544,8 +584,19 @@ with sync_playwright() as p:
         check(f'birthday switch, {name}: there, and off', bs.count() == 1 and not bs.locator('input').is_checked(), bs.count())
         if name == 'no private row':
             bs.click(); pg.wait_for_timeout(500)
+            check('birthday switch, no private row: the line says nothing shows yet', bs.locator('.hint').inner_text() == NO_BDAY['en'], bs.all_inner_texts())
             check('birthday switch, no private row: turning it on makes one with the two fields', bsaves(pg) == [('upsert', {'id': 'u1', 'birthday_shown': True})] and bs.locator('input').is_checked(), bsaves(pg))
+        elif name == 'no birthday saved':   # drawn as Settings_phonenobirthday
+            check('no birthday saved: the line says nothing shows until there is one', bs.locator('.hint').inner_text() == NO_BDAY['en'], bs.all_inner_texts())
+            if SHOTS: pg.screenshot(path=f'{SHOTS}/settings-nobirthday-{size}.png', full_page=True)
+            bs.click(position={'x': 5, 'y': 12}); pg.wait_for_timeout(500)
+            check('no birthday saved: the switch works', bs.locator('input').is_checked() and bsaves(pg) == [('upsert', {'id': 'u1', 'birthday_shown': True})], bsaves(pg))
+            bs.locator('a', has_text='add your birthday').click(); pg.wait_for_timeout(900)
+            check('no birthday saved: the link opens where it is added, and leaves the switch alone', pg.evaluate('location.hash') == '#/profile/edit' and pg.get_by_label('Month').count() == 1 and len(bsaves(pg)) == 1, pg.evaluate('location.hash'))
         c.close()
+    for lang in ('ja', 'es-419'):
+        c, pg, bs = bday_page([], lang)
+        check(f'no birthday saved, in {lang}', bs.locator('.hint').inner_text() == NO_BDAY[lang], bs.all_inner_texts()); c.close()
     c, pg, bs = bday_page([dict(PV, birthday_shown=True)])
     check('birthday switch: on when it is stored on', bs.count() == 1 and bs.locator('input').is_checked())
     c.close()
@@ -569,7 +620,7 @@ with sync_playwright() as p:
         pg.evaluate('window.__upsertFail = { profile_private: 1 }')
         bs.click(); pg.wait_for_timeout(500)
         check(f'birthday switch: a save that fails goes back to {"on" if start else "off"} and says so', bs.locator('input').is_checked() == start and bs.locator('input').is_enabled()
-              and pg.locator('.flash.bad').count() >= 1 and stored(pg) == [dict(PV, birthday_shown=start)], (stored(pg), pg.locator('.flash').all_inner_texts()))
+              and pg.locator('main label.switchrow + .notsaved').all_inner_texts() == [NOT_SAVED] and pg.locator('.flash.bad').count() == 0 and stored(pg) == [dict(PV, birthday_shown=start)], (stored(pg), pg.locator('.notsaved').all_inner_texts()))
     logged = kinds(pg)
     check('birthday switch: each change that saved is logged, a failed one isn\'t', [k for k in logged if k.startswith('setting_birthday')] == ['setting_birthday_shown_on', 'setting_birthday_shown_off', 'setting_birthday_shown_on'], logged)
     check('birthday switch: fits the screen', not pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1'))

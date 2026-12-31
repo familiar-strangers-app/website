@@ -211,7 +211,8 @@
   insert into public.signups (first_name, last_name, email, city, consent, consent_text, utm, language) values ('Zz58hnop', 'Zzmember', 'zz58h.nop@example.test', 'Lima', true, 'I agree', '{}', 'en');
   insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
   values ('00000000-0000-0000-0000-000000000000', nop, 'authenticated', 'authenticated', 'zz58h.nop@example.test', now(), '{}', '{}', now(), now());
-  update public.profiles set handle = 'zz58hkit', aka = 'Zz58haka', roles = 'Zz58hrole', city = 'Zz58hcity', company = 'Zz58hco', linkedin = 'https://www.linkedin.com/in/zz58h', pass_on = true where id = kit;
+  update public.profiles set handle = 'zz58hkit', aka = 'Zz58haka', roles = 'Zz58hrole', city = 'Zz58hcity', company = 'Zz58hco', linkedin = 'https://www.linkedin.com/in/zz58h', pass_on = true, find_by_email = true where id = kit;
+  update public.profiles set find_by_email = true where id = dan;   -- looked up by email below
   update public.profile_private set channels = '{"whatsapp": "+64 21 555 58"}', card_shows = '{"email": true, "work_email": true, "channels": true}', birth_day = 3, birth_month = 4, birthday_shown = true where id = kit;
   insert into public.profile_story (id, good_at, how_got_good, good_at_show, how_got_good_show) values (kit, 'Zz58hgood', 'Zz58hhow', true, true), (dan, 'Zz58hdangood', 'Zz58hdanhow', true, true);
   insert into public.connections (requester, addressee, status, source, accepted_at) values (ana, kit, 'accepted', 'app', now()), (dan, kit, 'accepted', 'app', now()), (dan, ana, 'accepted', 'app', now());
