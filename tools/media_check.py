@@ -23,13 +23,14 @@ with sync_playwright() as p:
     ctx.route('**/storage/v1/object/public/media/**', lambda r: r.fulfill(path='/tmp/k/' + ('logo.png' if r.request.url.endswith('.png') else 'poster.jpg' if r.request.url.endswith('p.jpg') else 'wide.jpg')))
     pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('dialog', lambda d: d.accept())
     # profile photo through the round cropper
-    pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/profile/name'); pg.wait_for_timeout(900)
     pg.locator('.imgfield input[type=file]').first.set_input_files('/tmp/k/wide.jpg'); pg.wait_for_timeout(700)
     print('cropper open:', pg.locator('.modal .crop-frame.round').is_visible())
     pg.locator('.zoomrow input').fill('0'); pg.wait_for_timeout(200)
     pg.screenshot(path=f'/tmp/k/m{W}_crop.png')
     pg.locator('.modal .btn', has_text='Use this').click(); pg.wait_for_timeout(500)
     pg.locator('form button[type=submit]').last.click(); pg.wait_for_timeout(800)
+    if not [w for w in pg.evaluate('window.__writes || []') if w['table'] == 'profiles' and w['r'].get('avatar_path')]: errs.append('the photo was not saved')
     print('uploads:', [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'storage'])
     for hsh in ['#/event/' + eid, '#/event/' + eid + '/edit', '#/b/disco', '#/b/disco/edit', '#/profile', '#/events']:
         pg.goto(BASE + '/app/' + hsh); pg.wait_for_timeout(1000)

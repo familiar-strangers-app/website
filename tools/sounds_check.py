@@ -66,9 +66,10 @@ with sync_playwright() as p:
     hearit = lambda pg, i: (shut(pg), pg.locator('main .soundkind .btn').nth(i).click(), pg.wait_for_timeout(200))
     go = lambda pg, to: (pg.evaluate("to => { location.hash = to; }", to), pg.wait_for_timeout(900))
 
-    def edit(pg):
-        go(pg, '#/profile/edit'); save = pg.locator('main form button[type=submit]:visible', has_text='Save').first
-        save.wait_for(timeout=5000); return save
+    towns = iter(range(1000))
+    def edit(pg):   # your name and photo, with something changed: its Save
+        go(pg, '#/profile/name'); save = pg.locator('main form button[type=submit]:visible', has_text='Save').first
+        save.wait_for(timeout=5000); pg.locator('main input[name=city]').fill(f'Town {next(towns)}'); return save
 
     # 1. the block in Settings, as drawn, and the speaker: off, Jazzy picked
     c, pg = ctx_for(mock())
@@ -115,7 +116,7 @@ with sync_playwright() as p:
         at = n(pg); edit(pg).click(); pg.wait_for_timeout(900); got.append([' '.join(x) for x in played(pg)[at:]])
     check('a Save that worked plays one, funky, and the next plays the other', [len(x) for x in got] == [1, 1] and got[0] != got[1] and all('noise' in x[0] or 'sawtooth:7' in x[0] for x in got), got)
     at = n(pg); s = edit(pg); pg.evaluate('window.__tableFail = { profiles: 5 }'); s.click(); pg.wait_for_timeout(1500)
-    check('a Save that failed plays nothing', n(pg) == at and pg.locator('.flash.bad').count() == 1, played(pg)[at:])
+    check('a Save that failed plays nothing', n(pg) == at and pg.locator('main form .notsaved:visible').count() == 1, played(pg)[at:])
     pg.evaluate('window.__tableFail = {}'); s.click(); pg.wait_for_timeout(900)
     check('... and one once it works', n(pg) == at + 1, n(pg) - at)
     at = n(pg); go(pg, '#/events'); go(pg, '#/me'); go(pg, '#/settings')
@@ -275,7 +276,7 @@ with sync_playwright() as p:
               ('a new repeating event', '#/b/koze/new-event', forms, W['en']['events.create'], TABLE('event_series')), ('an event', f'#/event/{EV}/edit', forms, None, TABLE('events')),
               ('a series', f'#/series/{SER}', forms, None, TABLE('event_series')), ('a new contact', '#/person/new', forms, None, TABLE('offline_contacts')),
               ('a contact', f'#/person/{OF}', forms, None, TABLE('offline_contacts')), ('a business', '#/b/koze/edit', forms, None, TABLE('businesses')),
-              ('a profile', '#/profile/edit', forms, None, TABLE('profiles')), ('a promo', '#/wire/edit/' + wns['P1'], promo, None, CALL('wire_promo_save'))]
+              ('a promo', '#/wire/edit/' + wns['P1'], promo, None, CALL('wire_promo_save'))]
     def filled(what, path, m):
         c, pg = ctx_for(m, path='/app/' + path); f = pg.locator('main form[data-guard]')
         if f.count() != 1: check(f'{what}: the form opened', False, pg.locator('main').inner_text()); return c, pg, None
@@ -309,6 +310,47 @@ with sync_playwright() as p:
         check('a post\'s warning plays nothing', n(pg) == 0 and pg.locator('.mentionwarn').count() == 1, (n(pg), pg.locator('main').inner_text()[:300]))
         bar.click(); pg.wait_for_timeout(900); check('... and one once it\'s posted', n(pg) == 1 and '#/post/' in pg.url, (n(pg), pg.url))
     c.close()
+
+    # 9d. your profile's own sections and your work emails: one press is one flourish however many saves it makes, once the last
+    # has worked. One that fails, halfway too, is silent; so is one answered after someone else has signed in, with their sound on
+    WORK = {'id': 'w1', 'profile_id': 'u1', 'email': 'tim@koze.example', 'title': 'Booker', 'business_id': BIZ, 'business_typed': None, 'position': 0}
+    ANA2 = {**me, 'id': 'u2', 'handle': 'ana', 'first_name': 'Ana', 'last_name': ''}
+    mine = lambda: mock(sounds={'u1': ON, 'u2': ON}, tables={'profiles': [{**me, 'linkedin': 'https://linkedin.com/in/old'}, dict(ANA2)], 'work_emails': [dict(WORK)], 'work_email_requests': [], 'profile_story': [],
+        'profile_private': [{'id': 'u1', 'channels': {'instagram': 'tb'}, 'card_shows': {'linkedin': False}}]})
+    fill = lambda pg, sel, v: pg.locator(sel).fill(v)
+    opened = lambda pg, sel: (pg.locator(sel).click(), pg.wait_for_timeout(500))
+    def born(year): return lambda pg: (opened(pg, '#birthday-edit'), fill(pg, 'input[name=birth_day]', '3'), pg.locator('select[name=birth_month]').select_option('5'), fill(pg, 'input[name=birth_year]', str(year)))
+    def linked(pg): opened(pg, '#ways-edit'); fill(pg, '#ways input[name=linkedin]', 'https://linkedin.com/in/new'); fill(pg, '#ways input[name=instagram]', 'newname'); pg.locator('#ways input[name=on_linkedin]').evaluate('b => b.checked || b.click()')
+    def firm(pg): opened(pg, '#work-w1-edit'); fill(pg, 'main input[name=business]', 'Night Shift'); pg.locator('main .bizopt').last.click()
+    def role(pg): opened(pg, '#work-w1-edit'); fill(pg, 'main input[name=role]', 'Head of sync')
+    def address(pg): role(pg); pg.locator('.workmove button').click(); fill(pg, 'main input[name=work_email]', 'tim@night.example')
+    STOP = lambda **k: 'Object.assign(window, %s)' % json.dumps(k)
+    # what, address, what's changed, what makes it fail, how many saves it makes, and what holds it back
+    OWN = [('ways, LinkedIn among them', '#/profile', linked, STOP(__refuse={'profiles': True}), 3, 'profiles'), ('ways', '#/profile', lambda pg: (opened(pg, '#ways-edit'), fill(pg, '#ways input[name=instagram]', 'other')), STOP(__upsertFail={'profile_private': True}), 1, 'profile_private'),
+           ('your name', '#/profile/name', lambda pg: fill(pg, 'main input[name=city]', 'Osaka'), STOP(__refuse={'profiles': True}), 1, 'profiles'), ('a birthday', '#/profile', born(1988), CALL('birthday_save'), 1, 'birthday_save'),
+           ('a birthday under 18, asked about', '#/profile', born(datetime.now().year - 16), CALL('birthday_save'), 1, 'birthday_save'), ('the story', '#/profile', lambda pg: (opened(pg, '.storyopen'), fill(pg, 'textarea[name=good_at]', 'Hearing it')), STOP(__upsertFail={'profile_story': True}), 1, 'save profile_story'),
+           ("a work email's business", '#/profile/work', firm, STOP(__refuse={'work_emails': True}), 1, 'work_emails'), ("a work email's role", '#/profile/work', role, STOP(__refuse={'work_emails': True}), 1, 'work_emails'),
+           ("a work email's role and address", '#/profile/work', address, CALL('work_email_add'), 2, 'work_email_add')]
+    COUNT = "(window.__writes || []).filter(w => ['profiles', 'profile_private', 'profile_story', 'work_emails'].includes(w.table)).length + (window.__rpcs || []).filter(r => ['birthday_save', 'work_email_add'].includes(r.fn)).length"
+    for what, path, change, stops, many, hold in OWN:
+        asks = 'under 18' in what
+        def go_on(pg, ms=1100):
+            pg.locator('main form').get_by_role('button', name='Save', exact=True).click(); pg.wait_for_timeout(400)
+            if asks: pg.locator('dialog.birthask .btn').last.click()
+            pg.wait_for_timeout(ms)
+        c, pg = ctx_for(mine(), path='/app/' + path); change(pg); pg.evaluate(stops); go_on(pg, 2500)
+        check(f'{what}: a save that fails is silent, and says so', n(pg) == 0 and pg.locator('.notsaved:visible, dialog [role=alert]:visible').count() >= 1 and pg.locator('.flash').count() == 0, (n(pg), pg.locator('.flash').all_inner_texts()))
+        if asks: pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+        pg.evaluate('window.__refuse = {}; window.__upsertFail = {}; window.__rpcFailIf = null'); was = pg.evaluate(COUNT); go_on(pg)
+        did = pg.evaluate(COUNT) - was
+        check(f'{what}: ... and one flourish once it has saved', n(pg) == 1 and did >= (1 if many > 1 else many) and pg.locator('.flash', has_text='Saved').count() == 1, (n(pg), did, pg.locator('main').inner_text()[:200])); c.close()
+        if many > 1:
+            c, pg = ctx_for(mine(), path='/app/' + path); change(pg); go_on(pg)
+            check(f'{what}: {many} saves in one press, one flourish', pg.evaluate(COUNT) == many and n(pg) == 1, (pg.evaluate(COUNT), n(pg))); c.close()
+        c, pg = ctx_for(mine(), path='/app/' + path); change(pg); pg.evaluate('k => { window.__hold = { [k]: true }; }', hold); go_on(pg, 200); held = (pg.evaluate('window.__heldSeen') or {}).get(hold, 0)
+        pg.evaluate("k => { const l = window.__hold; window.__hold = {}; window.__authCb('SIGNED_OUT', null); }", hold); pg.evaluate(TO_ANA); pg.wait_for_timeout(1000); on = name(pg)
+        pg.evaluate('k => window.__release(k)', hold); pg.wait_for_timeout(900)
+        check(f'{what}: answered after someone else signed in, it is silent', held >= 1 and on == 'Turn sound off' and n(pg) == 0 and pg.locator('.flash').count() == 0, (held, on, n(pg), pg.locator('.flash').all_inner_texts())); c.close()
 
     # 9c. the rings: Who can find you's thick, Sounds' thin, both as drawn
     c, pg = ctx_for(mock())

@@ -64,9 +64,9 @@ function storySave(r) {
   if (hangs(window.__upsertFail, 'profile_story')) return { message: 'network' };
   if (!S.session || r.id !== S.session.user.id) return { code: '42501', message: 'new row violates row-level security policy for table "profile_story"' };
   const row = { ...r };
-  for (const k of ['good_at', 'how_got_good']) { row[k] = (row[k] || '').trim() || null; if (row[k] && [...row[k]].length > 300) return { code: '23514', message: 'new row violates check constraint' }; }
+  for (const k of ['good_at', 'how_got_good']) if (k in r) { row[k] = (row[k] || '').trim() || null; if (row[k] && [...row[k]].length > 300) return { code: '23514', message: 'new row violates check constraint' }; }
   const T = (S.tables.profile_story = S.tables.profile_story || []), old = T.find(x => x.id === r.id);
-  if (old) Object.assign(old, row); else T.push(row);
+  if (old) Object.assign(old, row); else T.push({ good_at: null, how_got_good: null, good_at_show: false, how_got_good_show: false, ...row });   // a column not sent stays, or starts as the table has it
   return null;
 }
 // remove() answers as Storage does: the files it took, and an empty list with no error when it took none (not allowed,
@@ -145,7 +145,7 @@ function q(table) {
       // window.__upsertFail = { table: true } (or a number: the next n) refuses the save: it was sent, and nothing is stored
       if (hangs(window.__upsertFail, table)) { (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: { message: 'network' } }); }
       const a = Array.isArray(r) ? r : [r], T = (S.tables[table] = S.tables[table] || []);
-      a.forEach(x => { const old = x && x.id != null && T.find(y => y.id === x.id); if (old) Object.assign(old, x); else T.push(x); });   // by id, as the database does
+      a.forEach(x => { const old = x && x.id != null && T.find(y => y.id === x.id); if (old) Object.assign(old, x, table === 'profile_private' && old.birth_year ? { birth_day: old.birth_day, birth_month: old.birth_month, birth_year: old.birth_year } : null); else T.push(x); });   // by id, as the database does; a date of birth with its year stays (birth_date_lock)
       (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: null }); }, delete() { del = { table, op: 'delete', where: {} }; del.r = del.where; (window.__writes = window.__writes || []).push(del);
       if (window.__failNextDelete) { window.__failNextDelete = false; err = { message: 'network' }; }   // the next delete fails, once
       return api; },
@@ -163,6 +163,7 @@ function q(table) {
       // the event's list (S.tables.guest_invites) with the contact forgotten (ON DELETE SET NULL)
       if (del && !err && table === 'offline_contacts')
         (S.tables.guest_invites || []).forEach(g => { if (rows.some(r => r.id === g.offline_id)) g.offline_id = null; });
+      if (del && !err && table === 'work_emails') S.tables.work_emails = S.tables.work_emails.filter(x => !rows.includes(x));   // gone, as in the database
       if (head) return Promise.resolve({ data: null, count: err ? null : rows.length, error: err });
       return Promise.resolve({ data: err ? null : rows, error: err }); }
   });
@@ -413,7 +414,8 @@ const derived = {
     if ((T.work_emails || []).some(w => w.profile_id === uid && w.email.toLowerCase() === String(a.p_email).toLowerCase())) return { status: 'confirmed' };
     let r = list.find(x => x.profile_id === uid && x.email === String(a.p_email).toLowerCase() && !x.confirmed_at && !x.withdrawn_at);
     if (!r) list.push(r = { id: 'req-' + list.length, profile_id: uid, email: String(a.p_email).toLowerCase(), business_id: a.p_business, title: a.p_title,
-      position: a.p_position, replaces: a.p_replaces, business_typed: null, confirmed_at: null, withdrawn_at: null });
+      position: a.p_position, replaces: a.p_replaces || null, business_typed: null, confirmed_at: null, withdrawn_at: null });
+    else Object.assign(r, { business_id: a.p_business, title: a.p_title, position: a.p_position, replaces: a.p_replaces || r.replaces });
     return { id: r.id, status: S.workLimit ? 'limit' : 'sent' };
   },
   // the business's name as typed, on a waiting address (new-look 93); confirming a new address carries it over
@@ -431,6 +433,8 @@ const derived = {
     const r = (S.tables.work_email_requests || []).find(x => !x.confirmed_at && !x.withdrawn_at);
     if (!r) return { status: 'dead' };
     r.confirmed_at = new Date().toISOString();
+    const old = r.replaces && (S.tables.work_emails || []).find(w => w.id === r.replaces);   // a changed address: the row, and so its card, stays
+    if (old) { old.email = r.email; return { status: 'confirmed', email: r.email, id: old.id }; }
     (S.tables.work_emails = S.tables.work_emails || []).push({ id: 'w-' + r.id, profile_id: r.profile_id, email: r.email, title: r.title, business_id: r.business_id, business_typed: r.business_typed || null, position: r.position });
     return { status: 'confirmed', email: r.email, id: 'w-' + r.id };
   },

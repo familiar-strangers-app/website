@@ -314,14 +314,5 @@ with sync_playwright() as p:
         check(f'{role}: the inbox is not asked for here', not rpcs(pg, 'business_inbox_page'))
         ctx.close()
 
-    # 8. The profile editor's "make the page" says what counts as a business
-    ctx, pg = open_page(b, mock(role=None), '#/profile/edit', wait='main form')
-    pg.locator('button', has_text='Add a work email').click(); pg.wait_for_timeout(200)
-    row = pg.locator('.workrow').last
-    row.locator('input[type=email]').fill('tim@band.com'); row.locator('input[list]').fill('Night Shift'); row.locator('input[list]').press('Tab'); pg.wait_for_timeout(200)
-    offer = row.locator('.bizoffer')
-    check('profile: the offer says what counts as a business', offer.is_visible() and WHAT in offer.inner_text(), offer.inner_text() if offer.count() else '')
-    ctx.close()
-
     check('never a browser pop-up', not popups, popups)
 print('errors:', errs)

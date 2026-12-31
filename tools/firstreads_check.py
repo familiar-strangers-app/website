@@ -80,7 +80,7 @@ with sync_playwright() as p:
     check('private details fail: "Couldn\'t connect" with Try again', screen(pg), body(pg)[:200])
     check('private details fail: never "…", never a form or switch', body(pg) != '…' and no_form(pg), body(pg)[:200])
     # every way the app offers from here towards a profile save or a card switch
-    for to in ('#/profile/edit', '#/profile', '#/card', '#/settings', '#/'):
+    for to in ('#/profile/edit', '#/profile/name', '#/profile/birthday', '#/profile', '#/card', '#/settings', '#/'):
         pg.evaluate(f"location.hash = '{to}'"); pg.wait_for_timeout(600)
         check(f'private details fail: {to} shows no form or switch', no_form(pg) and 'Tim Bern' not in main(pg), main(pg)[:200])
     again(pg)
@@ -133,56 +133,55 @@ with sync_playwright() as p:
 
     # ---- 7. after a save, reading the private details again fails: the last good copy stays, and nothing writes over
     # them until they've been read ----
-    c, pg = open_page('/app/#/profile/edit')
+    c, pg = open_page('/app/#/profile/name')
     pg.locator('input[name=city]').fill('Tokyo')
     pg.evaluate('window.__tableFail = { profile_private: true }')
     pg.locator('form button[type=submit]').click(); pg.wait_for_timeout(2500)
-    up = [w for w in writes(pg) if w['table'] == 'profile_private']
-    check('re-read fails after a save: the save itself went through, with the details it had', len(up) == 1 and up[0]['r'].get('channels') == PRIV['channels']
-          and up[0]['r'].get('birth_day') == 5 and up[0]['r'].get('card_shows') == PRIV['card_shows'], up)
-    check('re-read fails after a save: back on the profile, with the last good copy', pg.url.endswith('#/profile') and 'timig' in main(pg), (pg.url, main(pg)[:200]))
-    sw = pg.locator('main input[role=switch]').first
-    sw.click(force=True); pg.wait_for_timeout(2000)
-    up2 = [w for w in writes(pg) if w['table'] == 'profile_private']
-    check('re-read still failing: a card switch is refused, nothing written, and it says so under the switch', len(up2) == 1 and pg.locator('label.switchrow + .notsaved[role=alert]').count() == 1, up2)
-    pg.evaluate("location.hash = '#/profile/edit'"); pg.wait_for_timeout(2000)
-    check('re-read still failing: the edit form doesn\'t open, "Couldn\'t connect" instead', pg.locator('input[name=first_name]').count() == 0 and screen(pg), main(pg)[:200])
-    pg.evaluate('window.__tableFail = {}'); again(pg)
-    check('once it answers: Try again opens the form with the details', pg.locator('input[name=ch_instagram]').count() == 1 and pg.locator('input[name=ch_instagram]').input_value() == 'timig', main(pg)[:200])
+    priv_writes = lambda: [w for w in writes(pg) if w['table'] == 'profile_private']
+    check('saving your name writes nothing to the private details', priv_writes() == [], priv_writes())
+    check('back on the profile, with the last good copy', pg.url.endswith('#/profile') and 'timig' in main(pg) and 'Tokyo' in main(pg), (pg.url, main(pg)[:200]))
+    for sec in ('ways', 'birthday'):
+        pg.locator(f'#{sec}-edit').click(); pg.wait_for_timeout(2000)
+        check(f'{sec}, the private details can\'t be read: "Couldn\'t connect" in the section, no boxes and no Save', en['app.load_failed'] in pg.locator('.editp').inner_text()
+              and pg.locator('.editp input, .editp select, .editp button[type=submit]').count() == 0, main(pg)[:300])
+        pg.evaluate('window.__tableFail = {}'); pg.locator('.editp button', has_text=en['common.try_again']).click(); pg.wait_for_timeout(900)
+        box = pg.locator('.editp input[name=%s]' % ('instagram' if sec == 'ways' else 'birth_day'))
+        check(f'{sec}: once it answers, Try again opens it with the details', box.count() == 1 and box.input_value() == ('timig' if sec == 'ways' else '5'), main(pg)[:300])
+        if sec == 'ways':   # opened, and the read before the save fails: nothing is written
+            box.fill('other'); pg.evaluate('window.__tableFail = { profile_private: true }'); pg.locator('.editp button[type=submit]').click(); pg.wait_for_timeout(2500)
+            check('ways: the read before the save fails: nothing written, what was typed stays', priv_writes() == [] and box.input_value() == 'other' and en['common.error'] in pg.locator('.editp').inner_text(), priv_writes())
+            pg.locator('.editp button', has_text=en['common.cancel']).click(); pg.wait_for_timeout(200)
     c.close()
 
     # ---- 8. after a save, the re-read fails: the app keeps what was just saved, never the copy from before the save, so
     # the next save can't write the old one back (the stub hands out copies and upserts by id, as the database does;
     # __readFail fails the reads only, so the saves themselves go through) ----
-    c, pg = open_page('/app/#/profile/edit')
-    pg.locator('input[name=city]').fill('Tokyo'); pg.locator('input[name=ch_instagram]').fill('newig')
+    c, pg = open_page('/app/#/profile/name')
+    pg.locator('input[name=city]').fill('Tokyo')
     pg.evaluate('window.__readFail = { profiles: true, profile_private: true }')
-    pg.locator('form button[type=submit]').click(); pg.wait_for_timeout(2500)
+    pg.locator('form button[type=submit]').click(); pg.wait_for_timeout(3500)
     t = main(pg)
-    check('both re-reads fail after a save: the profile shows what was saved', pg.url.endswith('#/profile') and 'Tokyo' in t and 'Auckland' not in t
-          and 'newig' in t and 'timig' not in t, (pg.url, t[:300]))
-    pg.evaluate('window.__readFail = { profiles: true }')   # private details answer again; the profile still doesn't
-    pg.evaluate("location.hash = '#/profile/edit'"); pg.wait_for_timeout(2000)
-    check('profile re-read still failing: the form has what was saved', pg.locator('input[name=city]').count() == 1 and pg.locator('input[name=city]').input_value() == 'Tokyo'
-          and pg.locator('input[name=ch_instagram]').input_value() == 'newig', main(pg)[:200])
-    if pg.locator('input[name=aka]').count():
-        pg.locator('input[name=aka]').fill('Timmy'); pg.locator('form button[type=submit]').click(); pg.wait_for_timeout(2500)
-    tb = pg.evaluate('window.__MOCK.tables')
-    prof, pv = tb['profiles'][0], [r for r in tb['profile_private'] if r.get('id') == 'u1']
+    check('both re-reads fail after a save: the profile shows what was saved', pg.url.endswith('#/profile') and 'Tokyo' in t and 'Auckland' not in t and 'timig' in t, (pg.url, t[:300]))
+    pg.locator('#you-edit').click(); pg.wait_for_timeout(600)
+    pg.wait_for_timeout(1500)
+    check('profile re-read still failing: no form over a copy that may be old', pg.locator('main form').count() == 0 and en['app.load_failed'] in main(pg), main(pg)[:200])
+    pg.evaluate('window.__readFail = {}'); pg.locator('main button', has_text=en['common.try_again']).click(); pg.wait_for_timeout(900)
+    check('it answers: the page has what was saved', pg.locator('input[name=city]').count() == 1 and pg.locator('input[name=city]').input_value() == 'Tokyo', main(pg)[:200])
+    pg.locator('input[name=aka]').fill('Timmy'); pg.locator('form button[type=submit]').click(); pg.wait_for_timeout(3500)
+    prof = pg.evaluate('window.__MOCK.tables')['profiles'][0]
     check('second save: the city is still Tokyo in the database, and the new aka is there', prof.get('city') == 'Tokyo' and prof.get('aka') == 'Timmy', prof)
-    check('second save: the channel is still the new one', len(pv) == 1 and (pv[0].get('channels') or {}).get('instagram') == 'newig', pv)
     check('second save: the page shows Tokyo', 'Tokyo' in main(pg) and 'Auckland' not in main(pg), main(pg)[:200])
     c.close()
 
     # ---- 9. a profile save doesn't touch the birthday switch, on, off or never set (new-look 104) ----
     for was in ({'birthday_shown': True}, {'birthday_shown': False}, {}):
         m = mock(); m['tables']['profile_private'] = [dict(copy.deepcopy(PRIV), **was)]
-        c, pg = open_page('/app/#/profile/edit', '', m)
-        pg.locator('select[aria-label="%s"]' % en['profile.birth_day']).select_option('12')
+        c, pg = open_page('/app/#/profile/birthday', '', m)
+        pg.locator('input[name=birth_day]').fill('12'); pg.locator('input[name=birth_year]').fill('1988')
         pg.locator('form button[type=submit]').click(); pg.wait_for_timeout(2500)
-        up = [w['r'] for w in writes(pg) if w['table'] == 'profile_private']
+        up = [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'birthday_save'] + [w['r'] for w in writes(pg) if w['table'] == 'profile_private']
         row = pg.evaluate('window.__MOCK.tables.profile_private')[0]
-        check(f'profile save, birthday switch {was.get("birthday_shown", "never set")}: not sent, and as it was', len(up) == 1 and sorted(up[0]) == ['birth_day', 'birth_month', 'card_shows', 'channels', 'id']
+        check(f'profile save, birthday switch {was.get("birthday_shown", "never set")}: not sent, and as it was', len(up) == 1 and sorted(up[0]) == ['p_day', 'p_month', 'p_year'] and row.get('channels') == PRIV['channels'] and row.get('card_shows') == PRIV['card_shows']
               and row.get('birth_day') == 12 and row.get('birthday_shown') == was.get('birthday_shown') and ('birthday_shown' in row) == bool(was), (up, row))
         pg.evaluate("location.hash = '#/settings'"); pg.wait_for_timeout(1500)
         sw = pg.locator('main label.switchrow', has_text=en['settings.birthday_shown']).locator('input')

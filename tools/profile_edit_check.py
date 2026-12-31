@@ -1,7 +1,6 @@
-# Profile editing (ticket 01): adding a business mid-edit keeps you on the edit screen with what
-# you'd typed, and the "unsaved changes" warning only shows when something really is unsaved.
-# What's wrong with a box (new-look 76): the words show under that box, which takes the focus, on the edit form and
-# the first-time form, and go when the form is sent again.
+# What's wrong with a box (new-look 76): the words show under that box, which takes the focus, on the page for your name, in
+# "Ways to reach me" and on the first-time form, and go when the form is sent again. The first-time form saves and leads to
+# the profile, and nothing warns when nothing has changed. The sections themselves: profilepage_check.py.
 # Usage: python3 tools/profile_edit_check.py [390|1280]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
@@ -86,152 +85,46 @@ with sync_playwright() as p:
         check(W, len(sent()) == n, f'{what}: the profile was written: {sent()[n:]}')
 
     for W in widths:
-        # 1. Adding a business mid-edit: stay on the edit screen, keep what was typed
+        # 2. From the profile, nothing changed: opening the page for your name, or a business, shows no warning
         ctx, pg, dialogs = open_ctx(W, True)
         pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(900)
-        pg.locator('main a[href="#/profile/edit"]').first.click(); pg.wait_for_timeout(900)
-        check(W, not pg.locator('.savebar').is_visible(), 'save bar showed before anything changed')
-        pg.locator('input[name=city]').fill('Tokyo')
-        pg.locator('button', has_text='Add a work email').click(); pg.wait_for_timeout(200)
-        row = pg.locator('.workrow').nth(1)
-        row.locator('input[type=email]').fill('tim@acme.com')
-        row.locator('input[list]').fill('Acme Records')
-        row.locator('input[list]').press('Tab'); pg.wait_for_timeout(200)
-        offer = row.locator('.bizoffer')
-        check(W, offer.is_visible(), 'no offer to make the new business page')
-        check(W, 'Acme Records' in (offer.inner_text() if offer.count() else ''), 'offer does not name the business')
-        if offer.count(): offer.locator('button').click()
-        pg.wait_for_timeout(600)
-        made = writes(pg, 'businesses', 'insert')
-        check(W, len(made) == 1 and made[0].get('name') == 'Acme Records' and made[0].get('created_by') == 'u1', f'business not made right: {made}')
-        check(W, pg.url.endswith('#/profile/edit'), f'left the edit screen: {pg.url}')
-        check(W, pg.locator('input[name=city]').input_value() == 'Tokyo', 'city typed before adding the business was lost')
-        check(W, row.locator('input[type=email]').input_value() == 'tim@acme.com', 'work email typed before adding the business was lost')
-        check(W, row.locator('input[list]').input_value() == 'Acme Records', 'business name lost')
-        check(W, not offer.is_visible(), 'offer still showing after the page was made')
-        check(W, pg.locator('.savebar').is_visible(), 'save bar hid although the profile is still unsaved')
-        check(W, not dialogs, f'browser pop-up used: {dialogs}')
-        # the profile is saved only now, linked to the new business, without asking again
-        pg.locator('.savebar .btn', has_text='Save').click(); pg.wait_for_timeout(900)
-        bid = pg.evaluate("(window.__MOCK.tables.businesses.find(b => b.name === 'Acme Records') || {}).id")
-        we = added(pg)
-        check(W, any(w.get('email') == 'tim@acme.com' and w.get('business_id') == bid for w in we), f'work email not linked to the new business: {we}')
-        check(W, len(writes(pg, 'businesses', 'insert')) == 1, 'business made twice')
-        check(W, pg.url.endswith('#/profile'), f'save did not go to the profile: {pg.url}')
-        check(W, not dialogs, f'warning or pop-up on saving: {dialogs}')
-        # 2. From the saved profile, nothing changed: opening Edit or a business shows no warning,
-        # however long the save took
-        pg.clock.fast_forward(10000); pg.wait_for_timeout(200)
-        pg.locator('main a[href="#/profile/edit"]').first.click(); pg.wait_for_timeout(900)
-        check(W, pg.url.endswith('#/profile/edit'), 'Edit did not open')
+        pg.locator('#you-edit').click(); pg.wait_for_timeout(900)
+        check(W, pg.url.endswith('#/profile/name'), 'Edit did not open')
         pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(900)
-        pg.locator('main a[href="#/b/old_label"]').first.click(); pg.wait_for_timeout(900)
+        pg.locator('main a[href="#/b/old_label"]:visible').first.click(); pg.wait_for_timeout(900)
         check(W, '#/b/old_label' in pg.url, 'business did not open')
         check(W, not dialogs, f'warning with nothing changed: {dialogs}')
-        # 3. The warning still shows when a field has changed and you try to leave
-        pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
-        pg.locator('input[name=city]').fill('Osaka')
-        pg.evaluate("location.hash = '#/contacts'"); pg.wait_for_timeout(400)
-        check(W, len(dialogs) == 1 and 'Leave without saving' in dialogs[0], f'no warning when leaving a changed form: {dialogs}')
-        check(W, pg.url.endswith('#/profile/edit'), 'left the changed form after saying stay')
         ctx.close()
-
-        # 5. Save pressed while "Make the page" is still waiting on the database: one business, not two
-        ctx, pg, dialogs = open_ctx(W, True)
-        pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
-        pg.evaluate("window.__slow = { businesses: 3000 }")
-        pg.locator('button', has_text='Add a work email').click(); pg.wait_for_timeout(200)
-        row = pg.locator('.workrow').nth(1)
-        row.locator('input[type=email]').fill('tim@slow.com')
-        row.locator('input[list]').fill('Slow Records'); row.locator('input[list]').press('Tab'); pg.wait_for_timeout(200)
-        row.locator('.bizoffer button').click(); pg.wait_for_timeout(100)
-        pg.locator('.savebar .btn', has_text='Save').click(); pg.wait_for_timeout(200)
-        pg.clock.run_for(4000); pg.wait_for_timeout(900)
-        made = writes(pg, 'businesses', 'insert')
-        check(W, len(made) == 1, f'slow make then Save: {len(made)} businesses inserted, want 1')
-        bid = pg.evaluate("(window.__MOCK.tables.businesses.find(b => b.name === 'Slow Records') || {}).id")
-        we = added(pg)
-        check(W, any(w.get('email') == 'tim@slow.com' and w.get('business_id') == bid for w in we), f'slow make then Save: work email not linked: {we}')
-        check(W, not dialogs, f'slow make then Save: pop-up shown: {dialogs}')
-        ctx.close()
-
-        # 6. Change the name after the offer shows, then click "Make the page" straight away: the click
-        # still counts, and makes the page under the new name
-        ctx, pg, dialogs = open_ctx(W, True)
-        pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
-        pg.locator('button', has_text='Add a work email').click(); pg.wait_for_timeout(200)
-        row = pg.locator('.workrow').nth(1)
-        row.locator('input[list]').fill('Acme'); row.locator('input[list]').press('Tab'); pg.wait_for_timeout(200)
-        row.locator('input[list]').fill('Acme Two')
-        row.locator('.bizoffer button').click(); pg.wait_for_timeout(600)
-        made = writes(pg, 'businesses', 'insert')
-        check(W, [m.get('name') for m in made] == ['Acme Two'], f'click after renaming: inserted {[m.get("name") for m in made]}, want [Acme Two]')
-        check(W, not row.locator('.bizoffer').is_visible(), 'click after renaming: offer still showing')
-        ctx.close()
-
-        # 7. Save with a business name nobody made a page for: an app dialog asks, saying what counts as a business;
-        # Cancel saves without one; OK makes it, and it's in the menu at once
-        for answer in ('Cancel', 'Make the page'):
-            ctx, pg, dialogs = open_ctx(W, True)
-            pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
-            pg.locator('button', has_text='Add a work email').click(); pg.wait_for_timeout(200)
-            row = pg.locator('.workrow').nth(1)
-            row.locator('input[type=email]').fill('tim@night.com')
-            row.locator('input[list]').fill('Night Shift')
-            pg.locator('.savebar .btn', has_text='Save').click(); pg.wait_for_timeout(500)
-            d = pg.locator('dialog.bizmakedlg[open]')
-            txt = ' '.join(d.inner_text().split()) if d.count() else ''
-            check(W, 'There\'s no business page called "Night Shift" yet.' in txt and 'A business is anything you do under a name' in txt,
-                  f'save with a new business name: no app dialog with what counts: {txt!r}')
-            if d.count(): d.locator('button', has_text=answer).click()
-            pg.wait_for_timeout(900)
-            made = writes(pg, 'businesses', 'insert')
-            we = [w for w in added(pg) if w.get('email') == 'tim@night.com']
-            if answer == 'Cancel':
-                check(W, not made and len(we) == 1 and we[0].get('business_id') is None, f'Cancel: {made} {we}')
-            else:
-                bid = pg.evaluate("(window.__MOCK.tables.businesses.find(b => b.name === 'Night Shift') || {}).id")
-                check(W, len(made) == 1 and len(we) == 1 and we[0].get('business_id') == bid, f'OK: {made} {we}')
-                if W <= 700: pg.locator('.mbar button.menu').click(); pg.wait_for_timeout(400)
-                nav = pg.locator('#side .navbiz').inner_text() if pg.locator('#side .navbiz').count() else ''
-                check(W, 'Night Shift' in nav, f'the new business is not in the menu at once: {nav!r}')
-            check(W, not dialogs, f'save with a new business name: browser pop-up: {dialogs}')
-            ctx.close()
 
         # 8. What's wrong shows under its box (new-look 76): each of the four, the last one's words gone as the form is sent
         # again, then a save that works. The handle box has no browser rule of its own (Tim, 27 Dec), so ours is what shows.
         ctx, pg, dialogs = open_ctx(W, True)
-        pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
-        wrong(W, pg, 'edit, a handle with other characters', 'handle', 'tim bern!', W_EN['profile.handle_invalid'])
+        pg.goto(BASE + '/app/#/profile/name'); pg.wait_for_timeout(900)
+        wrong(W, pg, 'your name, a handle with other characters', 'handle', 'tim bern!', W_EN['profile.handle_invalid'])
         pg.screenshot(path=f'/tmp/k/profile_wrong_handle{W}.png')
-        pg.locator('input[name=handle]').fill('timbern')
-        for k, name in (('instagram', 'ch_instagram'), ('telegram', 'ch_telegram')):   # under its box, without the channel's name
-            wrong(W, pg, f'edit, a phone number for {k}', name, '+81 90 1234 5678', W_EN['profile.phone_rejected'])
+        wrong(W, pg, "your name, someone else's handle", 'handle', 'Nell', W_EN['profile.handle_taken'])
+        wrong(W, pg, "your name, someone else's handle, sent again", 'handle', 'Nell', W_EN['profile.handle_taken'])
+        pg.locator('input[name=handle]').fill('timbern2')
+        pg.locator('main form button[type=submit]').last.click(); pg.wait_for_timeout(900)
+        check(W, pg.url.endswith('#/profile') and '@timbern2' in pg.locator('main').inner_text(), f'your name, put right: the save did not go through: {pg.url}')
+        # the ways to reach you: usernames, and a whole web address for LinkedIn
+        pg.locator('#ways-edit').click(); pg.wait_for_timeout(300); pg.get_by_role('button', name=W_EN['profile.add_way']).click()
+        for k in ('instagram', 'telegram'):   # under its box, without the channel's name
+            wrong(W, pg, f'ways, a phone number for {k}', k, '+81 90 1234 5678', W_EN['profile.phone_rejected'])
             if k == 'telegram': pg.screenshot(path=f'/tmp/k/profile_wrong_phone{W}.png')
-            pg.locator(f'input[name={name}]').fill('')
-        wrong_link(W, pg, 'edit, a LinkedIn address that is not a web page', 'mailto:tim@old.com')
-        for what, value in BAD_LINKS: wrong_link(W, pg, f'edit, a LinkedIn address {what}', value)
-        for what, value in SPACED: wrong_link(W, pg, f'edit, a LinkedIn address {what}', value, 'profile.linkedin_space')
+            pg.locator(f'input[name={k}]').fill('')
+        wrong_link(W, pg, 'ways, a LinkedIn address that is not a web page', 'mailto:tim@old.com')
+        for what, value in [('that is another page', 'example.com/in/x'), BAD_LINKS[1]]: wrong_link(W, pg, f'ways, a LinkedIn address {what}', value)
+        for what, value in SPACED: wrong_link(W, pg, f'ways, a LinkedIn address {what}', value, 'profile.linkedin_space')
         pg.screenshot(path=f'/tmp/k/profile_wrong_linkedin{W}.png')
-        # a whole address saves and the words go; back to the form for the rest
         link = pg.locator('input[name=linkedin]')
         check(W, link.get_attribute('inputmode') == 'url', "the LinkedIn box doesn't ask for the web-address keyboard")
         link.fill(''); link.press_sequentially('https://www.linkedin.com/in/x')
-        pg.evaluate("window.__form = document.querySelector('main form')")   # kept, to read once the page has moved on
         pg.locator('main form button[type=submit]').last.click(); pg.wait_for_timeout(900)
-        check(W, [w.get('linkedin') for w in writes(pg, 'profiles', 'update')] == ['https://www.linkedin.com/in/x'], f"edit, a good LinkedIn address: saved {writes(pg, 'profiles', 'update')}")
-        check(W, pg.url.endswith('#/profile'), f'edit, a good LinkedIn address: the save did not go through: {pg.url}')
-        left = pg.evaluate("[...window.__form.querySelectorAll('.fielderr')].map(e => e.textContent).filter(Boolean).concat([...window.__form.querySelectorAll('[aria-invalid]')].map(e => e.name))")
-        check(W, left == [], f'edit, a good LinkedIn address: still marked wrong: {left}')
-        pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
-        wrong(W, pg, "edit, someone else's handle", 'handle', 'Nell', W_EN['profile.handle_taken'])
-        wrong(W, pg, "edit, someone else's handle, sent again", 'handle', 'Nell', W_EN['profile.handle_taken'])
-        pg.locator('input[name=handle]').fill('timbern2')
-        pg.locator('main form button[type=submit]').last.click(); pg.wait_for_timeout(900)
-        check(W, pg.url.endswith('#/profile'), f'edit, all put right: the save did not go through: {pg.url}')
-        check(W, not dialogs, f'edit, what is wrong: pop-up: {dialogs}')
+        check(W, writes(pg, 'profiles', 'update')[-1] == {'linkedin': 'https://www.linkedin.com/in/x'} and pg.locator('.editp').count() == 0, f"ways, a good LinkedIn address: saved {writes(pg, 'profiles', 'update')}")
+        check(W, not dialogs, f'what is wrong: pop-up: {dialogs}')
         ctx.close()
-        # the first-time form is the same one, drawn without the menu
+        # the first-time form
         ctx, pg, dialogs = open_ctx(W, False)
         pg.goto(BASE + '/app/#/'); pg.wait_for_timeout(900)
         pg.locator('input[name=first_name]').fill('Tim')
@@ -256,8 +149,8 @@ with sync_playwright() as p:
         check(W, pg.locator('a', has_text='See my card').count() == 1, 'setup did not finish')
         pg.clock.fast_forward(10000); pg.wait_for_timeout(200)
         pg.locator('a', has_text='See my card').click(); pg.wait_for_timeout(900)
-        pg.locator('main a[href="#/profile/edit"]').first.click(); pg.wait_for_timeout(900)
-        check(W, pg.url.endswith('#/profile/edit'), 'Edit did not open after setup')
+        pg.locator('#you-edit').click(); pg.wait_for_timeout(900)
+        check(W, pg.url.endswith('#/profile/name'), 'Edit did not open after setup')
         check(W, not dialogs, f'warning after setup with nothing changed: {dialogs}')
         pg.screenshot(path=f'/tmp/k/profile_edit{W}.png')
         ctx.close()
