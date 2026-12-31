@@ -141,7 +141,7 @@ LATER = {
     'roles_store': '20261231064424',
     'other_cities': '20261231093459',
     'cities_read_columns': '20261231103158',
-    'search_wires': '20270101020000',
+    'search_wires': '20261231210143',
 }
 
 MIG = 'supabase/migrations'
