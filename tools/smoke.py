@@ -626,6 +626,26 @@ else bad := bad || ' | linking a page left no row in work_email_links'; end if;
 delete from public.work_emails where id = we;
 if exists (select 1 from public.work_email_links where work_email_id = we and action = 'unlinked' and how = 'email_removed') then ok := ok + 1;
 else bad := bad || ' | a work email removed left no row in work_email_links'; end if;""")
+# what people do (new-look 103 part 4a), by hand until the app calls it (part 4b): Una picks a main role, adds another and
+# swaps them; Bea sets her role at her business; a save of the column by today's forms is a typed main role
+step('roles', f"""{as_('cl_u')}
+select i.id into tk from public.industry_roles i where i.id = md5('industry_role:Music producer')::uuid;
+j := public.role_main_set(p_role => tk);
+if j -> 'main' ->> 'role' = tk::text and exists (select 1 from public.profiles where id = u and role_id = tk and roles = j -> 'main' ->> 'name') then ok := ok + 1; else bad := bad || ' | role_main_set: not the one picked'; end if;
+j := public.role_other_add(p_words => 'Zzsmoke Curator');
+j := public.role_other_to_main(p_id => (j -> 'others' -> 0 ->> 'id')::uuid);
+if j -> 'main' ->> 'name' = 'Zzsmoke Curator' and j -> 'others' -> 0 ->> 'role' = tk::text and jsonb_array_length(j -> 'others') = 1 then ok := ok + 1; else bad := bad || ' | role_other_to_main: the two did not change places'; end if;
+j := public.role_other_remove(p_id => (j -> 'others' -> 0 ->> 'id')::uuid);
+j := public.role_offer_answer(p_role => tk, p_use => true);   -- no offer stands, so nothing changes
+if j -> 'others' = '[]'::jsonb and j -> 'main' ->> 'name' = 'Zzsmoke Curator' then ok := ok + 1; else bad := bad || ' | role_other_remove or role_offer_answer'; end if;
+update public.profiles set roles = 'Zzsmoke typed' where id = u;
+j := public.my_roles();
+if j -> 'main' ->> 'name' = 'Zzsmoke typed' and j -> 'main' -> 'role' = 'null'::jsonb then ok := ok + 1; else bad := bad || ' | a role saved on the profile is not the main one'; end if;
+update public.profiles set roles = 'Producer' where id = u;
+{BACK}
+{as_('cl_b')}
+j := public.role_business_set(p_business => bb, p_role => tk);
+if exists (select 1 from public.business_members where business_id = bb and profile_id = b and role_id = tk and title_own) then ok := ok + 1; else bad := bad || ' | role_business_set: not on the team'; end if;""")
 w_insert('offline_contacts', 'cl_m', into='oc', vals={'name': "'Zzsmoke Contact'", 'company': 'null', 'roles': 'null', 'email': 'null', 'notes': 'null', 'links': "'[]'"})
 w_update('offline_contacts', 'cl_m', 'id = oc')
 w_insert('my_log_events', 'cl_m', into='le', vals={'name': "'Zzsmoke night'", 'happened_on': TODAY, 'place': 'null'})
@@ -1283,6 +1303,20 @@ cant('read two people\'s answers, connected to one of them', 'cl_b', "select cou
 cant('read one person\'s answers by naming them twice', 'cl_b', "select count(*) into n from public.intro_stories(u, u);")
 cant('read two people\'s answers, connected to neither', 'cl_c', "select count(*) into n from public.intro_stories(u, v);")
 cant('call intro_stories (a stranger)', 'anon', "perform public.intro_stories(u, v);\nn := 1;")
+
+# what people do (new-look 103 part 4a): the list is read only, and each member's roles are set by them alone
+for who, whom in (('anon', 'a stranger'), ('cl_c', 'a member')):
+    cant(f'add to the list of roles ({whom})', who, "insert into public.industry_roles (name_en, name_ja, name_es) values ('Zz', 'Zz', 'Zz');\nget diagnostics n = row_count;")
+    cant(f'change the list of roles ({whom})', who, "update public.industry_roles set name_en = 'Zz' where name_en = 'A&R';\nget diagnostics n = row_count;")
+    for t in ('member_other_roles', 'role_offers_answered'):
+        cant(f'read private.{t} ({whom})', who, f"select count(*) into n from private.{t};\nn := 1;")
+    cant(f'write another role straight ({whom})', who, "insert into private.member_other_roles (profile_id, words, place) values (u, 'Zz', 1);\nget diagnostics n = row_count;")
+    cant(f"set a role at a business you're not at ({whom})", who, "perform public.role_business_set(bd, null, 'Zz');\nn := 1;")
+cant('read the list of roles (a stranger)', 'anon', "select count(*) into n from public.industry_roles;\nn := 1;")
+cant('say which listed role you have straight', 'cl_c', "update public.profiles set role_id = md5('industry_role:A&R')::uuid where id = c;\nget diagnostics n = row_count;")
+cant("write a teammate's role at your business", 'cl_b', "update public.business_members set title = 'Zz' where business_id = bb;\nget diagnostics n = row_count;")
+for call in ('my_roles()', "role_main_set(null, 'Zz')", "role_other_add(null, 'Zz')", 'role_other_remove(u)', 'role_other_to_main(u)', 'role_offer_answer(u, true)'):
+    cant(f'call {call.split("(")[0]} (a stranger)', 'anon', f"perform public.{call};\nn := 1;")
 
 # the door record (ticket 44) is the database's own: nobody reads, writes, changes or removes it
 for who in ('anon', 'cl_c'):

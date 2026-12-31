@@ -46,7 +46,7 @@ KEPT = [
     # filled by the migrations
     'private.admin_kind_can', 'private.admin_kinds', 'private.adoption_settings', 'private.former_member_rules',
     'private.join_form_settings', 'private.kept_hold_settings',
-    'private.message_kinds', 'private.plan_limits', 'private.plans', 'public.cities', 'public.wire_tag_values',
+    'private.message_kinds', 'private.plan_limits', 'private.plans', 'public.cities', 'public.industry_roles', 'public.wire_tag_values',
     # filled by tools/help_sync.py, not by members
     'public.help_articles',
     # the project's machinery and its audit log
@@ -55,7 +55,7 @@ KEPT = [
 EMPTIED = [
     'private.account_delete_failures', 'private.account_deletes_asked', 'private.account_emails', 'private.admins', 'private.block_attempts', 'private.business_follow_endings', 'private.business_handles',
     'private.connection_endings', 'private.connection_not_nows', 'private.daily_count_days', 'private.daily_counts', 'private.email_tries',
-    'private.account_holds', 'private.health_runs', 'private.kept_hold_reports', 'private.kept_holds', 'private.member_plans', 'private.person_blocks', 'private.person_report_replies', 'private.person_reports', 'private.real_start', 'private.retired_handles',
+    'private.account_holds', 'private.health_runs', 'private.kept_hold_reports', 'private.kept_holds', 'private.member_other_roles', 'private.member_plans', 'private.person_blocks', 'private.person_report_replies', 'private.person_reports', 'private.real_start', 'private.retired_handles', 'private.role_offers_answered',
     'private.sandbox_marks', 'private.search_text',
     'public.activity', 'public.activity_monthly', 'public.board_bells', 'public.board_favs', 'public.board_invites',
     'public.board_members', 'public.board_mentions', 'public.board_posts', 'public.board_replies', 'public.board_reports',
