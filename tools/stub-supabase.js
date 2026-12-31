@@ -650,20 +650,29 @@ const derived = {
     const roles = Object.keys(roleMap).sort().map(k => roleMap[k]);
     const attended = [...new Set(rows.flatMap(r => r._went))].map(id => ev[id]).filter(Boolean).sort((x, y) => (y.starts_at || '').localeCompare(x.starts_at || ''))
       .map(e => ({ id: e.id, title: e.title, translations: e.translations || null, starts_at: e.starts_at, timezone: e.timezone || null }));
-    if (f.city) rows = rows.filter(r => (r.city || '').toLowerCase() === f.city.toLowerCase());
-    if (f.list) rows = rows.filter(r => r.lists.some(g => g.id === f.list));
-    if (f.event) rows = rows.filter(r => r.met.some(x => x.id === f.event));
-    if (f.role) rows = rows.filter(r => r._roles.some(t => t.toLowerCase() === String(f.role).toLowerCase()));
-    if (f.attended) rows = rows.filter(r => r._went.includes(f.attended));
+    // new-look 105: one value under a heading, or an array of them. Picks under a heading widen, headings narrow each other
+    const found = rows, low = x => String(x || '').toLowerCase(), kindOf = a.p_kind && a.p_kind !== 'all' ? r => r.kind === a.p_kind : () => true;
+    const has = { kind: (r, v) => r.kind === v, city: (r, v) => !!r.city && low(r.city) === low(v), role: (r, v) => r._roles.some(t => low(t) === low(v)),
+      list: (r, v) => r.lists.some(g => g.id === v), attended: (r, v) => r._went.includes(v) };
+    const picks = k => [].concat(f[k] == null ? [] : f[k]).filter(v => String(v).trim());
+    const fits = (r, k) => (!picks(k).length || picks(k).some(v => has[k](r, v))) && (k !== 'kind' || kindOf(r));
+    const met_ = r => !f.event || r.met.some(x => x.id === f.event), others = (r, k) => met_(r) && Object.keys(has).every(o => o === k || fits(r, o));
+    rows = found.filter(r => others(r, 'kind'));
     const counts = { all: rows.length }; ['connected', 'on_app', 'not_on_app'].forEach(k => { counts[k] = rows.filter(r => r.kind === k).length; });
-    const kind = a.p_kind || 'all', list = kind === 'all' ? rows : rows.filter(r => r.kind === kind);
+    const list = rows.filter(r => fits(r, 'kind'));
+    const choice = (k, v, more) => Object.assign({ value: v }, more, { count: found.filter(r => has[k](r, v) && others(r, k)).length, whole: found.filter(r => has[k](r, v)).length });
+    const cityMap = {}; found.forEach(r => { if (r.city) cityMap[low(r.city)] = cityMap[low(r.city)] || r.city; });
+    const choices = f.choices !== true ? {} : { choices: { all: found.length, kind: ['connected', 'on_app', 'not_on_app'].map(v => choice('kind', v)),
+      city: Object.keys(cityMap).sort((x, y) => x.localeCompare(y)).map(k => choice('city', cityMap[k])), role: roles.map(v => choice('role', v)),
+      list: Object.values(grp).sort((x, y) => x.name.localeCompare(y.name)).map(g => choice('list', g.id, { name: g.name, business_id: g.business_id || null })),
+      attended: attended.map(e => choice('attended', e.id, { title: e.title, translations: e.translations, starts_at: e.starts_at, timezone: e.timezone })) } };
     const order = { connected: '1', on_app: '2', not_on_app: '3' }, key = { kind: r => order[r.kind], role: r => (r.roles || '').toLowerCase(), business: r => (r.business || '').toLowerCase(),
       city: r => (r.city || '').toLowerCase(), added: r => r.added || '', name: r => r.name.toLowerCase() }[a.p_sort] || (r => r.name.toLowerCase());
     const dir = (a.p_dir || 'asc') === 'desc' ? -1 : 1;
     list.sort((x, y) => { const kx = key(x), ky = key(y); if (!kx && ky) return 1; if (kx && !ky) return -1; return (kx.localeCompare(ky) * dir) || x.name.localeCompare(y.name); });
     const off = a.p_offset || 0, lim = a.p_limit || 50;
     return { counts, total: list.length, rows: list.slice(off, off + lim).map(r => { const x = Object.assign({}, r); delete x._roles; delete x._went; return x; }),
-      facets: { cities, lists: Object.values(grp).map(g => ({ id: g.id, name: g.name, business_id: g.business_id || null })), roles, attended } };
+      facets: { cities, lists: Object.values(grp).map(g => ({ id: g.id, name: g.name, business_id: g.business_id || null })), roles, attended }, ...choices };
   },
   // Lists from the fake lists table when a test doesn't give my_lists / list_save directly
   my_lists(a) { const uid = S.session && S.session.user.id, T = S.tables;
