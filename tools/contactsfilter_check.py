@@ -1,0 +1,204 @@
+# new-look 105 part 1: the Contacts page (People) and its filter, as drawn (Contacts, Contactsfilter).
+#  - three tabs; the marks on the pictures; the chips; the columns; nobody yet
+#  - the filter: a sheet on a phone, a panel beside the list on a computer; several picks under a heading; what's picked at
+#    the top and as chips over the list; counts; Clear, Done, the cross, Escape, the dark part; where the focus goes
+#  - what stands above the list: requests and introductions waiting for you, and one that couldn't be read
+#  - a list that can't be read never looks like an empty one; the last pick wins; one member's picks aren't the next one's
+# FS_TEST_PORT=<port> python3 tools/contactsfilter_check.py [width] [folder for pictures] [language]
+from chrome import CHROME, BASE, wait_until
+from playwright.sync_api import sync_playwright
+import json, sys, datetime
+W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
+SHOTS = sys.argv[2] if len(sys.argv) > 2 else None
+LANG = sys.argv[3] if len(sys.argv) > 3 else 'en'
+PHONE, SHEET = W <= 700, W < 900
+stub = open('tools/stub-supabase.js').read()
+errs = []
+def check(name, ok, info=''):
+    print(('ok   ' if ok else 'FAIL ') + f'{W}: ' + name + ('' if ok else '  ' + str(info)[:400]))
+    if not ok: errs.append(f'{W}: ' + name)
+U = lambda n: '00000000-0000-4000-8000-0000000000%02d' % n
+ago = lambda **k: (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(**k)).strftime('%Y-%m-%dT%H:%M:%SZ')
+def person(n, first, last, city, roles): return {'id': U(n), 'handle': first.lower(), 'first_name': first, 'last_name': last, 'city': city, 'roles': roles, 'about': {}, 'interests': [], 'deleting_at': None}
+me = dict(person(1, 'Tim', 'Bern', 'Auckland', 'Connector'), id='u1', handle='timbern', locale=LANG, searchable=True, card_photo=False, pass_on=False, avatar_path=None)
+ANA, FRI, JO, LEO, TED, MAR, KIRI = (person(31, 'Ana', 'Ruiz', 'Auckland', 'A&R'), person(32, 'Frieda', 'Bern', 'New Orleans', 'Creative executive'), person(33, 'Jo', 'Marsh', 'Los Angeles', 'Music supervisor'),
+    person(34, 'Leo', 'Park', 'Buenos Aires', 'Music director'), person(35, 'Ted', 'Bern', 'Auckland', 'Booker'), person(36, 'Marvis', 'Meng', 'Auckland', None), person(37, 'Kiri', 'Matene', 'Wellington', 'Festival programmer'))
+BEN = {'id': U(41), 'owner': 'u1', 'name': 'Ben Ortiz', 'company': 'The Wine Cellar', 'roles': 'Venue booker', 'email': 'ben@example.com', 'created_at': '2026-11-01T00:00:00Z'}
+L1, L2, EV = U(61), U(62), U(71)
+def mock(**more):
+    con = lambda i, p: {'id': 'c%d' % i, 'requester': 'u1', 'addressee': p['id'], 'status': 'accepted', 'accepted_at': '2026-10-01T00:00:00Z'}
+    T = {'profiles': [dict(p) for p in (me, ANA, FRI, JO, LEO, TED, MAR, KIRI)], 'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {}}],
+         'connections': [con(1, ANA), con(2, FRI), con(3, LEO), con(4, TED), {'id': 'c5', 'requester': MAR['id'], 'addressee': 'u1', 'status': 'pending', 'created_at': ago(days=1, hours=2)}],
+         'saved_contacts': [{'owner': 'u1', 'member': JO['id'], 'source': 'search', 'created_at': '2026-11-15T00:00:00Z', 'removed_at': None}],
+         'offline_contacts': [dict(BEN)], 'businesses': [], 'business_members': [], 'event_organizers': [], 'met_at': [],
+         'events': [{'id': EV, 'host_id': 'u1', 'title': 'Tim night', 'starts_at': ago(days=5), 'timezone': 'Pacific/Auckland', 'city': 'Auckland'}],
+         'rsvps': [{'event_id': EV, 'profile_id': TED['id'], 'status': 'going', 'visibility': 'public'}],
+         'lists': [{'id': L1, 'owner': 'u1', 'business_id': None, 'name': 'Sync supervisors'}, {'id': L2, 'owner': 'u1', 'business_id': None, 'name': 'Venues and bookers'}],
+         'list_members': [{'list_id': L1, 'profile_id': ANA['id']}, {'list_id': L2, 'profile_id': TED['id']}]}
+    m = {'session': {'user': {'id': 'u1', 'email': 'tim@example.com'}}, 'tables': T,
+         'rpc': {'am_i_admin': False, 'my_signup': None, 'intros_for_me': [], 'my_contact_tag_names': []}}
+    m['rpc'].update(more); return m
+def nobody(**more):
+    m = mock(**more)
+    for k in ('connections', 'saved_contacts', 'offline_contacts', 'lists', 'list_members', 'events', 'rsvps'): m['tables'][k] = []
+    return m
+INTRO = [{'id': U(81), 'note': 'You both book festivals.', 'by': {k: FRI[k] for k in ('id', 'handle', 'first_name', 'last_name')}, 'other': dict({k: KIRI[k] for k in ('id', 'handle', 'first_name', 'last_name')}, avatar_path=None)}]
+def open_page(b, m, hsh='#/contacts', extra=''):
+    ctx = b.new_context(viewport={'width': W, 'height': 844 if PHONE else 832}, locale=LANG)
+    ctx.add_init_script('window.__MOCK=' + json.dumps(m) + ';' + extra)
+    ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+    ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+    ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+    pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(f'{W}: pageerror: ' + str(e)))
+    pg.goto(BASE + '/app/' + hsh); pg.wait_for_selector('.contacts7c', timeout=20000); pg.wait_for_timeout(900)
+    return ctx, pg
+def shot(pg, state, full=False):
+    if SHOTS: pg.wait_for_timeout(200); pg.screenshot(path=f'{SHOTS}/contacts-{state}-{W}{"" if LANG == "en" else "-" + LANG}.png', full_page=full)
+rpcs = lambda pg, fn: [r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
+asked = lambda pg: (rpcs(pg, 'my_contacts_table') or [{}])[-1].get('p_filters')
+clean = lambda x: ' '.join(x.split())
+texts = lambda pg, sel: [clean(x) for x in pg.locator(sel).all_inner_texts()]
+names = lambda pg: texts(pg, '.dt[data-table="contacts"] .ct-who strong')
+nowide = lambda pg: pg.evaluate('document.documentElement.scrollWidth') <= W + 1
+focus = lambda pg: pg.evaluate("(e => (e.dataset.pick || e.dataset.status || e.className || e.id || e.tagName) + '')(document.activeElement)")
+tick = lambda pg, key: (pg.locator(f'.pickbox [data-pick="{key}"]').click(), pg.wait_for_timeout(500))
+opened = lambda pg: (pg.click('.dt-pickbtn'), pg.wait_for_selector('dialog.pickbox[open]'))
+hash_ = lambda pg: pg.evaluate('location.hash')
+part = lambda pg, i: texts(pg, f'.pickbox .pickpart:nth-of-type({i}) .pickrow')
+
+with sync_playwright() as p:
+    b = p.chromium.launch(**CHROME)
+    if LANG != 'en':   # pictures only: the words are i18n's own checks'
+        ctx, pg = open_page(b, mock(intros_for_me=INTRO), '#/contacts'); shot(pg, 'waiting', True); check('fits the screen', nowide(pg))
+        opened(pg); shot(pg, 'filter'); tick(pg, 'kind|connected'); tick(pg, 'city|auckland'); shot(pg, 'filterpicked'); check('fits the screen (filter)', nowide(pg))
+        pg.keyboard.press('Escape'); shot(pg, 'picked', True); ctx.close()
+        ctx, pg = open_page(b, nobody()); shot(pg, 'nobody'); ctx.close()
+        ctx, pg = open_page(b, mock(), extra='window.__rpcFailIf=f=>["my_contacts_table","my_requests"].includes(f);'); wait_until(pg, "document.querySelector('.dt-body .couldnt')", 30000); shot(pg, 'failed'); ctx.close()
+        b.close(); print('errors:', errs); sys.exit(1 if errs else 0)
+
+    # 1. The page
+    ctx, pg = open_page(b, mock())
+    check('three tabs, no counts', texts(pg, '.ctabs .segbtn') == ['People', 'Businesses', 'Lists'], texts(pg, '.ctabs .segbtn'))
+    check('chips: All 7, Connected 4, Filter; All is on', texts(pg, '.dt-chips:not(.dt-picks) .dt-chip') == ['All 7', 'Connected 4', 'Filter'] and texts(pg, '.dt-chip.on') == ['All 7'], texts(pg, '.dt-chip'))
+    check('everyone A to Z', names(pg) == ['Ana Ruiz', 'Ben Ortiz', 'Frieda Bern', 'Jo Marsh', 'Leo Park', 'Marvis Meng', 'Ted Bern'], names(pg))
+    mark = lambda n: pg.locator(f'.dt [data-id="{n}"] .badged')
+    check('marks: a pink link, a white open one, a dashed ring', mark(ANA['id']).locator('.badge.link').count() == 1 and mark(JO['id']).locator('.badge.onapp').count() == 1 and mark(BEN['id']).locator('.badge').count() == 0
+          and pg.evaluate("e => getComputedStyle(e).borderTopStyle", mark(BEN['id']).locator('.avatar').element_handle()) == 'dashed')
+    check('and in words', [clean(mark(x['id']).locator('.sr').text_content()) for x in (ANA, JO, BEN)] == ['Connected', 'On the app, not connected', 'Not on the app'])
+    if PHONE:
+        check('phone: role and city under the name, a dash for no role, the role alone with no city',
+              [clean(pg.locator(f'.dt [data-id="{x["id"]}"] .sub').inner_text()) for x in (ANA, MAR, BEN)] == ['A&R · Auckland', '– · Auckland', 'Venue booker'])
+        check('phone: no Columns button', not pg.locator('.dt-colsbtn').is_visible())
+    else:
+        heads = lambda: [x.strip(' ↕↑↓\n') for x in pg.locator('.dt-table thead th:visible:not(.dt-tickcol)').all_text_contents()]
+        check('columns: Name, Role, Business, City, Lists', heads() == ['Name', 'Role', 'Business', 'City', 'Lists'], heads())
+        pg.click('.dt-colsbtn'); pg.wait_for_timeout(200)
+        check('Columns: a line says Name stays, and Name isn’t a choice', 'Name always stays' in pg.locator('.dt-colsdrop').inner_text() and pg.locator('.dt-colitem[data-col="name"]').count() == 0)
+        shot(pg, 'columns'); pg.keyboard.press('Escape')
+    check('fits the screen', nowide(pg)); shot(pg, 'waitingone', True)
+
+    # 2. Waiting for you
+    box = pg.locator('.waitbox')
+    check('Waiting for you · 1: who, their city and how long ago', 'waiting for you · 1' in box.inner_text().lower() and clean(box.locator('.waitsay').inner_text()) == 'Marvis Meng wants to connect' and 'Auckland · 1d' in box.inner_text(), box.inner_text())
+    box.locator('button', has_text='Accept').click(); wait_until(pg, "document.querySelector('.waitbox').hidden", 8000)
+    pg.wait_for_timeout(500)
+    check('Accept is sent once, the box goes and the counts follow', len(rpcs(pg, 'connection_accept')) == 1 and texts(pg, '.dt-chip')[1] == 'Connected 5', [rpcs(pg, 'connection_accept'), texts(pg, '.dt-chip')])
+    check('the focus goes on to the list', pg.evaluate("!!document.activeElement.closest('.contacts7c')"), focus(pg))
+    shot(pg, 'list', True); ctx.close()
+    ctx, pg = open_page(b, mock(intros_for_me=INTRO)); box = pg.locator('.waitbox')
+    check('a request and an introduction: 2, with the note', 'waiting for you · 2' in box.inner_text().lower() and clean(box.locator('.introrow .waitsay').inner_text()) == 'Frieda Bern introduced you to Kiri Matene' and 'You both book festivals.' in box.inner_text(), box.inner_text())
+    shot(pg, 'waiting', True)
+    box.locator('.introrow button', has_text='Connect').click(); pg.wait_for_timeout(900)
+    dlg = pg.locator('dialog[open] button.btn:not(.ghost)')
+    if dlg.count(): dlg.first.click(); pg.wait_for_timeout(700)
+    check('Connect: the row says so and isn’t counted any more', 'waiting for you · 1' in box.inner_text().lower() and box.locator('.introrow button', has_text='Connect').count() == 0, box.inner_text())
+    ctx.close()
+
+    # 3. The filter
+    ctx, pg = open_page(b, mock()); opened(pg)
+    check('Filter opens a sheet on a phone, a panel on a computer', pg.evaluate("document.querySelector('.pickbox').matches(':modal')") == SHEET)
+    r = pg.locator('.pickbox').bounding_box(); vw, vh = pg.viewport_size['width'], pg.viewport_size['height']
+    check('along the bottom, or down the right side', (r['x'] == 0 and abs(r['y'] + r['height'] - vh) < 2 and r['y'] >= 59) if SHEET else (r['width'] == 380 and abs(r['x'] + 380 - vw) < 2 and r['height'] == vh), r)
+    if not SHEET: check('the page makes room for it', pg.locator('.card').bounding_box()['x'] + pg.locator('.card').bounding_box()['width'] <= r['x'], pg.locator('.card').bounding_box())
+    if not PHONE: check('beside it: Name, Role, City', heads() == ['Name', 'Role', 'City'] and not pg.locator('.dt-colsbtn').is_visible(), heads())
+    lbls = lambda: [x.lower() for x in texts(pg, '.pickbox .pickpart .lbl')]
+    check('headings', lbls() == ['how they’re linked', 'city', 'role', 'list', 'events attended'], lbls())
+    check('linked, with counts', part(pg, 1) == ['Connected 4', 'On the app 2', 'Not on the app 1'], part(pg, 1))
+    check('cities A to Z', part(pg, 2) == ['Auckland 3', 'Buenos Aires 1', 'Los Angeles 1', 'New Orleans 1'], part(pg, 2))
+    check('the blocked link', pg.locator('.pickbox a[href="#/contacts/blocked"]').count() == 1 and 'People you’ve blocked' in pg.locator('.pickbox').inner_text())
+    check('nothing picked: no Clear', not pg.locator('.pickend .link').is_visible()); shot(pg, 'filter')
+    tick(pg, 'kind|connected')
+    check('a pick works at once: the list, the chip and the address', asked(pg) == {'kind': ['connected'], 'choices': True} and len(names(pg)) == 4 and texts(pg, '.dt-chip.on') == ['Connected 4'] and hash_(pg) == '#/contacts/connected', [asked(pg), hash_(pg), texts(pg, '.dt-chip.on')])
+    check('it moves to the top, and the focus stays where it was', lbls()[0] == 'picked · 1' and part(pg, 1) == ['Connected 4'] and part(pg, 2) == ['On the app 2', 'Not on the app 1'] and focus(pg) == 'kind|on_app', [lbls(), focus(pg)])
+    tick(pg, 'city|auckland')
+    check('two picks: Filter · 2, and 2 of 7', 'Filter · 2' in texts(pg, '.dt-chip.on') and texts(pg, '.dt-picks')[0].endswith('2 of 7') and texts(pg, '.dt-picks .pick') == ['Connected', 'Auckland'] and names(pg) == ['Ana Ruiz', 'Ted Bern'], [texts(pg, '.dt-chip'), texts(pg, '.dt-picks'), names(pg)])
+    check('more than a kind isn’t put in the address', hash_(pg) == '#/contacts', hash_(pg)); shot(pg, 'filterpicked')
+    tick(pg, 'city|new orleans')
+    check('two cities widen', asked(pg)['city'] == ['Auckland', 'New Orleans'] and names(pg) == ['Ana Ruiz', 'Frieda Bern', 'Ted Bern'], [asked(pg), names(pg)])
+    tick(pg, 'on|city|new orleans')
+    check('and one can be dropped at the top', names(pg) == ['Ana Ruiz', 'Ted Bern'] and focus(pg) == 'on|city|auckland', [names(pg), focus(pg)])
+    pg.locator('.pickend .btn').click(); pg.wait_for_timeout(300)
+    check('Done closes it, keeps the picks, and the focus is on Filter', pg.locator('dialog.pickbox[open]').count() == 0 and len(texts(pg, '.pick')) == 2 and 'dt-pickbtn' in pg.evaluate('document.activeElement.className'), focus(pg)); shot(pg, 'picked', True)
+    pg.locator('.pick', has_text='Connected').click(); pg.wait_for_timeout(500)
+    check('a chip drops its pick', asked(pg) == {'city': ['Auckland'], 'choices': True} and texts(pg, '.pick') == ['Auckland'] and focus(pg).startswith('chip'), [asked(pg), focus(pg)])
+    pg.fill('.dt-search', 'zzz'); pg.wait_for_timeout(1000)
+    opened(pg)
+    check('a pick the search leaves out of the choices is still in the box, to drop', part(pg, 1) == ['Auckland 0'], part(pg, 1)); pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    check('nobody matches: says so, and the pick stays, by name', 'None of your contacts match.' in pg.locator('.dt-body').inner_text() and texts(pg, '.pick') == ['Auckland'] and pg.locator('.ct-nobody').count() == 0, pg.locator('.dt').inner_text()); shot(pg, 'nomatch')
+    for q in ('ana@example.com', '+64 21 555 010'):
+        pg.fill('.dt-search', q); pg.wait_for_timeout(1000)
+        check(f'the search passes on what was typed: {q}', rpcs(pg, 'my_contacts_table')[-1]['p_q'] == q, rpcs(pg, 'my_contacts_table')[-1])
+    pg.fill('.dt-search', ''); pg.wait_for_timeout(1000)
+    for way in ('cross', 'Escape') + (('dark',) if SHEET else ()):
+        opened(pg)
+        if way == 'cross': pg.locator('.picktop .iconbtn').click()
+        elif way == 'Escape': pg.keyboard.press('Escape')
+        else: pg.mouse.click(100, 20)
+        pg.wait_for_timeout(200); check(f'{way} closes it', pg.locator('dialog.pickbox[open]').count() == 0 and hash_(pg) == '#/contacts')
+    opened(pg); pg.locator('.pickend .link').click(); pg.wait_for_timeout(500)
+    check('Clear drops them all and the box stays', asked(pg) == {'choices': True} and len(names(pg)) == 7 and pg.locator('dialog.pickbox[open]').count() == 1 and not pg.locator('.dt-picks').is_visible(), asked(pg))
+    tick(pg, f'list|{L2}'); tick(pg, f'attended|{EV}')
+    check('a list and an event', names(pg) == ['Ted Bern'] and asked(pg) == {'list': [L2], 'attended': [EV], 'choices': True}, asked(pg))
+    check('fits the screen (filter)', nowide(pg))
+    # the page opened again: what was picked is still there; an address with a kind is that kind alone
+    pg.evaluate("location.hash='#/contacts/lists'"); pg.wait_for_selector('.card.lists'); pg.evaluate("location.hash='#/contacts'"); pg.wait_for_selector('.contacts7c'); pg.wait_for_timeout(700)
+    check('back on the page, the picks are kept', texts(pg, '.pick')[0] == 'Venues and bookers' and names(pg) == ['Ted Bern'], texts(pg, '.pick'))
+    pg.evaluate("location.hash='#/contacts/not_on_app'"); pg.wait_for_timeout(1200)
+    check('an address with a kind is that kind alone', names(pg) == ['Ben Ortiz'] and texts(pg, '.pick') == ['Not on the app'], [names(pg), texts(pg, '.pick')])
+    pg.evaluate("location.hash='#/contacts'"); pg.wait_for_timeout(1200)
+    check('and #/contacts is everyone again', len(names(pg)) == 7, names(pg))
+    # picks stay in the page: nothing for whoever signs in here next
+    opened(pg); tick(pg, 'city|new orleans'); pg.keyboard.press('Escape')
+    kept = pg.evaluate("JSON.stringify([localStorage, sessionStorage, location.hash]).toLowerCase().includes('orleans')")
+    check('what’s picked isn’t written on the device or in the address', not kept)
+    ctx.close()
+
+    # 4. The last pick wins, whichever answers last
+    ctx, pg = open_page(b, mock(), extra="window.__late=0;")
+    opened(pg)
+    pg.evaluate("""() => { const at = k => document.querySelector(`.pickbox [data-pick="${k}"]`); at('kind|connected').click(); at('city|auckland').click(); at('role|booker').click(); }""")
+    pg.wait_for_timeout(900)
+    check('three quick picks: all three count, and the list is theirs', names(pg) == ['Ted Bern'] and len(texts(pg, '.pick')) == 3 and texts(pg, '.dt-picks')[0].endswith('1 of 7'), [names(pg), texts(pg, '.dt-picks')])
+    ctx.close()
+
+    # 5. Nobody yet, and what couldn't be read
+    ctx, pg = open_page(b, nobody())
+    check('nobody yet: the words, and Add someone once', [clean(x) for x in pg.locator('.ct-nobody p').all_inner_texts()] == ['Nobody here yet.', 'People you connect with show up here. You can add people who aren’t on the app too.']
+          and pg.locator('.ct-nobody a.btn[href="#/person/new"]').is_visible() and not pg.locator('.addone').is_visible() and not pg.locator('.dt-chips').first.is_visible() and pg.locator('.dt-search').is_visible())
+    shot(pg, 'nobody'); ctx.close()
+    ctx, pg = open_page(b, mock(), extra='window.__rpcFailIf=f=>["my_contacts_table","my_requests"].includes(f);')
+    wait_until(pg, "document.querySelector('.dt-body .couldnt')", 30000)
+    check('the list couldn’t be read: says so, never that it’s empty', 'Couldn’t load this' in pg.locator('.dt-body').inner_text() and pg.locator('.ct-nobody,.dt-empty').count() == 0 and texts(pg, '.dt-chip')[:2] == ['All', 'Connected'], pg.locator('.dt').inner_text())
+    check('nor could the requests: the box says so', 'Couldn’t load this' in pg.locator('.waitbox').inner_text()); shot(pg, 'failed')
+    pg.evaluate('window.__rpcFailIf=null')
+    pg.locator('.waitbox .couldnt button').click(); pg.locator('.dt-body .couldnt button').click(); pg.wait_for_timeout(1200)
+    check('Try again reads them', len(names(pg)) == 7 and 'Marvis Meng' in pg.locator('.waitbox').inner_text() and pg.locator('.couldnt').count() == 0, names(pg))
+    ctx.close()
+
+    # 6. Birthdays was a tab: its addresses open People
+    for old in ('#/contacts/dates', '#/contacts/dates/2027-01'):
+        ctx, pg = open_page(b, mock(), old)
+        check(f'{old} opens People', hash_(pg) == '#/contacts' and pg.locator('.ctabs .on').inner_text() == 'People', hash_(pg)); ctx.close()
+    b.close()
+print('errors:', errs)
+sys.exit(1 if errs else 0)

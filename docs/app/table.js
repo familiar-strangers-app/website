@@ -7,11 +7,12 @@
 //   * done rows stay (the screen's own status cell shows who decided and when), with Undo as a row action where safe;
 //   * clicking a row opens a side panel (desktop) or a full-screen sheet (phone); on a phone rows stack with their buttons.
 // Sorting, filtering, search and paging happen on the server: `fetch` gets { status, q, filters, sort, dir, limit, offset }
-// and returns { counts, total, rows }. Everything is drawn with h(), so nothing from the database is put on the page as HTML.
+// (and still(), false once a later pick has asked again) and returns { counts, total, rows }. Everything is drawn with h(),
+// so nothing from the database is put on the page as HTML.
 import { h, icon } from './lib.js?v=20270101090901';
 import { t } from './i18n.js?v=20270101090901';
 
-const memory = {};    // per table id: status, search, filters, sort, dir (kept while the app is open)
+const memory = {};    // per table id and member: status, search, filters, sort, dir (kept while the app is open)
 const PHONE = '(max-width: 700px)';
 
 // Column choices: which are hidden, their order and widths. Kept on this device, or on the server when the screen
@@ -29,15 +30,18 @@ function savedPrefs(key, cols) {
 // opts: { id, user, prefsId (the name column choices are kept under on this device, if not the id), statuses: [{ key, label, still (a count to read, not a button) }], filters: [{ key, label, options: data => [[value, label]] }], searchLabel,
 //   columns: [{ key, label, sort, cell: row => node, hidden, always, width }], sort: { key, dir }, pageSize,
 //   fetch: async state => ({ counts, total, rows }), rowId, rowName, actions: row => [nodes], phone: row => node,
-//   filterLink: a link after the filters, panel: (row, ctx) => node, bulk: [{ key, label: n => text, primary, applies: row => bool, run: async (rows, picked) => {} }]
+//   picker: pickfilter.js's, in place of statuses and filters (what's picked is then arrays, and startFilters: kept => filters has the first word),
+//   none: () => node when there's nobody at all (the chips and columns step aside), or null, panel: (row, ctx) => node, bulk: [{ key, label: n => text, primary, applies: row => bool, run: async (rows, picked) => {} }]
 //   (run gets the rows it applies to, then everyone ticked;
 //   run answers 'cancel' when nothing was done: the selection is kept; change the array later, then call
 //   table.bulkChanged()),
 //   empty: status => text, failed: retry => node, onData: data => {}, loadPrefs: async () => prefs, savePrefs: prefs => {}, reorder: true, resize: true,
-//   tools: node (shown on the right of the row with search) }
+//   tools: node (shown on the right of the row with search), colsLabel: the columns button's words, colsNote: a line at the menu's foot }
 export function dataTable(o) {
-  const st = memory[o.id] = memory[o.id] || { status: o.statuses ? o.statuses[0].key : null, q: '', filters: {}, sort: (o.sort || {}).key || null, dir: (o.sort || {}).dir || 'desc' };
+  const mine = o.id + ' ' + (o.user || '');   // what one member picked or searched for isn't there for the next
+  const st = memory[mine] = memory[mine] || { status: o.statuses ? o.statuses[0].key : null, q: '', filters: {}, sort: (o.sort || {}).key || null, dir: (o.sort || {}).dir || 'desc' };
   if (o.status) st.status = o.status;
+  if (o.startFilters) st.filters = o.startFilters(st.filters);
   if ((o.statuses || []).some(s => s.still && s.key === st.status)) st.status = o.statuses[0].key;   // kept from when it could be pressed
   const colKey = 'fs_cols:' + (o.prefsId || o.id) + ':' + (o.user || '');
   let prefs = o.loadPrefs ? defaultPrefs(o.columns) : savedPrefs(colKey, o.columns);
@@ -52,7 +56,7 @@ export function dataTable(o) {
     hidden = new Set((p.hidden || []).filter(known)); order = (p.order || []).filter(known); widths = Object.assign({}, p.widths || {});
     if (rows.length) draw();
   }).catch(() => { /* keep the defaults */ });
-  let rows = [], total = 0, data = null, offset = 0, busy = false, openId = null;
+  let rows = [], total = 0, data = null, offset = 0, busy = false, asked = 0, failed = false, openId = null;
   const picked = new Map();
   const size = o.pageSize || 50;
   const mq = window.matchMedia ? window.matchMedia(PHONE) : { matches: false };
@@ -60,8 +64,9 @@ export function dataTable(o) {
   const root = h('div', { class: 'dt', 'data-table': o.id });
   const chips = h('div', { class: 'dt-chips', role: 'group', 'aria-label': t('table.status') });
   const search = h('input', { type: 'search', class: 'dt-search', placeholder: o.searchLabel || t('table.search'), 'aria-label': o.searchLabel || t('table.search'), value: st.q });
-  const colsBtn = h('button', { type: 'button', class: 'btn small ghost dt-colsbtn', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, icon('columns', 14), ' ', h('span', { i18n: 'table.columns' }));
-  const colsMenu = h('div', { class: 'dt-menu', hidden: true, role: 'menu' });
+  const colsBtn = h('button', { type: 'button', class: 'btn small ghost dt-colsbtn', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, icon('columns', 14), ' ', o.colsLabel ? h('span', { text: o.colsLabel }) : h('span', { i18n: 'table.columns' }));
+  const colsMenu = h('div', { class: 'dt-menu' + (o.colsNote ? ' dt-colsdrop' : ''), hidden: true, role: 'menu' });
+  const picks = o.picker ? h('div', { class: 'dt-chips dt-picks', hidden: true }) : null;
   const bar = h('div', { class: 'dt-bar', hidden: true, role: 'region', 'aria-label': t('table.bulk') });
   const body = h('div', { class: 'dt-body', 'aria-live': 'polite' });
   const more = h('p', { class: 'dt-more' });
@@ -111,11 +116,13 @@ export function dataTable(o) {
       }
       return item;
     });
-    colsMenu.replaceChildren(...items, o.reorder || o.resize ? h('button', { type: 'button', class: 'link dt-reset', i18n: 'table.reset', onclick: () => {
-      const d = defaultPrefs(o.columns); hidden = new Set(d.hidden); order = []; widths = {}; savePrefs(); draw(); } }) : null);
+    const reset = o.reorder || o.resize ? h('button', { type: 'button', class: o.colsNote ? 'btn small ghost dt-reset' : 'link dt-reset', i18n: 'table.reset', onclick: () => {
+      const d = defaultPrefs(o.columns); hidden = new Set(d.hidden); order = []; widths = {}; savePrefs(); draw(); } }) : null;
+    colsMenu.replaceChildren(...items, o.colsNote ? h('div', { class: 'dt-colsend' }, h('span', { class: 'hint', text: o.colsNote }), reset) : reset);
   }
 
   function drawChips() {
+    if (o.picker) return o.picker.draw(data, picks);
     const counts = (data && data.counts) || {};
     const num = s => counts[s.key] != null ? h('span', { class: 'num', text: ' ' + counts[s.key] }) : null;
     const list = (o.statuses || []).map(s => s.still ? h('span', { class: 'chip dt-chip still', 'data-status': s.key }, s.label, num(s)) : h('button', { type: 'button', class: 'chip dt-chip' + (s.key === st.status ? ' on' : ''), 'aria-pressed': s.key === st.status ? 'true' : 'false', 'data-status': s.key,
@@ -134,7 +141,7 @@ export function dataTable(o) {
       btn.addEventListener('click', toggle(btn, menu));
       return h('span', { class: 'dt-menuwrap' }, btn, menu);
     });
-    chips.replaceChildren(...list, ...filters.filter(Boolean), o.filterLink || null);
+    chips.replaceChildren(...list, ...filters.filter(Boolean));
   }
 
   const idOf = r => o.rowId ? o.rowId(r) : r.id;
@@ -169,9 +176,9 @@ export function dataTable(o) {
     return th;
   }
   function sortHead(c) {
-    if (!c.sort) return sized(h('th', { scope: 'col', text: c.label }), c);
+    if (!c.sort) return sized(h('th', { scope: 'col', class: 'dt-c-' + c.key, text: c.label }), c);
     const on = st.sort === c.sort;
-    return sized(h('th', { scope: 'col', 'aria-sort': on ? (st.dir === 'asc' ? 'ascending' : 'descending') : 'none' },
+    return sized(h('th', { scope: 'col', class: 'dt-c-' + c.key, 'aria-sort': on ? (st.dir === 'asc' ? 'ascending' : 'descending') : 'none' },
       h('button', { type: 'button', class: 'dt-sort' + (on ? ' on' : ''), 'data-sort': c.sort, onclick: () => {
         if (on) st.dir = st.dir === 'asc' ? 'desc' : 'asc'; else { st.sort = c.sort; st.dir = c.dir || 'asc'; }
         load(true); } }, c.label, ' ', h('span', { class: 'dt-arrow', 'aria-hidden': 'true', text: on ? (st.dir === 'asc' ? '↑' : '↓') : '↕' }))), c);
@@ -239,9 +246,12 @@ export function dataTable(o) {
 
   function draw() {
     drawChips(); drawColsMenu(); drawBar();
-    if (!rows.length) body.replaceChildren(h('p', { class: 'typed dt-empty', text: o.empty ? o.empty(st) : t('table.empty') }));
+    const nobody = !rows.length && o.none ? o.none() : null;
+    root.classList.toggle('dt-nobody', !!nobody);
+    if (nobody) body.replaceChildren(nobody);
+    else if (!rows.length) body.replaceChildren(h('p', { class: 'typed dt-empty', text: o.empty ? o.empty(st) : t('table.empty') }));
     else body.replaceChildren(...[].concat(mq.matches ? drawPhone() : drawTable()));
-    more.replaceChildren(rows.length ? h('span', { class: 'hint', text: t('table.showing', { shown: rows.length, total }) }) : '',
+    more.replaceChildren(rows.length && !(o.picker && rows.length >= total) ? h('span', { class: 'hint', text: t('table.showing', { shown: rows.length, total }) }) : '',
       rows.length < total ? [' ', h('button', { type: 'button', class: 'btn small ghost', i18n: 'table.more', onclick: () => load(false, true) })] : null);
   }
 
@@ -260,17 +270,19 @@ export function dataTable(o) {
   function markOpen() { body.querySelectorAll('tr[data-id]').forEach(el => el.classList.toggle('open', el.getAttribute('data-id') === openId)); }
 
   async function load(reset, append) {
-    if (busy) return; busy = true;
+    if (busy && (append || !o.picker)) return;   // with a picker the last pick wins: an answer to an earlier one is dropped
+    busy = true; const at = ++asked, still = () => at === asked;
     if (reset) { offset = 0; closePanel(); }
     const limit = append ? size : Math.max(size, reset ? size : rows.length || size);
     const from = append ? rows.length : 0;
     root.setAttribute('aria-busy', 'true');
     let got = null;
-    try { got = await o.fetch({ status: st.status, q: st.q, filters: st.filters, sort: st.sort, dir: st.dir, limit, offset: from }); }
+    try { got = await o.fetch({ status: st.status, q: st.q, filters: st.filters, sort: st.sort, dir: st.dir, limit, offset: from }, still); }
     catch (e) { got = null; }
-    busy = false; root.removeAttribute('aria-busy');
+    if (!still()) return;
+    busy = false; failed = !got; root.removeAttribute('aria-busy');
     // a screen can say more, with Try again (o.failed gets the retry); a failed load never looks like an empty list
-    if (!got) { drawChips(); body.replaceChildren(o.failed ? o.failed(() => load(false)) : h('p', { class: 'typed', i18n: 'common.error' })); return; }
+    if (!got) { drawChips(); if (o.picker) more.replaceChildren(); body.replaceChildren(o.failed ? o.failed(() => load(false)) : h('p', { class: 'typed', i18n: 'common.error' })); return; }
     data = got; total = got.total || 0;
     rows = append ? rows.concat(got.rows || []) : (got.rows || []);
     for (const id of [...picked.keys()]) if (!rows.some(r => idOf(r) === id)) picked.delete(id);
@@ -280,10 +292,14 @@ export function dataTable(o) {
   }
   if (mq.addEventListener) mq.addEventListener('change', () => { if (root.isConnected) draw(); });
 
-  root.append(chips,
+  if (o.picker) {
+    o.picker.start({ root, state: st, fresh: () => !busy && !failed, set: filters => { st.filters = filters; picked.clear(); load(true); drawChips(); } });
+    chips.append(...o.picker.row);
+  }
+  root.append(...[chips, picks].filter(Boolean),
     h('div', { class: 'dt-tools' }, h('label', { class: 'dt-searchwrap' }, icon('search', 16), search),
       o.tools || null, h('span', { class: 'dt-menuwrap' }, colsBtn, colsMenu)),
-    bar, body, more, panel);
+    bar, body, more, panel, o.picker ? o.picker.box : '');
   root.reload = () => load(false);
   root.bulkChanged = redrawBar;
   root.state = st;

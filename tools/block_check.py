@@ -346,7 +346,7 @@ with sync_playwright() as p:
     pg.reload(); pg.wait_for_selector('.blockslist'); back.click(); check('and goes there', until(pg, "location.hash === '#/settings'"), pg.url); c.close()
     c, pg = opened(mock(blocks=[blocked()]), '#/contacts/blocked/settings', 'main .card', fails('my_blocks')); check('Settings on the page that couldn’t load too', pg.locator('main .backlink').inner_text().strip() == 'Settings')
     pg.evaluate('window.__mend=true'); btn(pg, 'Try again').click(); pg.wait_for_selector('.blockslist'); check('and after Try again', pg.locator('main .backlink').inner_text().strip() == 'Settings'); c.close()
-    c, pg = opened(mock(conns=[conn(status='accepted')], blocks=[blocked(LEE)]), '#/contacts', '.dt'); link(pg, 'People you’ve blocked').click(); pg.wait_for_selector('.blockslist'); back = pg.locator('main .backlink')
+    c, pg = opened(mock(conns=[conn(status='accepted')], blocks=[blocked(LEE)]), '#/contacts', '.dt'); pg.click('.dt-pickbtn'); link(pg, 'People you’ve blocked').click(); pg.wait_for_selector('.blockslist'); back = pg.locator('main .backlink')
     check('from Contacts, Back says Contacts', back.inner_text().strip() == 'Contacts'); back.click(); check('and goes there', until(pg, "location.hash === '#/contacts'"), pg.url); c.close()
 
     # ---------- a block, an unblock or an undo that got no answer: whom you block now says which it was ----------
@@ -401,7 +401,7 @@ with sync_playwright() as p:
     # ---------- Contacts ----------
     c, pg = opened(mock(conns=[conn(mine=False)], notNows=['c-' + SAM], blocks=[blocked()], tables={'saved_contacts': [{'owner': ME, 'member': m, 'created_at': SINCE} for m in (SAM, LEE)]}), '#/contacts', '.dt')
     says(pg, 'Contacts: Lee, not Sam', 'Lee Park', no=['Sam Ito']); chips = text(pg, '.dt-chips')
-    check('the numbers leave Sam out', '1' in chips and '2' not in chips, chips); check('the filters end with People you’ve blocked', link(pg, 'People you’ve blocked').get_attribute('href') == '#/contacts/blocked' and chips.strip().endswith('People you’ve blocked'), chips)
+    check('the numbers leave Sam out', '1' in chips and '2' not in chips, chips); pg.click('.dt-pickbtn'); body = text(pg, '.pickbody'); check('the filter ends with People you’ve blocked', link(pg, 'People you’ve blocked').get_attribute('href') == '#/contacts/blocked' and body.strip().endswith('People you’ve blocked'), body)
     check('the table is read once, as it is', len(calls(pg, 'my_contacts_table')) == 1, len(calls(pg, 'my_contacts_table')))
     shot(pg, 'Contactsfilter'); c.close()
     # someone you've blocked, found by typing their name: "Blocked", and Open in place of Connect

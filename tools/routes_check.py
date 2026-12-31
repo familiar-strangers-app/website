@@ -57,7 +57,7 @@ SIGNED_IN = {
     # the Web view is hidden for now (dec-design 01): its addresses, and the old #/network, open People
     '#/contacts/web': ['#/contacts', ['contactsView', None]],
     '#/contacts/web/city': ['#/contacts', ['contactsView', None]],
-    '#/contacts/dates': ['#/contacts/dates', ['contactDatesView', None]],
+    '#/contacts/dates': ['#/contacts', ['contactsView', None]],
     '#/groups': ['#/contacts/lists', ['listsTableView']],
     '#/groups/me': ['#/contacts/lists', ['listsTableView']],
     '#/groups/me/g1': ['#/contacts/list/g1', ['listPageView', 'g1']],

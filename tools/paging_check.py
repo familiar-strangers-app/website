@@ -50,7 +50,7 @@ with sync_playwright() as p:
     tmore().click(); pg.wait_for_timeout(500); n3 = cards()
     print('after Show more:', n2, n3, '| button hidden at end:', tmore().count() == 0)
     check(n2 == 100 and n3 == 150, 'contacts paging %d %d' % (n2, n3)); check(tmore().count() == 0, 'contacts button stays')
-    check(pg.locator('.dt .dt-prow .kdot.dashed').count() == 30, 'not on the app marked')
+    check(pg.locator('.dt .dt-prow .mark-not_on_app').count() == 30, 'not on the app marked')
     ids = pg.evaluate("[...document.querySelectorAll('.dt .dt-prow')].map(a => a.getAttribute('data-id'))")
     check(len(ids) == len(set(ids)) == 150, 'contacts duplicates')
     pg.screenshot(path='/tmp/k/paging_contacts.png')

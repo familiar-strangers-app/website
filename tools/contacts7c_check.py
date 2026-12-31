@@ -2,7 +2,7 @@
 #  - kinds and counts: Sam connected, Ana saved (on the app), Lee asked to connect (on the app), Olga not on the app
 #  - the table: default columns, kind dots, email rules, sort, search, filters, columns menu (kept on the server:
 #    show, hide, move, resize, reset), ticks and the black bar (Add to a list, Invite to an event; connected only)
-#  - phone: no columns menu, kind and city on the right, no sideways scrolling
+#  - phone: no columns menu, role and city under the name, no sideways scrolling (the filter and the marks: contactsfilter_check.py)
 #  - the Web view is hidden for now (dec-design 01): its addresses and #/network open People; #/following opens On the app;
 #    introductions start from a member page, that person fixed
 #  - a member page: Save to contacts / In your contacts / Remove from contacts; saving from search
@@ -74,19 +74,21 @@ with sync_playwright() as p:
     # 1. The table: kinds, counts, columns, email rules
     ctx, pg, pe = open_page(b, mock(), '#/contacts')
     chips = [' '.join(x.split()) for x in pg.locator('.dt-chips .dt-chip').all_inner_texts()]
-    check('chips with counts: All 4, Connected 1, On the app 2, Not on the app 1', chips[:4] == ['All 4', 'Connected 1', 'On the app 2', 'Not on the app 1'], chips)
+    check('chips with counts: All 4, Connected 1, and Filter', chips == ['All 4', 'Connected 1', 'Filter'], chips)
     check('rows A to Z, all three kinds', names(pg) == ['Ana Ko', 'Lee Park', 'Olga Petrova', 'Sam Rivera'], names(pg))
     bar = [' '.join(x.split()) for x in pg.locator('.seg.views .segbtn').all_inner_texts()]
-    check('views bar: People, Businesses, Lists, Birthdays', [re.sub(r' \d+$', '', x) for x in bar] == ['People', 'Businesses', 'Lists', 'Birthdays'] and pg.locator('.seg.views .segbtn.on').inner_text().strip() == 'People', bar)
-    check('Lee shows Wants to connect', 'Wants to connect' in pg.locator('.dt [data-id="%s"]' % LEE['id']).inner_text())
+    check('views bar: People, Businesses, Lists', bar == ['People', 'Businesses', 'Lists'] and pg.locator('.seg.views .segbtn.on').inner_text().strip() == 'People', bar)
+    check('Lee, who asked, is waiting above the list', 'Lee Park wants to connect' in ' '.join(pg.locator('.waitbox').inner_text().split()))
     if not PHONE:
-        check('default columns', heads(pg) == ['Name', 'On the app', 'Role', 'Business', 'City', 'Email', 'Lists'], heads(pg))
+        check('default columns', heads(pg) == ['Name', 'Role', 'Business', 'City', 'Lists'], heads(pg))
+        pg.click('.dt-colsbtn'); pg.locator('.dt-colitem[data-col="kind"] input').check(); pg.locator('.dt-colitem[data-col="email"] input').check(); pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+        check('On the app and Email are a press away', heads(pg) == ['Name', 'On the app', 'Role', 'Business', 'City', 'Email', 'Lists'], heads(pg))
         row = lambda pid: pg.locator('.dt-table tr[data-id="%s"]' % pid)
         check('kind dots: solid, open, dashed', row(sam['id']).locator('.kdot.solid').count() == 1 and row(ANA['id']).locator('.kdot.open').count() == 1 and row(OLGA['id']).locator('.kdot.dashed').count() == 1)
         check('connected email shows', row(sam['id']).locator('a[href="mailto:sam@example.com"]').count() == 1)
         check('saved member email: Shown once connected', 'Shown once connected' in row(ANA['id']).inner_text() and 'ana@example.com' not in row(ANA['id']).inner_text())
         check('your own contact shows the email you saved', 'olga@example.com' in row(OLGA['id']).inner_text())
-        check('lists as pills', row(sam['id']).locator('.dt-c-groups .pill').all_inner_texts() == ['Friends'])   # the column's key stays groups (saved column choices)
+        check('lists, each a link', row(sam['id']).locator('.dt-c-groups a').all_inner_texts() == ['Friends'])   # the column's key stays groups (saved column choices)
         check('name links: members to their page, others to their record', row(sam['id']).locator('a[href="#/m/sam"]').count() == 1 and row(OLGA['id']).locator('a[href="#/person/%s"]' % OLGA['id']).count() == 1)
         # sort, search, filter (done by the database)
         pg.click('.dt-sort[data-sort="city"]'); pg.wait_for_timeout(300)
@@ -94,9 +96,9 @@ with sync_playwright() as p:
         check('sorting asks the database', a['p_sort'] == 'city' and a['p_dir'] == 'asc', a)
         pg.click('.dt-sort[data-sort="city"]'); pg.wait_for_timeout(300)
         check('sort again: descending', last(pg, 'my_contacts_table')['p_dir'] == 'desc' and names(pg)[0] == 'Lee Park', names(pg))
-        pg.click('.dt-filter[data-filter="list"]'); pg.locator(".dt-menu button:visible", has_text="Friends").click(); pg.wait_for_timeout(300)
-        check('list filter', last(pg, 'my_contacts_table')['p_filters'] == {'list': GRP['id']} and names(pg) == ['Sam Rivera'], names(pg))
-        pg.click('.dt-filter[data-filter="list"]'); pg.locator(".dt-menu button:visible", has_text="Any").click(); pg.wait_for_timeout(300)
+        pg.click('.dt-pickbtn'); pg.locator('.pickrow', has_text='Friends').click(); pg.wait_for_timeout(300); pg.keyboard.press('Escape')
+        check('list filter', last(pg, 'my_contacts_table')['p_filters'] == {'list': [GRP['id']], 'choices': True} and names(pg) == ['Sam Rivera'], names(pg))
+        pg.locator('.pick', has_text='Friends').click(); pg.wait_for_timeout(300)
         # columns menu: show Phone, move City up, reset; all saved on the server
         pg.click('.dt-colsbtn'); pg.wait_for_timeout(150)
         items = [x.strip() for x in pg.locator('.dt-colitem label').all_inner_texts()]
@@ -117,7 +119,7 @@ with sync_playwright() as p:
         check('dragging a heading edge widens the column and saves it', wd and wd >= w0 + 60, (w0, wd))
         pg.click('.dt-colsbtn'); pg.click('.dt-reset'); pg.wait_for_timeout(300)
         rp = last(pg, 'set_table_prefs')['p_prefs']
-        check('Reset puts the columns back', heads(pg) == ['Name', 'On the app', 'Role', 'Business', 'City', 'Email', 'Lists'] and rp['order'] == [] and rp['widths'] == {}, heads(pg))
+        check('Reset puts the columns back', heads(pg) == ['Name', 'Role', 'Business', 'City', 'Lists'] and rp['order'] == [] and rp['widths'] == {}, heads(pg))
         pg.keyboard.press('Escape')
         # ticks and the black bar
         # 7c PR 3: lists take every kind, so every row can be ticked
@@ -139,7 +141,8 @@ with sync_playwright() as p:
         pg.click('dialog.chooser button[type="submit"]'); pg.wait_for_timeout(400)
         check('Invite to an event sends the invites, with the message', last(pg, 'invite_people_to_event') == {'p_event': ev['id'], 'p_list': None, 'p_ids': [sam['id']], 'p_message': "I'd like to invite you to:"}, rpcs(pg, 'invite_people_to_event'))
     # chips and the address
-    pg.click('.dt-chip[data-status="on_app"]'); pg.wait_for_timeout(300)
+    only = lambda k: (pg.click('.dt-chip[data-status="all"]'), pg.click('.dt-pickbtn'), pg.locator(f'[data-pick="kind|{k}"]').click(), pg.keyboard.press('Escape'), pg.wait_for_timeout(400))
+    only('on_app')
     check('On the app: saved and waiting members', sorted(names(pg)) == ['Ana Ko', 'Lee Park'] and pg.evaluate('location.hash') == '#/contacts/on_app', names(pg))
     pg.click('.dt-chip[data-status="all"]'); pg.wait_for_timeout(300)
     pg.fill('.dt-search', 'xa'); pg.wait_for_timeout(900)
@@ -148,22 +151,18 @@ with sync_playwright() as p:
     pg.locator('.found button', has_text='Save to contacts').click(); pg.wait_for_timeout(400)
     check('saving from search records where', last(pg, 'contact_save') == {'p_member': XAN['id'], 'p_source': 'search', 'p_event': None}, rpcs(pg, 'contact_save'))
     pg.fill('.dt-search', ''); pg.wait_for_timeout(700)
-    check('the saved member joins On the app', '2' != pg.locator('.dt-chip[data-status="on_app"] .num').inner_text().strip() and pg.locator('.dt-chip[data-status="on_app"] .num').inner_text().strip() == '3')
+    only('on_app'); check('the saved member joins On the app', 'Xan Moro' in names(pg) and len(names(pg)) == 3, names(pg)); pg.click('.dt-chip[data-status="all"]'); pg.wait_for_timeout(400)
     if PHONE:
         check('phone: no columns menu', not pg.locator('.dt-colsbtn').is_visible())
-        side = pg.locator('.dt-prow[data-id="%s"] .ct-side' % sam['id'])
-        check('phone: kind and city on the right', side.count() == 1 and 'Connected' in side.inner_text() and 'LA' in side.inner_text(), side.inner_text() if side.count() else '')
-        check('phone: role · business under the name', 'Radio · KCRW' in pg.locator('.dt-prow[data-id="%s"] .sub' % sam['id']).inner_text())
-        rights = pg.evaluate("[...document.querySelectorAll('.dt-prow .ct-side')].map(e => Math.round(e.getBoundingClientRect().right))")
-        check('phone: the right column lines up', len(set(rights)) == 1, rights)
+        check('phone: role · city under the name', 'Radio · LA' in pg.locator('.dt-prow[data-id="%s"] .sub' % sam['id']).inner_text())
     check('no sideways scrolling (contacts)', nowide(pg), pg.evaluate('document.documentElement.scrollWidth'))
     pg.screenshot(path=f'/tmp/k/contacts7c_{W}.png', full_page=True)
     errs.extend(pe); ctx.close()
 
     # 2. Column choices come back from the server
     if not PHONE:
-        ctx, pg, pe = open_page(b, mock({'contacts': {'hidden': ['email'], 'order': ['city'], 'widths': {'city': 180}}}), '#/contacts')
-        check('saved choices load: Email hidden, City first', heads(pg)[:2] == ['Name', 'City'] and 'Email' not in heads(pg), heads(pg))
+        ctx, pg, pe = open_page(b, mock({'contacts': {'hidden': ['email', 'a_column_that_went'], 'order': ['a_column_that_went', 'city'], 'widths': {'city': 180}}}), '#/contacts')
+        check('saved choices load: Email hidden, City first, and one naming a column that has gone is left out', heads(pg)[:2] == ['Name', 'City'] and 'Email' not in heads(pg), heads(pg))
         check('saved width loads', abs(pg.locator('.dt-table th:has(.dt-sort[data-sort="city"])').bounding_box()['width'] - 180) < 2)
         errs.extend(pe); ctx.close()
 
@@ -185,7 +184,7 @@ with sync_playwright() as p:
     errs.extend(pe); ctx.close()
     for old, want in (('#/following', '#/contacts/on_app'), ('#/following/people', '#/contacts/on_app')):
         ctx, pg, pe = open_page(b, mock(), old)
-        check(f'{old} opens Contacts › On the app', pg.evaluate('location.hash') == want and pg.locator('.dt-chip[data-status="on_app"][aria-pressed="true"]').count() == 1, pg.evaluate('location.hash'))
+        check(f'{old} opens Contacts › On the app', pg.evaluate('location.hash') == want and [x.strip() for x in pg.locator('.pick').all_inner_texts()] == ['On the app'], pg.evaluate('location.hash'))
         errs.extend(pe); ctx.close()
 
     # 4. Member pages: Save to contacts

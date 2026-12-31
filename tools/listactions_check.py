@@ -66,13 +66,12 @@ def open_page(b, m, hsh, init=''):
     return ctx, pg
 rpcs = lambda pg, fn: [r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
 nowide = lambda pg: pg.evaluate('document.documentElement.scrollWidth') <= W + 1
-gcount = lambda pg: ' '.join(pg.locator('main .seg.views .segbtn[data-view="lists"]').inner_text().split())
 pick = lambda pg: pg.locator('dialog.picklist[open]')
 def tick(pg, pid):
     pg.locator('.dt [data-id="%s"] input.dt-tick' % pid).check(); pg.wait_for_timeout(150)
 def lists_of(pg, pid):
     # the Lists column on a wide screen; on a phone (no column) what the table last loaded for that person
-    if not PHONE: return [x.strip() for x in pg.locator('.dt-table tr[data-id="%s"] .dt-c-groups .pill' % pid).all_inner_texts()]   # the column's key stays groups (saved column choices)
+    if not PHONE: return [x.strip() for x in pg.locator('.dt-table tr[data-id="%s"] .dt-c-groups a' % pid).all_inner_texts()]   # the column's key stays groups (saved column choices)
     rows = pg.evaluate("(window.__rpcs||[]).filter(r => r.fn === 'my_contacts_table').length")
     return rows
 
@@ -158,8 +157,7 @@ with sync_playwright() as p:
           and len(pg.evaluate("(window.__MOCK.tables.business_contacts || []).filter(c => c.offline_id)")) == 1, lastflash(pg))
     if not PHONE: check('Olga shows no business list', lists_of(pg, OLGA['id']) == [], lists_of(pg, OLGA['id']))
 
-    # 4. New list: name, then owner (ticket 06's dialog), then the people go in; the Lists count goes up
-    c0 = gcount(pg)
+    # 4. New list: name, then owner (ticket 06's dialog), then the people go in
     tick(pg, ANA['id'])
     bar.locator('[data-bulk="list"]').click(); pg.wait_for_selector('dialog.picklist[open] .owneropt')
     pick(pg).locator('.owneropt', has_text='New list').click()
@@ -175,7 +173,6 @@ with sync_playwright() as p:
     check('makes the list', gs and gs[-1] == {'p_id': None, 'p_name': 'Studio crew', 'p_business': None}, gs)
     new_id = (pg.evaluate("(window.__MOCK.tables.lists || []).find(g => g.name === 'Studio crew') || {}") or {}).get('id')
     check('then adds the people to it', new_id and rpcs(pg, 'list_add')[-1] == {'p_list': new_id, 'p_ids': [ANA['id']]}, rpcs(pg, 'list_add'))
-    check('Lists count goes up', c0 == 'Lists 2' and gcount(pg) == 'Lists 3', (c0, gcount(pg)))
     if not PHONE: check('Lists column shows the new list', 'Studio crew' in lists_of(pg, ANA['id']), lists_of(pg, ANA['id']))
     # New list for a business: before anyone goes in, a step says the team will see them
     def new_biz_list(name):

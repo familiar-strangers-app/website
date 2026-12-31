@@ -1575,6 +1575,61 @@ dialog.setdlg.persondlg.birthask .saybox p{margin:2px 0 0}
 }
 /* ==== end of your profile ==== */
 
+/* ==== Contacts and its filter (new-look 105) ==== */
+.ctabs{display:flex;width:fit-content;margin:0 0 14px}.ctabs .segbtn{padding:7px 20px;font-size:var(--text-note)}
+.dt-chips .dt-pickbtn{display:inline-flex;align-items:center;gap:6px}
+.dt-picks{margin-top:10px;align-items:center}
+.dt-chip.pick{display:inline-flex;align-items:center;gap:6px;background:var(--pale);max-width:100%;white-space:normal;text-align:left}.pick .icon{flex:none}
+.dt-colsdrop{width:340px;max-width:80vw;padding:12px 14px}
+.dt-colsend{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:10px}.dt-colsend .dt-reset{display:inline-block;margin:0}
+.pickbox{position:fixed;inset:auto 0 0;width:100%;max-width:100%;height:auto;max-height:calc(100dvh - 60px);margin:0;padding:0;border:0;border-top:var(--line) solid var(--ink);background:var(--white);color:var(--ink);overflow:hidden}
+.pickbox::backdrop{background:var(--scrim)}
+.pickin{display:flex;flex-direction:column;max-height:calc(100dvh - 62px);padding:20px 18px 24px;box-sizing:border-box}
+.picktop{display:flex;justify-content:space-between;align-items:center;gap:12px;flex:none}.pickbox .picktop h2{margin:0;padding:0;border:0;font:700 var(--text-head)/1.2 var(--head);letter-spacing:0;text-transform:none;outline:0}
+.pickbody{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:0 -18px;padding:0 18px}
+.pickpart{margin-top:18px}.picktop+.pickbody .pickpart:first-child{margin-top:12px}
+.pickpart .lbl{color:var(--muted);font-size:var(--text-label);letter-spacing:.08em;text-transform:uppercase;margin-bottom:4px}
+.pickrow{display:flex;align-items:center;gap:10px;min-height:33px;font-size:var(--text);cursor:pointer;overflow-wrap:anywhere}.pickrow input{margin:0;flex:none}.pickrow .hint{font-size:var(--text-small)}
+.pickmore{margin:18px 0 14px}.pickmore a{font-size:var(--text);padding:5px 0}
+.pickend{display:flex;justify-content:space-between;align-items:center;gap:12px;flex:none;border-top:var(--line) solid var(--ink);padding-top:14px}.pickend .btn{margin-left:auto}.pickend .link{font-size:var(--text);padding:4px 0}
+.contacts7c .ct-name{gap:14px}.contacts7c .ct-who a{text-decoration:underline}
+.contacts7c .ct-name .avatar{width:36px;height:36px;font-size:var(--text-label)}
+.badged .badge.onapp{color:var(--ink)}
+.contacts7c .ct-name .badge{right:-6px;bottom:-5px;width:18px;height:18px;padding:0}.contacts7c .ct-name .badge .icon{width:11px;height:11px;stroke-width:2.4}
+.mark-not_on_app .avatar{border-style:dashed;background:var(--white)}
+.contacts7c .dt-table td{padding:10px 10px 10px 0;border-color:var(--grey-line)}.contacts7c .dt-table th{padding:8px 10px 8px 0}
+.contacts7c .dt-table tbody tr{cursor:default}
+.dt-table .listpill{color:inherit;text-decoration:none}.dt-table .listpill:hover{color:var(--pink-deep)}
+[data-table="contacts"] .dt-sort:not(.on) .dt-arrow{opacity:0}[data-table="contacts"] .dt-sort:is(:hover,:focus-visible) .dt-arrow{opacity:1}
+[data-table="contacts"] .dt-phone .dt-prow{align-items:center;border-color:var(--grey-line);padding:12px 0}
+[data-table="contacts"] .dt-more:empty{display:none}
+.dt.dt-nobody{display:flex;flex-direction:column}.dt-nobody>.dt-chips,.dt-nobody .dt-menuwrap{display:none}.dt-nobody>.dt-tools{order:2;margin-top:24px}
+.contacts7c:has(.dt-nobody) .pagehead .actions{display:none}
+.ct-nobody p{margin:0 0 4px}.ct-nobody .btn{margin-top:12px}
+.couldnt{margin:14px 0 0}.couldnt p{margin:0 0 8px}
+.waitbox{border:var(--line) solid var(--ink);background:var(--pale);margin:0 0 14px}
+.contacts7c .waitbox .lbl{margin:0;border:0;display:block;padding:10px 14px;font:400 var(--text-label)/1.5 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.waitbox li{align-items:flex-start;gap:12px;padding:12px 14px;border-top:var(--line-thin) solid var(--ink)}.waitbox li>div{flex:1;min-width:0}
+.waitbox li>.avatar{width:36px;height:36px;font-size:var(--text-label)}
+.waitbox p{margin:0}.waitbox .hint{font-size:var(--text-small)}
+.waitbox .reqacts .btns{margin:8px 0 0;gap:8px}.waitbox .reqacts .btns .btn{min-height:0}
+.waitfoot:not(:empty){padding:10px 14px;border-top:var(--line-thin) solid var(--ink)}.waitfoot .couldnt{margin:0}.waitfoot .couldnt .btn{margin-top:8px}.waitfoot .hint+.couldnt{margin-top:8px}
+.addone .short{display:none}
+@media (max-width:899px){
+  .ctabs{width:auto}.ctabs .segbtn{flex:1 1 auto;padding:7px 6px;text-align:center}
+  .contacts7c .addone{font-size:var(--text-small);padding:5px 11px;border-width:var(--line-small)}
+  .addone .short{display:inline}.addone .long{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .wrap:has(>.contacts7c){padding:16px 16px 48px}.card.contacts7c{margin:0;padding:20px 18px 24px}
+}
+@media (min-width:900px){
+  .wrap:has(>.contacts7c){padding:28px 32px 48px}.card.contacts7c{margin:0;padding:28px 32px 32px}.contacts7c h1{font-size:32px}
+  .pickbox{inset:0 0 0 auto;width:380px;height:100dvh;max-height:none;border-top:0;border-left:var(--line) solid var(--ink);z-index:40}
+  .pickin{height:100%;max-height:none;padding:24px}.pickbody{flex:0 1 auto;margin:0 -24px;padding:0 24px}
+  .picking .dt-tools .dt-menuwrap,.picking :is(th,td):not(.dt-tickcol,.dt-c-name,.dt-c-role,.dt-c-city){display:none}
+}
+@media (min-width:1100px){.content:has(.picking){margin-right:380px}}
+/* ==== end of Contacts and its filter ==== */
+
 /* Motion stops for anyone who has it turned off on their phone or computer */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 

@@ -550,13 +550,13 @@ with sync_playwright() as p:
     def contacts(m, init=''):
         c, pg = page_for(m, init); pg.goto(BASE + '/app/#/contacts'); pg.wait_for_timeout(1500); return c, pg
     ask = lambda: conn(LEE, mine=False, at=ago(days=1))
-    c, pg = contacts(mock(conns=[ask()])); row = pg.locator('.reqrow'); m = row.inner_text() if row.count() else text(pg)
-    check('a request: Accept, Not now, and what each does', all(x in m for x in ['Lee Park', 'Accept', 'Not now', 'You’ll both see what the other shares.', 'Lee isn’t told if you press Not now.']), m)
+    c, pg = contacts(mock(conns=[ask()])); row = pg.locator('.reqrow'); m = text(pg, '.waitbox') if row.count() else text(pg)
+    check('a request: Accept, Not now, and what each does', all(x in m for x in ['Lee Park', 'Accept', 'Not now', 'You’ll both see what the other shares.', 'Nobody’s told if you press Not now.']), m)
     shot(pg, 'Nconnect'); fits(pg, 'requests')
     btn(pg, 'Not now').click(); pg.wait_for_timeout(700)
     check('Not now takes it off the list', pg.locator('.reqrow').count() == 0 and len(calls(pg, 'connection_decline')) == 1 and not calls(pg, 'connection_remove'))
-    check('and the table no longer says they want to connect', 'Wants to connect' not in text(pg), text(pg))
-    lands(pg, 'after Not now, none left: the focus is on the next thing', 'BUTTON')
+    check('and nothing says they want to connect', 'wants to connect' not in text(pg), text(pg))
+    lands(pg, 'after Not now, none left: the focus is on the next thing', 'A Add someone')
     pg.evaluate("location.hash = '#/m/leepark'"); pg.wait_for_timeout(900)
     check('after Not now: Connect on their page, not Accept', btn(pg, 'Connect').count() == 1 and btn(pg, 'Accept').count() == 0, text(pg))
     pg.evaluate("location.hash = '#/scan/leepark/%s'" % CODE); pg.wait_for_selector('.scancard .connect')
@@ -565,9 +565,9 @@ with sync_playwright() as p:
     c, pg = contacts(mock(conns=[ask()])); btn(pg, 'Accept').first.click(); pg.wait_for_timeout(700)
     check('Accept accepts', len(calls(pg, 'connection_accept')) == 1 and pg.locator('.reqrow').count() == 0); c.close()
     c, pg = contacts(mock(conns=[ask()])); pg.evaluate("window.__MOCK.tables.connections = []"); 
-    check('before: the table says they want to connect', 'Wants to connect' in text(pg, '.dt'), text(pg, '.dt'))
+    check('before: they’re in the table', 'Lee Park' in text(pg, '.dt'), text(pg, '.dt'))
     btn(pg, 'Accept').first.click(); pg.wait_for_selector('.saybox.grey', timeout=8000); pg.wait_for_timeout(500); m = pg.locator('.reqrow').inner_text()
-    check('and the table is read again, with the box still there', 'Wants to connect' not in text(pg, '.dt') and pg.locator('.saybox.grey').count() == 1, text(pg, '.dt'))
+    check('and the table is read again, with the box still there', 'Lee Park' not in text(pg, '.dt') and pg.locator('.saybox.grey').count() == 1, text(pg, '.dt'))
     check('the box has the focus', at(pg).startswith('DIV This request is no longer available'), at(pg))
     check('a request that has gone says so', 'This request is no longer available' in m and 'You can ask Lee to connect instead.' in m and btn(pg, 'Accept').count() == 0, m); shot(pg, 'Nconnect_phonegone'); fits(pg, 'gone')
     btn(pg, 'Ask to connect').click(); pg.wait_for_timeout(700); m = pg.locator('.reqrow').inner_text()
@@ -661,7 +661,7 @@ with sync_playwright() as p:
         check(f'{name}, answered while typing: the field keeps the focus', went == 1 and v == 'in lee', (went, v, at(pg))); c.close()
     slow('Not now', mock(conns=asks2()), '#/contacts', '.reqrow', 'button:text-is("Not now")', 'connection_decline')
     slow('Accept, the last one', mock(conns=[ask()]), '#/contacts', '.reqrow', 'button:text-is("Accept")', 'connection_accept')
-    slow('an introduction’s Connect', mock(rpc=INTRO), '#/contacts', 'main .result', 'button:text-is("Connect")', 'connect_request')
+    slow('an introduction’s Connect', mock(rpc=INTRO), '#/contacts', 'main .introrow', 'button:text-is("Connect")', 'connect_request')
     slow('the directory’s Save', mock(), '#/contacts/everyone', '.dt [data-act=save]', '.dt [data-act=save]', 'contact_save')
     if size > 700: slow('the card’s Connect', mock(), f'#/scan/samito/{CODE}/-/-', '.scancard .connect', '.scancard .connect', 'ask_by_card', 'input[placeholder="Search everything"]')
     NOTE = '.convform [contenteditable=true]'
@@ -689,8 +689,8 @@ with sync_playwright() as p:
             ('a person’s page, Connect', mock(), '#/m/samito', 'main .actions .btn', 'Connect', 'connect_request', 0),
             ('a person’s page, Connect in the wait', mock(waits=until9), '#/m/samito', 'main .actions .btn', 'Connect', 'connect_request', 0),
             ('a person’s page, Accept', mock(conns=[ask()]), '#/m/leepark', 'main .actions .btn', 'Accept', 'connection_accept', 0),
-            ('an introduction, Connect', mock(rpc=INTRO), '#/contacts', 'main .result', 'Connect', 'connect_request', 0),
-            ('an introduction, Connect in the wait', mock(rpc=INTRO, waits=until9), '#/contacts', 'main .result', 'Connect', 'connect_request', 0)]:
+            ('an introduction, Connect', mock(rpc=INTRO), '#/contacts', 'main .introrow', 'Connect', 'connect_request', 0),
+            ('an introduction, Connect in the wait', mock(rpc=INTRO, waits=until9), '#/contacts', 'main .introrow', 'Connect', 'connect_request', 0)]:
         c, pg = opened(m, BASE + '/app/' + url, wait=wait); pg.wait_for_timeout(500); pg.evaluate(f"window.__hold = {{{fn}: true}}")
         x = btn(pg, label).first; x.click(); x.click(); pg.wait_for_timeout(150); pg.evaluate(f"window.__release('{fn}')"); pg.wait_for_timeout(1200)
         n = (len(calls(pg, fn)), pg.locator('dialog[open]').count()); check(f'{name}, pressed twice: one call', n == (1, pops), n); c.close()
