@@ -24,7 +24,9 @@
 --
 -- Words: each one has to be found, in any of these. Part of one is enough. A phone number matches on its digits, however
 -- either side is spaced: the words made of digits and + ( ) . - / are read as one number, without the zeros in front, from
--- three digits up.
+-- three digits up. One stored without its country's code is found with it, from seven digits up.
+--
+-- contact_emails() starts from the caller's own connections; its answer is as it was.
 --
 -- Nothing is stored: all of it is worked out when asked, and only when there are words. Adds only. Safe to run twice.
 -- Test: tools/rollback_tests/own_contacts_search_checks.sql.
@@ -38,10 +40,18 @@ language sql immutable set search_path = '' as $$
         from unnest(p_words) with ordinality t(w, o)) d
 $$;
 
--- every word is in the text; or the number is in the digits, and every other word in the text
+-- a typed number against someone's stored ones (digits, a space between two): it is in one of them; or it ends with one, its
+-- zeros in front left out, that has seven digits or more, so 021 555 1234 is found by +64 21 555 1234
+create or replace function private.number_hit(p_digits text, p_num text) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce((select bool_or(d like p_num or (char_length(ltrim(d, '0')) >= 7 and right(btrim(p_num, '%'), char_length(ltrim(d, '0'))) = ltrim(d, '0')))
+    from unnest(string_to_array(p_digits, ' ')) d), false)
+$$;
+
+-- every word is in the text; or the number is one of theirs, and every other word in the text
 create or replace function private.search_hit(p_txt text, p_digits text, p_words text[], p_num text, p_rest text[]) returns boolean
 language sql immutable set search_path = '' as $$
-  select coalesce(p_txt like all (p_words) or (p_digits like p_num and p_txt like all (p_rest)), false)
+  select coalesce(p_txt like all (p_words) or (p_num is not null and p_txt like all (p_rest) and private.number_hit(p_digits, p_num)), false)
 $$;
 
 -- fields as search_field reads them, [[name, text], ...], from name, text, name, text ...
@@ -54,7 +64,7 @@ $$;
 create or replace function private.search_field(p_words text[], p_num text, p_name text, p_digits text, p_fields jsonb) returns text
 language sql immutable set search_path = '' as $$
   select case when x.w is null then null
-    when x.w ~ '^%[-+().0-9/]+%$' and p_digits like p_num then 'phone'
+    when x.w ~ '^%[-+().0-9/]+%$' and private.number_hit(p_digits, p_num) then 'phone'
     -- what is left over when none has it is the company or team of someone the caller isn't connected to
     else coalesce((select f.value ->> 0 from jsonb_array_elements(p_fields) f where f.value ->> 1 like x.w
       order by array_position(array['handle', 'aka', 'email', 'phone', 'instagram', 'telegram', 'signal', 'linkedin', 'link', 'role', 'business', 'city', 'ext_id', 'list', 'tag', 'met', 'note'], f.value ->> 0) limit 1), 'business') end
@@ -91,9 +101,10 @@ language sql stable security definer set search_path = '' as $$
     union all select coalesce(m.member_id, m.offline_id), 'met', coalesce(met.txt, private.search_norm(g.name)) from me join public.met_at m on m.owner = me.uid
       left join met on met.id = m.event_id left join public.my_log_events g on g.id = m.log_event_id and g.owner = me.uid
     union all select coalesce(gm.profile_id, gm.offline_id), 'list', private.search_norm(g.name) from me
-      join public.lists g on (g.owner = me.uid and g.business_id is null) or (g.business_id is not null and private.is_business_staff(g.business_id))
-      join public.list_members gm on gm.list_id = g.id
-      where g.business_id is null or coalesce(gm.profile_id, gm.offline_id) in (select mine.id from mine)
+      join public.lists g on g.owner = me.uid and g.business_id is null join public.list_members gm on gm.list_id = g.id
+    union all select coalesce(gm.profile_id, gm.offline_id), 'list', private.search_norm(g.name) from me join public.business_members bm on bm.profile_id = me.uid
+      join public.lists g on g.business_id = bm.business_id and private.is_business_staff(g.business_id) join public.list_members gm on gm.list_id = g.id
+      where coalesce(gm.profile_id, gm.offline_id) in (select mine.id from mine)
     -- what a connection's page shows
     union all select c.id, v.field, private.search_norm(v.t) from card c join public.profiles p on p.id = c.id,
       lateral (values ('email', c.email), ('handle', '@' || p.handle), ('linkedin', p.linkedin)) v(field, t) where v.t is not null
@@ -109,15 +120,23 @@ language sql stable security definer set search_path = '' as $$
     jsonb_agg(jsonb_build_array(b.field, b.txt))
   from bits b where b.id is not null group by b.id
 $$;
-revoke all on function private.search_number(text[]), private.search_hit(text, text, text[], text, text[]), private.contact_hay(), private.search_fields(text[]),
+revoke all on function private.search_number(text[]), private.number_hit(text, text),
+  private.search_hit(text, text, text[], text, text[]), private.contact_hay(), private.search_fields(text[]),
   private.search_field(text[], text, text, text, jsonb) from public, anon, authenticated;
 
 -- Each text is on one line and starts at its first word, so a function's indentation doesn't matter. It must be there
 -- once, or this stops; every other line of each function stays as it is.
 do $patch$
-declare p text[]; d text;
+declare f text; p text[]; d text;
 begin
+  foreach f in array array['public.contact_emails()', 'private.sv_people(uuid,text[],jsonb,text)', 'public.my_contacts_table(text,text,jsonb,text,text,integer,integer)'] loop
+  d := pg_get_functiondef(f::regprocedure);
   foreach p slice 1 in array array[
+    -- the same answer, read from the caller's own connections instead of asking about every profile
+    array['public.contact_emails()', 'from public.profiles p join auth.users u on u.id = p.id',
+      'from (select case when c.requester = (select auth.uid()) then c.addressee else c.requester end as id from public.connections c
+        where c.status = ''accepted'' and (c.requester = (select auth.uid()) or c.addressee = (select auth.uid()))) mine
+  join public.profiles p on p.id = mine.id join auth.users u on u.id = p.id'],
     array['private.sv_people(uuid,text[],jsonb,text)', 'with cand as (',
       'with nr as (select * from private.search_number(words)),
   hay as materialized (select h.* from private.contact_hay() h where cardinality(words) > 0),   -- the caller''s own contacts, by anything on their card
@@ -153,11 +172,12 @@ begin
     array['public.my_contacts_table(text,text,jsonb,text,text,integer,integer)', 's.key = x.id and s.owner = uid) end) like all (words)),',
       's.key = x.id and s.owner = uid) end), concat_ws('' '', h.digits, regexp_replace(x.phone, ''[^0-9]'', '''', ''g'')), words, nr.num, nr.rest)),']
   ] loop
-    d := pg_get_functiondef(p[1]::regprocedure);
-    if position(p[3] in d) > 0 then continue; end if;
+    if p[1] <> f or position(p[3] in d) > 0 then continue; end if;
     if (length(d) - length(replace(d, p[2], ''))) / length(p[2]) <> 1 then
       raise exception '%: this text was not found once: %', p[1], p[2];
     end if;
-    execute replace(d, p[2], p[3]);
+    d := replace(d, p[2], p[3]);
+  end loop;
+  execute d;   -- all of a function's changes at once
   end loop;
 end $patch$;

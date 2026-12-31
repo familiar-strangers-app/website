@@ -136,7 +136,7 @@
   -- a connection's addresses find them once own_contacts_search is in (its own checks say who else and when); they still come back in no answer
   foreach x in array array['zz111.con@example.test', 'zz111.con@work.example.test'] loop
     j := pg_temp.sw(val, x, 'people'); j2 := pg_temp.sw(any_, x, 'people');
-    if j ->> 'total' = case when to_regprocedure('private.contact_hay()') is null then '0' else '1' end and j2 ->> 'total' = '0' and position('@' in j::text) = 0 then ok := ok + 1;
+    if j ->> 'total' = (case when to_regprocedure('private.contact_hay()') is null then '0' else '1' end) and j2 ->> 'total' = '0' and position('@' in j::text) = 0 then ok := ok + 1;
     else problems := problems || format('2 a connection''s address: %s for the one connected, %s for another', j ->> 'total', j2 ->> 'total'); end if;
   end loop;
   j := pg_temp.sw(val, 'zztyped@example.test', 'people'); j2 := pg_temp.sw(any_, 'zztyped@example.test', 'people');

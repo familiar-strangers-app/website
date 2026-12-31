@@ -79,7 +79,7 @@
     values (val, 'Ocoff Zzmember', 'Zzoffcompany', 'Zzoffrole', 'zzoff@label.test', 'Zzoffoldnote', 'ZZOFF-7', '[{"label": "Zzofflabel", "url": "https://zzoffsite.test/a"}]') returning id into off_;
   -- what Val wrote about each
   insert into public.events (host_id, title, starts_at, visibility, translations) values (mar, 'Zzocnight', now() - interval '3 days', 'members', '{"es-419": {"title": "Zzocnoche"}}') returning id into ev;
-  insert into public.events (host_id, title, starts_at, visibility) values (mar, 'Zzocprivate', now() - interval '3 days', 'members') returning id into evh;
+  insert into public.events (host_id, business_id, title, starts_at, visibility, email_guests) values (mar, biz2, 'Zzocprivate', now() - interval '3 days', 'members', false) returning id into evh;
   insert into public.my_log_events (owner, name, happened_on) values (val, 'Zzocsupper', current_date - 5) returning id into lg;
   insert into public.lists (owner, name, created_by) values (val, 'Zzoclist', val) returning id into l1;
   insert into public.lists (business_id, name, created_by) values (biz, 'Zzocbizlist', mar) returning id into l2;
@@ -151,13 +151,20 @@
 
   -- 5. phone numbers, stored as +64 21 555 0123
   for r in select * from (values ('+64 21 555 0123', 'occam'), ('+64-21-555-0123', 'occam'), ('(021) 555 0123', 'occam'), ('021 5550123', 'occam'), ('0215550123', 'occam'), ('55501 23', 'occam'), ('+64 21 5 5 50 123', 'occam'), ('0064215550123', 'occam'),
-      ('+64 21 555 0124', ''), ('5550456', ''), ('0123 555 21', ''), ('021 555 0123 occam', 'occam'), ('occam 5550123 zzcamrole', 'occam'), ('ocsal 5550123', '')) v(q, want) loop
+      ('+64 21 555 0124', ''), ('5550456', ''), ('0123 555 22', ''), ('021 555 0123 occam', 'occam'), ('occam 5550123 zzcamrole', 'occam'), ('ocsal 5550123', '')) v(q, want) loop
     got := pg_temp.oc(val, r.q);
     if got = format('s=%s c=%s', r.want, r.want) then ok := ok + 1; else problems := problems || format('5 %s: %s', r.q, got); end if;
   end loop;
   for r in select * from (values ('digits only', '0215550123'), ('dots', '021.555.0123'), ('full-width digits', '０２１ ５５５ ０１２３')) v(label, stored) loop
     got := pg_temp.oc_after(format('update public.profile_private set channels = %L where id = %L', jsonb_build_object('whatsapp', r.stored), cam), val, '(021) 555-0123');
     if got = 's=occam c=occam' then ok := ok + 1; else problems := problems || format('5 stored with %s: %s', r.label, got); end if;
+  end loop;
+  -- stored without its country's code: found by the number with it, by itself and by a part. From seven digits up only: a short one
+  -- is no end of a longer one, and neither is a number that only ends alike
+  for r in select * from (values ('021 555 1234', '+64 21 555 1234', 'occam'), ('021 555 1234', '021 555 1234', 'occam'), ('021 555 1234', '555 1234', 'occam'), ('+64 21 555 1234', '021 555 1234', 'occam'), ('555 1234', '+64 21 555 1234', 'occam'),
+      ('551234', '+64 21 555 1234', ''), ('0551234', '+64 21 555 1234', ''), ('1234', '+64 21 555 1234', ''), ('021 555 1234', '+64 21 555 1235', ''), ('021 555 1234', '+64 22 555 1234', ''), ('09 021 555 1234', '+64 21 555 1234', ''), ('021 555 1234', '21 555 1234 99', '')) v(stored, typed, want) loop
+    got := pg_temp.oc_after(format('update public.profile_private set channels = %L where id = %L', jsonb_build_object('whatsapp', r.stored, 'signal', '5'), cam), val, r.typed);
+    if got = format('s=%s c=%s', r.want, r.want) then ok := ok + 1; else problems := problems || format('5 %s stored, %s typed: %s', r.stored, r.typed, got); end if;
   end loop;
   -- under three digits is no number, and the words that aren't part of one are kept
   begin
@@ -204,7 +211,9 @@
   -- 8. Cam, no longer to be seen. First what Cam filled in, then what Val wrote
   for r in select * from (values
       ('on hold', format('insert into private.account_holds (member) values (%L)', cam), 's= c=', 's= c=occam'),
-      ('Cam blocked Val', pg_temp.oc_as(cam, format('public.member_block(%L)', val)), 's= c=', 's= c='),
+      -- a block looks to Val as Cam ending the connection does: the row stays in Contacts, with what Val wrote and nothing of Cam's
+      ('Cam ended it', pg_temp.oc_as(cam, format('public.connection_remove(%L)', (select c.id from public.connections c where cam in (c.requester, c.addressee) and val in (c.requester, c.addressee)))), 's= c=', 's= c=occam'),
+      ('Cam blocked Val', pg_temp.oc_as(cam, format('public.member_block(%L)', val)), 's= c=', 's= c=occam'),
       ('Val blocked Cam', pg_temp.oc_as(val, format('public.member_block(%L)', cam)), 's= c=', 's= c='),
       ('no longer connected', format('delete from public.connections where %L in (requester, addressee) and %L in (requester, addressee)', cam, val), 's= c=', 's= c='),
       ('leaving', format('update public.profiles set deleting_at = now() where id = %L', cam), 's= c=', 's= c='),
@@ -239,6 +248,8 @@
   -- a listed member nothing to Val, by what search found them by already; and with nothing typed, null for everyone
   for r in select * from (values ('zzlisrole', 'role'), ('zzliscompany', 'business'), ('zzlisville', 'city'), ('zzlisteam', 'business'), ('zzlistitle', 'role'), ('oclis', null)) v(q, want) loop
     j := pg_temp.oc_call(val, format('public.search_v2(%L, ''people'') -> ''results'' -> ''people''', r.q));
+    -- her name is also in the name of Val's list, so everyone on that comes up with her
+    if r.want is null then j := (select jsonb_agg(v) from jsonb_array_elements(j) v where v ->> 'id' = lis::text); end if;
     if jsonb_array_length(j) = 1 and j -> 0 ->> 'id' = lis::text and j -> 0 ? 'found_by' and j -> 0 ->> 'found_by' is not distinct from r.want then ok := ok + 1; else problems := problems || format('9 Lis by "%s": %s', r.q, j -> 0 ->> 'found_by'); end if;
   end loop;
   if (select count(*) > 3 and bool_and(v ? 'found_by' and v ->> 'found_by' is null) from (select jsonb_array_elements(pg_temp.oc_call(val, 'public.search_v2('''', ''people'')') -> 'results' -> 'people') union all select jsonb_array_elements(pg_temp.oc_call(val, 'public.my_contacts_table()') -> 'rows')) t(v))
@@ -266,7 +277,7 @@
     j := pg_temp.oc_call(val, format('public.search_v2(%L)', x));
     if jsonb_typeof(j -> 'near') = 'array' and (j -> 'near')::text !~ 'insta|linked|typed|other|oclist|howmet|cam-|555|@' then ok := ok + 1; else problems := problems || format('10 near "%s": %s', x, coalesce(j -> 'near', j)); end if;
   end loop;
-  for x in select unnest(array['private.contact_hay()', 'private.search_number(text[])', 'private.search_hit(text,text,text[],text,text[])', 'private.search_fields(text[])', 'private.search_field(text[],text,text,text,jsonb)']) loop
+  for x in select unnest(array['private.contact_hay()', 'private.search_number(text[])', 'private.search_hit(text,text,text[],text,text[])', 'private.number_hit(text,text)', 'private.search_fields(text[])', 'private.search_field(text[],text,text,text,jsonb)']) loop
     if to_regprocedure(x) is null then problems := problems || ('10 missing: ' || x); continue; end if;
     if has_function_privilege('anon', x, 'execute') or has_function_privilege('authenticated', x, 'execute') then problems := problems || ('10 members can call ' || x); else ok := ok + 1; end if;
   end loop;
