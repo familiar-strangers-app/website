@@ -13,7 +13,7 @@
 import { t } from './i18n.js?v=20261231171209';
 
 const FINISH = ['common.save', 'common.done', 'log.create', 'wirebiz.save_types', 'wedit.save_changes', 'wedit.save_draft', 'bizn.save', 'biz.inbox_mark_handled', 'reports.mark_done'];
-const SAVED = ['common.saved', 'work.saved_sent'];
+const SAVED = ['common.saved'];
 export const SOUND_KINDS = ['80s', 'jazzy', 'funky'];
 
 // ---------- the member's setting ----------

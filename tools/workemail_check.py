@@ -59,7 +59,23 @@ with sync_playwright() as p:
     def nothing_else(W, pg, what, updates=0):
         made = [(w['table'], w['op']) for w in pg.evaluate('window.__writes || []') if w['table'] in ('businesses', 'business_members', 'work_emails', 'profiles', 'profile_private')]
         check(W, made == [('work_emails', 'update')] * updates and not pg.locator('dialog[open]').count(), f'{what}: also wrote {made}')
+    # a business with no logo, as drawn: two letters on grey, in the rows and under the box; a logo and the envelope stay on white
+    MARK = "l => { const s = getComputedStyle(l), i = l.querySelector('img'); return [i ? 'img' : l.querySelector('svg') ? 'svg' : l.textContent, s.backgroundColor, s.width, s.height, s.fontSize, s.color]; }"
+    def mark(l): return l.evaluate(MARK)
+    GREY = lambda two: [two, 'rgb(243, 243, 243)', '32px', '32px', '11px', 'rgb(17, 17, 17)']
     for W in widths:
+        m = mock(); T = m['tables']; T['businesses'] += [{'id': 'b3', 'name': 'Harbour Lights', 'handle': 'lights', 'logo_path': 'b/00000000-0000-4000-8000-0000000000b3/x.png'}, {'id': 'b4', 'name': 'Harbour Lights Wellington', 'handle': 'lights_w', 'parent_id': 'b3'}]
+        T['work_emails'] += [{'id': 'w3', 'profile_id': 'u1', 'email': 'tim@lights.com', 'title': None, 'business_id': 'b3', 'position': 1}, {'id': 'w4', 'profile_id': 'u1', 'email': 'tim@typed.com', 'title': None, 'business_id': None, 'business_typed': 'Nobody Yet', 'position': 2},
+                             {'id': 'w5', 'profile_id': 'u1', 'email': 'tim@wellington.com', 'title': None, 'business_id': 'b4', 'position': 3}]
+        ctx, pg, dialogs = open_ctx(W, m); go(pg)
+        got = {a: mark(row(pg, a).locator('.logo')) for a in ('tim@old.com', 'tim@waiting.com', 'tim@lights.com', 'tim@typed.com', 'tim@wellington.com')}
+        check(W, got['tim@old.com'] == got['tim@waiting.com'] == GREY('OL'), f'no logo, in a row: {got}')
+        check(W, [got[a][:2] for a in ('tim@lights.com', 'tim@typed.com', 'tim@wellington.com')] == [[x, 'rgb(255, 255, 255)'] for x in ('img', 'svg', 'img')], f'a logo, an envelope, or the main business’s logo: {got}')
+        shot(pg, W, 'nologo'); edit(pg, 'tim@old.com'); pg.locator('main input[name=business]').fill('Harbour Sound'); pg.wait_for_timeout(300)
+        o = pg.locator('.bizopt', has_text='Harbour Sound Studios').locator('.logo')
+        check(W, o.count() == 1 and mark(o) == GREY('HS') and mark(pg.locator('.bizopt .logo').last)[:2] == ['svg', 'rgb(255, 255, 255)'], f"no logo, under the box: {[mark(x) for x in pg.locator('.bizopt .logo').all()]}")
+        shot(pg, W, 'nologo-typed'); ctx.close()
+
         # 0. Profile: the waiting address shows as waiting, and leads to the work emails page; it's not a face
         ctx, pg, dialogs = open_ctx(W, mock())
         pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(900)
@@ -112,7 +128,7 @@ with sync_playwright() as p:
         pg.locator('input[name=work_email]').fill('Tim@HarbourSounds.co.nz')
         pg.locator('input[name=business]').press_sequentially('Harbour Sounds')
         opts = pg.locator('.bizopt').all_inner_texts()
-        check(W, [o.split('\n') for o in opts][-2:] == [['H', 'Harbour Sound Studios', 'Auckland'], ['Use “Harbour Sounds”', 'Just the name, as you typed it']], f'adding: the list {opts}')
+        check(W, [o.split('\n') for o in opts][-2:] == [['HS', 'Harbour Sound Studios', 'Auckland'], ['Use “Harbour Sounds”', 'Just the name, as you typed it']], f'adding: the list {opts}')
         check(W, 'Not on the list?' not in pg.locator('#work-add').inner_text(), 'adding: the line shows with the list open')
         shot(pg, W, 'typed')
         pg.locator('input[name=role]').fill('Head of sync'); pg.wait_for_timeout(150)
@@ -130,7 +146,7 @@ with sync_playwright() as p:
         box = pg.locator('input[name=business]'); box.press_sequentially('harbour'); box.press('ArrowUp'); box.press('ArrowUp')
         at = pg.evaluate("document.getElementById(document.querySelector('input[name=business]').getAttribute('aria-activedescendant')).innerText")
         box.press('Enter')
-        check(W, at.startswith('H\nHarbour Sound Studios') and box.input_value() == 'Harbour Sound Studios' and box.get_attribute('aria-expanded') == 'false', f'picking by key: {at!r} {box.input_value()!r}')
+        check(W, at.startswith('HS\nHarbour Sound Studios') and box.input_value() == 'Harbour Sound Studios' and box.get_attribute('aria-expanded') == 'false', f'picking by key: {at!r} {box.input_value()!r}')
         box.press('Escape'); pg.evaluate('window.__MOCK.workLimit = true')
         pg.locator('#work-add button[type=submit]').click(); pg.wait_for_timeout(700)
         check(W, rpcs(pg, 'work_email_add')[-1]['p_business'] == 'b2' and rpcs(pg, 'work_email_name_set')[-1]['p_name'] == 'Harbour Sound Studios', f'picking: {rpcs(pg, "work_email_add")[-1]} {rpcs(pg, "work_email_name_set")[-1]}')

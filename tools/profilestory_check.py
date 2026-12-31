@@ -129,7 +129,7 @@ with sync_playwright() as p:
         check(W, pg.locator('.storybox .count').count() == 0, "today's n / max counter shows")
         check(W, pg.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'the page scrolls sideways')
         d = panel(pg).evaluate("e => [getComputedStyle(e).lineHeight, ...[...e.querySelectorAll('.btns .btn')].flatMap(x => [getComputedStyle(x).fontSize, x.getBoundingClientRect().height])]")
-        check(W, d == ['20.3px', '13px', 40, '13px', 40], 'the panel is not as drawn: line height, Cancel, Save', d)
+        check(W, d == (['20.3px', '14px', 42, '14px', 42] if W >= 900 else ['20.3px', '13px', 40, '13px', 40]), 'the panel is not as drawn: line height, Cancel, Save', d)
         # the counter
         left = pg.locator('.storyleft').first
         for n, want in ((249, ''), (250, '50 left'), (282, '18 left'), (299, '1 left'), (300, '0 left')):

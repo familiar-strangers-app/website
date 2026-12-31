@@ -60,6 +60,39 @@ with sync_playwright() as p:
         check(1280, o == [0, 0, '16px', '20px'], what + ': the open panel', o)
     red = lambda pg: pg.evaluate("() => [...document.querySelectorAll('.birth3 input, .birth3 select')].filter(b => b.getAttribute('aria-invalid') === 'true' && getComputedStyle(b).borderBottomColor === 'rgb(185, 28, 28)').map(b => b.name.replace('birth_', ''))")
 
+    # the drawn sizes and gaps: the headings, the row of buttons in an open section, the waiting tag, and the photo on "You"
+    WAITING = {'id': 'r9', 'profile_id': 'u1', 'email': 'tim@kozemusic.com', 'title': 'Booker', 'business_id': None, 'business_typed': 'Koze Music', 'position': 2, 'replaces': None, 'confirmed_at': None, 'withdrawn_at': None}
+    HEADS = """() => [...document.querySelectorAll('.mypage .sechead, .mypage .story > h2')].map(e => { const c = getComputedStyle(e); return [e.matches('h2') ? 'story' : '', Math.round(e.getBoundingClientRect().height), c.marginTop, c.marginBottom, c.paddingBottom]; })"""
+    ROW = """() => { const r = [...document.querySelectorAll('.editp .btns, .storybox .btns')].find(x => x.querySelector('button[type=submit]')), a = r.previousElementSibling;
+      const b = [...r.querySelectorAll('.btn')].map(x => { const c = getComputedStyle(x); return [c.fontSize, c.paddingTop, c.paddingLeft]; }); return [getComputedStyle(r).marginTop, b]; }"""
+    TAG = """s => [...document.querySelectorAll(s)].map(e => { const c = getComputedStyle(e); return [c.fontSize, c.textDecorationLine, Math.round(e.getBoundingClientRect().height), c.paddingLeft, c.color, e.scrollWidth <= e.clientWidth + 1, e.getBoundingClientRect().right <= document.documentElement.clientWidth]; })"""
+    for W in widths:
+        wide = W >= 900; BTN = ['14px', '10px', '16px'] if wide else ['13px', '9px', '14px']
+        row = lambda pg, gap, what: (lambda got: check(W, got == [gap, [BTN, BTN]], f'{what}: the row of buttons', got))(pg.evaluate(ROW))
+        for lang in ('en', 'es-419', 'ja'):
+            ctx, pg = open_page(W, waiting=[WAITING], me={'locale': lang}, first=f"localStorage.setItem('fs_lang', '{lang}');")
+            T = json.load(open(f'docs/app/i18n/{lang}.json')); body = lambda: pg.locator('main').inner_text()
+            check(W, T['profile.way_work_email'].lower() in body().lower(), f'{lang}: the page is in it', body()[:200])
+            if lang == 'en':
+                got = pg.evaluate(HEADS); story = [x[1:] for x in got if x[0]]; rest = [x[1:] for x in got if not x[0]]
+                check(W, len(story) == 1 and story[0][1:] == (['30px', '8px', '7px'] if wide else ['24px', '10px', '6px']) and (not wide or story[0][0] in [x[0] for x in rest]), 'the story heading, as the others', got)
+            tag = pg.evaluate(TAG, '#ways .waittag'); check(W, len(tag) == 1 and tag[0][:2] == ['11px', 'none'] and tag[0][2] <= 22 and tag[0][3:] == ['9px', 'rgb(17, 17, 17)', True, True], f'{lang}: the waiting tag', tag)
+            shot(pg, W, f'waiting-{lang}'); edit(pg, 'ways')
+            t2 = pg.evaluate(TAG, '.editp .waittag'); check(W, t2 == tag, f'{lang}: the waiting tag in open ways', t2)
+            shot(pg, W, f'ways-{lang}'); row(pg, '18px' if wide else '28px', f'{lang}: ways')
+            pg.locator('.editp .btns .btn').first.click(); wait(pg); edit(pg, 'birthday'); row(pg, '18px' if wide else '28px', f'{lang}: birthday')
+            if lang == 'ja': check(W, '確認してください。年は' in pg.locator('.editp').inner_text(), 'ja: a space between two sentences', pg.locator('.editp').inner_text())
+            pg.locator('.editp .btns .btn').first.click(); wait(pg); pg.locator('.storyopen').click(); wait(pg); row(pg, '20px', f'{lang}: the story')
+            shot(pg, W, f'story-{lang}')
+            if lang == 'ja': check(W, 'ためのものです。つながっている' in pg.locator('.storybox').inner_text(), 'ja: a space in the story', pg.locator('.storybox').inner_text()[:200])
+            pg.locator('.storybox .btns .btn').first.click(); wait(pg)
+            pg.goto(BASE + '/app/#/profile/name'); wait(pg, 700); row(pg, '18px', f'{lang}: You')
+            got = pg.evaluate("""() => { const b = s => document.querySelector('.namephoto ' + s).getBoundingClientRect(), p = b('.imgprev'), c = b('.imgfield .btns .btn'), hs = [...document.querySelectorAll('.namephoto .imgfield > .hint')].map(x => x.getBoundingClientRect());
+              return [Math.round((c.top + hs.at(-1).bottom) / 2 - (p.top + p.bottom) / 2), Math.round(hs[0].top - c.bottom), Math.round(c.left - p.right), hs.length, Math.round(hs[1].top - hs[0].bottom)]; }""")
+            check(W, abs(got[0]) <= 1 and got[1:] == [8, 18, 2, 4], f'{lang}: the words beside the photo', got); shot(pg, W, f'You-{lang}')
+            ctx.close()
+        T = json.load(open('docs/app/i18n/ja.json'))
+        check(W, not [k for k, v in T.items() if '仕事のメール' in v or '個人のカード' in v], 'ja: one word for a work email, and one for the personal card')
     for W in widths:
         wide = W >= 900
         # closed
@@ -73,7 +106,7 @@ with sync_playwright() as p:
         text = pg.locator('main').inner_text()
         for s in ('Biz builder · Box Brats', 'aka Tim from DISCO', '3 May', 'only your connections see it', EN['profile.card_note'], EN['profile.find_email_own'], 'The same as in Settings. Change it in either place.', 'Who sees what: Settings › Privacy'):
             check(W, s in text, 'not on the page: ' + s)
-        for s in (EN['profile.photo_nudge'], EN['card.show_share_hint'], EN['profile.ways_hint'], EN['profile.who_sees_hint']): check(W, s not in text, 'still on the page: ' + s)
+        for s in ('A photo helps people recognise you at events.', 'Your QR and link open full screen.', 'On your card, for people you connect with.', 'Changes save as you go.'): check(W, s not in text, 'still on the page: ' + s)
         o = pg.evaluate("""() => { const y = s => document.querySelector(s).getBoundingClientRect(), v = ['#birthday', '#found', '#ways', '#story'].map(s => y(s)), l = y('.storyopen>span'), g = y('.storyopen');
           return { x: v.map(r => Math.round(r.left)), y: v.map(r => Math.round(r.top)), side: document.documentElement.scrollWidth <= innerWidth, align: getComputedStyle(document.querySelector('.storyopen>span')).textAlign }; }""")
         check(W, o['side'] and o['align'] == 'center', 'sideways scroll, or the story line not centred', o)

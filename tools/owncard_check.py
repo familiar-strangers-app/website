@@ -272,6 +272,17 @@ with sync_playwright() as p:
                 pg.evaluate("window.__readFail = {}"); pg.locator('.showmode button', has_text='Try again').click(); pg.wait_for_timeout(1200)
                 check(f'{name}: Try again shows it, still over the page', wide_open(pg) and same(pg) and pg.locator('.showcard').count() == 1)
             pg.keyboard.press('Escape'); pg.wait_for_timeout(600); check(f'{name}: and the page is there', same(pg) and pg.locator('dialog').count() == 0); c.close()
+        # ---- a card's address with no business there, over a page with something typed: said in the pop-up, nothing asked or lost ----
+        for name, rpc, first, words in (('no such business', None, '', 'That business page doesn\'t exist'), ('one that couldn’t be looked up', None, "window.__rpcFailIf = f => f === 'public_business';", 'Try again'), ('one with a new handle', {'handle': 'boxbrats', 'name': 'Box Brats'}, '', 'Box Brats')):
+            m = mock([A]); m['rpc']['public_business'] = rpc
+            c, pg = open_at(m, '#/profile/name'); said = asked(pg, [False]); field = pg.locator(PAGES[4][2]).first; field.click(); pg.keyboard.type('half typed'); mark_page(pg); pg.evaluate(first or '0')
+            pg.evaluate("location.hash = '#/b/nobody_here/card'"); pg.wait_for_timeout(5500 if first else 1500)
+            check(f'{name}: the pop-up says so, over the page', wide_open(pg) and same(pg) and words in show(pg) and said == [], (said, pg.locator('body').inner_text()[-300:]))
+            if first and wide_open(pg):
+                pg.evaluate('window.__rpcFailIf = null'); pg.locator('.showmode button', has_text='Try again').click(); pg.wait_for_timeout(1500)
+                check(f'{name}: Try again answers, still over the page', wide_open(pg) and same(pg) and 'That business page doesn\'t exist' in show(pg) and said == [], show(pg) if wide_open(pg) else '')
+            if wide_open(pg): pg.keyboard.press('Escape'); pg.wait_for_timeout(600)
+            check(f'{name}: and what was typed is there', same(pg) and pg.locator('dialog').count() == 0 and 'half typed' in pg.locator(PAGES[4][2]).first.input_value() and said == [], said); c.close()
         # ---- a print of an event's poster from the pop-up ----
         c, pg = open_at(mock([A]), '#/event/' + ev['id'] + '/card')
         pg.locator('.acts .act', has_text='Print poster').click(); [pg.wait_for_timeout(300) for _ in range(40) if not pg.evaluate('window.__printed')]; pg.emulate_media(media='print')

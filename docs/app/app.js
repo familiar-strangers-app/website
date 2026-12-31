@@ -46,6 +46,7 @@ const partsOf = hash => (hash.replace(/^#\/?/, '') || 'profile').split('/');
 // While a card is over a page (new-look 04), that page and its menu still go by the page's own address
 const route = () => partsOf(navNow && navNow.base ? navNow.base.at : location.hash);
 
+const sentenceGap = () => locale() === 'ja' ? '' : ' ';   // two sentences side by side: Japanese has no space there
 function flash(msg, kind, ms = 3500) {
   const el = h('p', { class: 'flash ' + (kind || ''), role: 'status', text: msg });
   (showing || document.body).append(el);   // an open card is over everything else, so it's said in there
@@ -732,7 +733,7 @@ function profileReadView(at) {
           h('p', { class: 'hint' }, withLink('profile.found_same', h('a', { href: '#/settings/privacy', i18n: 'nav.settings' })))),
         ways.el,
         storySection(edit),
-        h('p', { class: 'hint mypage-foot' }, icon('lock', 12), ' ', t('profile.who_sees') + ' ', h('a', { href: '#/settings/privacy', i18n: 'profile.who_sees_link' }))))));
+        h('p', { class: 'hint mypage-foot' }, icon('lock', 12), ' ', t('profile.who_sees') + sentenceGap(), h('a', { href: '#/settings/privacy', i18n: 'profile.who_sees_link' }))))));
   if (at === 'birthday') { birthday.open(); birthday.el.scrollIntoView({ block: 'center' }); }
 }
 
@@ -781,7 +782,7 @@ function waysSection(edit) {
   const workLineOf = (w, end) => line(
     h('div', { class: 'label' }, t('profile.way_work_email'), workName(w) ? h('span', { class: 'waybiz-wide' }, ' · ', bizNode(w)) : null),
     [w.email, workName(w) ? h('div', { class: 'hint waybiz' }, bizNode(w)) : null], end);
-  const waitTag = () => h('a', { class: 'pill', href: '#/profile/work', i18n: 'profile.work_waiting' });
+  const waitTag = () => h('a', { class: 'pill waittag', href: '#/profile/work', i18n: 'profile.work_waiting' });
   const view = () => {
     const shows = priv && priv.card_shows, chans = (priv && priv.channels) || {}, url = me.linkedin;
     return [
@@ -943,7 +944,7 @@ function birthdaySection(edit) {
       const field3 = (key, box) => h('label', { class: 'f' }, h('span', { i18n: key }), box);
       return { save, kids: [
         h('div', { class: 'birth3' }, field3('profile.birth_day', day), field3('profile.birth_month', month), field3('profile.birth_year', year)), wrong,
-        h('p', { class: 'hint', id: 'birthday-hint' }, t('profile.birthday_check') + ' ', note())],
+        h('p', { class: 'hint', id: 'birthday-hint' }, t('profile.birthday_check') + sentenceGap(), note())],
       check: async () => {
         mark([]);
         const [d, m, y] = typed(), none = d == null && m == null && y == null;
@@ -1176,7 +1177,7 @@ function storySection(edit) {
       const row = data || {};   // no row: nothing written yet
       const good = ask(row, 'good_at', 'story.good_at_ph'), how = ask(row, 'how_got_good', 'story.how_got_good_ph');
       return { kids: [
-        h('p', { class: 'storylead' }, h('strong', { i18n: 'story.lead_bold' }), ' ', t('story.lead')),
+        h('p', { class: 'storylead' }, h('strong', { i18n: 'story.lead_bold' }), sentenceGap(), t('story.lead')),
         good.el, how.el,
         h('div', { class: 'storylater' }, h('strong', { i18n: 'story.later' }), h('p', { class: 'hint', i18n: 'story.later_text' })),
         h('p', { class: 'hint storymax', i18n: 'story.optional' })],
@@ -1198,11 +1199,11 @@ function storySection(edit) {
 // over one changed since on another page. Every read and save tries again before it gives up.
 const sameAddress = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 const allBusinesses = () => read(s => sb.from('businesses').select('id,name,handle,city,logo_path,parent_id').order('name').abortSignal(s));
-// a business's logo, its main business's when it has none, or an envelope where no page is linked
+// a business's logo, its main business's when it has none, its initials when neither does, or an envelope where no page is linked
 function workLogo(b, list) {
   if (!b) return h('span', { class: 'logo sm', 'aria-hidden': 'true' }, icon('mail', 18));
   const main = !b.logo_path && b.parent_id && (list || []).find(x => x.id === b.parent_id);
-  return logoBox(b.logo_path || (main && main.logo_path), b.name);
+  return navLogo({ name: b.name, logo_path: b.logo_path || (main && main.logo_path) }, 'sm');
 }
 // Every save here is sent as whoever is signed in, so none is sent, or tried again, once the member it's for has gone.
 // still: db.js's sameMember(), taken when their page was drawn.
@@ -1513,7 +1514,7 @@ async function profileWorkView() {
       myWaiting = myWaiting.filter(x => x.id !== w.id);
       if (nav.live() && !rows.querySelector('form')) redraw('work-add-btn');
     });
-    return [h('div', { class: 'workitem' }, top(old ? { ...old, email: w.email } : w, key, h('span', { class: 'pill', i18n: 'profile.work_waiting' }))),
+    return [h('div', { class: 'workitem' }, top(old ? { ...old, email: w.email } : w, key, h('span', { class: 'pill waittag', i18n: 'profile.work_waiting' }))),
       h('div', { class: 'workbox workwait', id: key + '-wait', tabindex: '-1', role: 'group', 'aria-labelledby': key + '-addr' }, about, line, h('div', { class: 'btns' }, again, undo), note)];
   };
 
@@ -1634,7 +1635,7 @@ const oldPhotoSpot = () => photoSpot(me.id, said => !me ? [] : leftOf(me.id).len
       spot.draw(state);
       if (state === 'gone') land(spot.querySelector('.oldphotogone'));
     } })),
-    h('p', { class: 'hint' }, t('profile.old_photo_help') + ' ', h('a', { href: '#/feedback', i18n: 'nav.feedback' })))]
+    h('p', { class: 'hint' }, t('profile.old_photo_help') + sentenceGap(), h('a', { href: '#/feedback', i18n: 'nav.feedback' })))]
   : said === 'gone' ? [h('div', { class: 'saybox white oldphotogone', role: 'status', tabindex: '-1' }, h('strong', { i18n: 'profile.old_photo_gone' }))] : []);
 // An admin's "Remove their photo" on a member's page. The page isn't drawn again, so nothing being typed on it is lost:
 // `face` is the picture shown beside the name. What's left behind keeps a Try again, though the profile names no picture by then.
@@ -5994,8 +5995,8 @@ async function toCurrentHandle(nav, handle, rest) {
   nav.swap(rest(data.handle)); return true;
 }
 // The "not found" page, unless the handle is an old one (then it moves on), or that couldn't be checked (Try again).
-async function bizMissing(handle, rest, retry) {
-  const nav = here(), { page } = nav;
+async function bizMissing(handle, rest, retry, card) {   // card: its card's address, so it's said where the card would be
+  const nav = here(), page = card ? (...kids) => nav.instead(t('biz.showing', { name: decodeOr(handle) || '' }), ...kids) : nav.page;
   const moved = await toCurrentHandle(nav, handle, rest);
   if (moved === true) return;
   if (moved) { console.error(moved); return page(h('section', { class: 'card pinned', role: 'alert' }, h('p', { class: 'typed', i18n: 'bizpage.load_failed' }),
@@ -6010,7 +6011,7 @@ async function businessView(handle, mode) {
   if (error && mode === 'card') return nav.instead(t('biz.showing', { name: decodeOr(handle) || '' }), h('section', { class: 'card pinned', role: 'alert' }, h('p', { class: 'typed', i18n: 'bizpage.load_failed' }),
     h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => businessView(handle, mode)) })));
   if (error) return fail(error);
-  const b = rows && rows[0]; if (!b) return nav.run(() => bizMissing(handle, hd => '#/b/' + encodeURIComponent(hd) + (mode ? '/' + mode : ''), () => nav.run(() => businessView(handle, mode))));
+  const b = rows && rows[0]; if (!b) return nav.run(() => bizMissing(handle, hd => '#/b/' + encodeURIComponent(hd) + (mode ? '/' + mode : ''), () => nav.run(() => businessView(handle, mode)), mode === 'card'));
   if (mode === 'card') return nav.run(() => businessCardView(b));
   const [{ data: team, error: teamErr }, { data: follow }, { data: parent }, { data: offices }, { data: evs, error: evsErr }, { data: followers }] = await Promise.all([
     readTwice(() => sb.from('business_members').select('*').eq('business_id', b.id)),
@@ -6994,7 +6995,7 @@ async function settingsView() {
   // With no birthday saved (and only when that's known) the line says so, with the way to add one
   const birthdayHint = [t('settings.birthday_shown_hint')];
   if (privLoaded && !(priv && priv.birth_day && priv.birth_month)) {
-    birthdayHint.push(locale() === 'ja' ? '' : ' ', ...withLink('settings.birthday_none', h('a', { href: '#/profile/birthday', i18n: 'settings.birthday_add' })));
+    birthdayHint.push(sentenceGap(), ...withLink('settings.birthday_none', h('a', { href: '#/profile/birthday', i18n: 'settings.birthday_add' })));
   }
   // Account: sign-in email (Supabase sends a confirmation link) and language
   const email = (session.user && session.user.email) || '';

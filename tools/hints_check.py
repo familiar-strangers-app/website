@@ -1,7 +1,7 @@
 # Hints sit below their field everywhere, and screen readers read each hint with its field.
 # On the main forms (profile, business, event, settings): every hint in a field comes after
 # the control, is tied to it by aria-describedby, and isn't read again as part of its name.
-# At desktop width the business name and role fields in the profile editor line up;
+# At desktop width the business name and role fields on the first-time form line up;
 # at phone width nothing on these forms runs off the side.
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
@@ -65,6 +65,29 @@ with sync_playwright() as p:
         check(f'{name}: nothing runs off the side', over <= 0, over)
         pg.screenshot(path=f'/tmp/k/hints_{route.strip("#/").replace("/", "_")}_{size}.png', full_page=True)
 
+    # the first-time form's work email: the business and the role there
+    c.close(); c = b.new_context(viewport={'width':size,'height':900})
+    new = json.loads(json.dumps(mock)); new['tables'].update(profiles=[], profile_private=[], work_emails=[], business_members=[]); new['rpc']['am_i_approved'] = True
+    c.add_init_script('window.__MOCK=' + json.dumps(new))
+    c.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+    c.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+    c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+    pg = c.new_page(); pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e))); pg.on('dialog', lambda d: d.dismiss())
+    pg.goto(BASE + '/app/#/'); pg.wait_for_timeout(1200)
+    if not pg.locator('.workrow').count(): pg.locator('.workedit > button').click(); pg.wait_for_timeout(300)
+    rows = pg.evaluate(AUDIT); total += len(rows)
+    check('first-time form: has field hints to check', len(rows) > 0)
+    for r in rows: check(f'first-time form: "{r["key"]}" sits below its field, is read with it, and once', not r['before'] and r['tied'] and not r['twice'], r)
+    row = pg.locator('.workrow .row').first
+    bi, ti = row.locator('input').nth(0).bounding_box(), row.locator('input').nth(1).bounding_box()
+    if size >= 900:
+        check('business name and role sit on one line', abs(bi['y'] - ti['y']) <= 1 and ti['x'] > bi['x'], (bi, ti))
+    else:
+        check('business name and role stack on a phone', ti['y'] > bi['y'], (bi, ti))
+    hint = row.locator('.hint').first
+    check('business hint sits under the business name', hint.bounding_box()['y'] >= bi['y'] + bi['height'] - 1, (hint.bounding_box(), bi))
+    name = pg.evaluate("el => { const id = el.getAttribute('aria-labelledby'); return id && document.getElementById(id).textContent }", row.locator('input').nth(0).element_handle())
+    check('business name field keeps its own name', name and 'business' in name.lower() and len(name) < 30, name)
     print(size, 'hints checked:', total)
     print('errors:', errs)
     c.close(); b.close()

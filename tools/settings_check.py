@@ -623,13 +623,19 @@ with sync_playwright() as p:
     check('birthday switch: each change that saved is logged, a failed one isn\'t', [k for k in logged if k.startswith('setting_birthday')] == ['setting_birthday_shown_on', 'setting_birthday_shown_off', 'setting_birthday_shown_on'], logged)
     check('birthday switch: fits the screen', not pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1'))
     c.close()
+    HINT = {'en': 'Optional. Just the day and month.', 'ja': '任意。月と日だけ。', 'es-419': 'Opcional. Solo día y mes.'}
     for lang, (head, lab, hint) in BDAY.items():
         c, pg, bs = bday_page([dict(PV)], lang)
         check(f'birthday switch in {lang}: heading, label and hint', pg.locator('main h3.label', has_text=head).count() == 1 and bs.count() == 1 and bs.locator('.hint').inner_text() == hint, pg.locator('main').inner_text()[:400])
         pg.goto(BASE + '/app/#/profile/birthday'); pg.wait_for_timeout(1000)
-        words = json.load(open(f'docs/app/i18n/{lang}.json')); want = words['profile.birthday_check'] + ' ' + words['profile.birthday_note'].replace('{link}', words['nav.settings'])
+        words = json.load(open(f'docs/app/i18n/{lang}.json')); want = words['profile.birthday_check'] + ('' if lang == 'ja' else ' ') + words['profile.birthday_note'].replace('{link}', words['nav.settings'])
         said = pg.locator('#birthday .hint').all_inner_texts()
         check(f'the hint under the birthday boxes in {lang}', want in said, said)
+        c.close()
+        mb = mock(rpc={'am_i_approved': True}); mb['tables'].update(profiles=[], profile_private=[], work_emails=[])   # the first-time form asks for the day and month alone
+        c, pg = ctx_for(mb, lang); pg.goto(BASE + '/app/#/'); pg.wait_for_timeout(1200)
+        said = pg.evaluate("[...document.querySelectorAll('main form .hint')].map(e => e.textContent)")
+        check(f'first-time form: the hint under the birthday boxes in {lang} says only what is true', HINT[lang] in said, said)
         c.close()
 
     # 7b. the new-codes button names the cards picked, as a list in the member's language (new-look 87)
