@@ -154,24 +154,24 @@ with sync_playwright() as p:
     NOT_SAVED = 'That didn’t save. Check your connection and try again.'
     # the words under a row, read out and tied to the switch or choice they're about; and no other message for it
     note = lambda row: row.locator('xpath=following-sibling::*[1][contains(@class, "notsaved")]')
-    said = lambda row, box: (note(row).count() == 1 and note(row).inner_text() == NOT_SAVED and note(row).get_attribute('role') == 'alert'
+    not_saved_note = lambda row, box: (note(row).count() == 1 and note(row).inner_text() == NOT_SAVED and note(row).get_attribute('role') == 'alert'
                              and box.get_attribute('aria-describedby') == note(row).get_attribute('id') and pg.locator('.flash.bad').count() == 0)
-    check('a switch whose save fails goes back, and says so under it', sw(THREE[0]).count() == 1 and sw(THREE[0]).locator('input').is_checked() and said(sw(THREE[0]), sw(THREE[0]).locator('input')), pg.locator('.notsaved').all_inner_texts())
+    check('a switch whose save fails goes back, and says so under it', sw(THREE[0]).count() == 1 and sw(THREE[0]).locator('input').is_checked() and not_saved_note(sw(THREE[0]), sw(THREE[0]).locator('input')), pg.locator('.notsaved').all_inner_texts())
     if sw(THREE[0]).count(): sw(THREE[0]).click(); pg.wait_for_timeout(500)
     check('... and the words go once it saves', note(sw(THREE[0])).count() == 0 and not sw(THREE[0]).locator('input').is_checked())
     # the same for the other switches and choices here: an email kind, all emails, the businesses tick, the language
     pg.evaluate("window.__rpcFailIf = name => ['set_email_kind', 'business_lists_set'].includes(name)")
     for n in ('Event invites', 'All Familiar Strangers emails'):
         sw(n).click(); pg.wait_for_timeout(400)
-        check(f'{n}: a failed save goes back and says so', sw(n).locator('input').is_checked() and said(sw(n), sw(n).locator('input')), pg.locator('.notsaved').all_inner_texts())
+        check(f'{n}: a failed save goes back and says so', sw(n).locator('input').is_checked() and not_saved_note(sw(n), sw(n).locator('input')), pg.locator('.notsaved').all_inner_texts())
     tick = pg.locator('main .listsettings label.ch'); tick.click(); pg.wait_for_timeout(400)
-    check('the businesses tick: a failed save goes back and says so', tick.locator('input').is_checked() and said(tick, tick.locator('input')), pg.locator('.notsaved').all_inner_texts())
+    check('the businesses tick: a failed save goes back and says so', tick.locator('input').is_checked() and not_saved_note(tick, tick.locator('input')), pg.locator('.notsaved').all_inner_texts())
     pg.evaluate('window.__rpcFailIf = null'); tick.click(); pg.wait_for_timeout(400)
     check('... and saves the next time', not tick.locator('input').is_checked() and note(tick).count() == 0 and rpcs(pg, 'business_lists_set')[-1] == {'p_on': False}, rpcs(pg, 'business_lists_set'))
     pg.locator('main #setlangbtn').click(); pg.wait_for_timeout(200)
     lang, langrow = pg.locator('main select.lang'), pg.locator('main .setrow:has(select.lang)')
     pg.evaluate('window.__tableFail = { profiles: 1 }'); lang.select_option('ja'); pg.wait_for_timeout(600)
-    check('the language: a failed save stays in the language it was, and says so', lang.input_value() == 'en' and lang.is_enabled() and pg.locator('main h1').inner_text() == 'Settings' and said(langrow, lang), pg.locator('.notsaved').all_inner_texts())
+    check('the language: a failed save stays in the language it was, and says so', lang.input_value() == 'en' and lang.is_enabled() and pg.locator('main h1').inner_text() == 'Settings' and not_saved_note(langrow, lang), pg.locator('.notsaved').all_inner_texts())
     before = len(profupd()); lang.select_option('ja'); pg.wait_for_timeout(1200)
     check('... and changes the next time, saved once', pg.locator('main h1').inner_text() == '設定' and profupd()[before:] == [{'locale': 'ja'}], profupd()[before:])
     pg.locator('main #setlangbtn').click(); pg.locator('main select.lang').select_option('en'); pg.wait_for_timeout(1200)
