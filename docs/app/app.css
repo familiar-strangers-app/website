@@ -1633,22 +1633,23 @@ dialog.setdlg.persondlg.holddlg .btns .btn{min-height:44px;font-size:var(--text)
 
 /* ==== Your work emails, and the Business box (new-look 04) ==== */
 .worklist{margin-top:2px}
-.worklist .editsec:not(#work-add),.workrow1{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 12px}
-.worklist .editsec:not(#work-add)::after,.workrow1::after{content:'';grid-column:1/-1;order:1;border-bottom:var(--line-thin) solid var(--grey-line)}
+.card.readpage>h1+.hint:has(+.worklist){margin:8px 0 0;font-size:var(--text-small)}
+.workitem{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 12px;border-bottom:var(--line-thin) solid var(--grey-line)}
+.workitem:has(>.editp){display:block;border-bottom:0}
+.workitem:has(>.editp)>.worktop{border-bottom:var(--line-thin) solid var(--grey-line)}
 .worktop{display:flex;align-items:center;gap:10px;min-width:0;padding:11px 0}
 .worktop>div{min-width:0}
 .worktop b,.worklist .editbody>b,.workbox>b{display:block;overflow-wrap:anywhere}
 .worktop .hint{display:block;font-size:var(--text-small);overflow-wrap:anywhere}
 .worktop .pill{margin-top:6px;font-size:var(--text-label)}
 .worklist .logo,.bizmenu .logo{width:32px;height:32px;padding:0;font-size:var(--text-label);line-height:1}
-.worklist .editsec:has(>.editp){display:block}
-.worklist .editsec:has(>.editp)::after{display:none}
-.worklist .editsec:has(>.editp)>.worktop{border-bottom:var(--line-thin) solid var(--grey-line)}
 .worklist .btn.small{font-size:var(--text-small);padding:5px 10px}
-.worklist .editsec>.editp{margin-top:12px}
+.worklist .workitem>.editp{margin-top:12px}
 .worklist #work-add>.editp{margin-top:16px}
-.worklist:has(.editsec:not(#work-add)>.editp) #work-add,.worklist .editsec:has(>.editp)+.workask{display:none}
+.worklist .editbody>.btns{margin-top:18px}
+.worklist:has(.workitem>.editp) #work-add,.workitem:has(>.editp)+.workask{display:none}
 .worklist .workadd{display:inline-flex;align-items:center;white-space:pre;min-height:44px;margin-top:16px}
+dialog.setdlg.persondlg.holddlg.workgone{margin-top:120px}@media (max-width:699px){dialog.setdlg.persondlg.holddlg.workgone{margin-top:150px}}
 .workoff{border-top:var(--line-thin) solid var(--grey-line);margin-top:16px;padding-top:14px}
 .editp .workoff .hint{margin-top:8px}
 .workbox{border:var(--line) solid var(--ink);background:var(--pale);padding:14px 16px;margin-top:16px}

@@ -947,7 +947,7 @@ async function profileWorkView() {
   };
   const know = (id, patch) => { const w = myWork.find(x => x.id === id); if (w) Object.assign(w, patch, 'business_id' in patch ? { biz: pageOf(patch.business_id) } : null); };
 
-  const removeAsk = w => settingsDialog({ title: t('work.remove_ask'), cls: 'persondlg holddlg workgone', ok: t('work.remove'), danger: true, okLast: true, cancel: t('work.keep'),
+  const removeAsk = w => appDialog({ title: t('work.remove_ask'), cls: 'setdlg persondlg holddlg workgone', ok: t('work.remove'), danger: true, okLast: true, cancel: t('work.keep'),
     body: [h('p', {}, h('b', { text: w.email })), h('p', { i18n: 'work.remove_what' }), h('p', { i18n: 'work.remove_again' })],
     opened: ({ ok: yes }) => yes.previousElementSibling.focus(),   // Keep it, the safe one
     submit: async () => {
@@ -965,7 +965,7 @@ async function profileWorkView() {
 
   const rowOf = w => {
     const key = 'work-' + w.id;
-    return edit.section({ id: key, title: top(w, key), saved: () => redraw(key + '-edit'),
+    const row = edit.section({ id: key, title: top(w, key), saved: () => redraw(key + '-edit'),
       button: h('button', { type: 'button', class: 'btn small ghost', id: key + '-edit', 'aria-labelledby': `${key}-edit ${key}-addr`, i18n: 'common.edit' }),
       read: async () => {
         const r = await withList(() => read(s => sb.from('work_emails').select('id,email,title,business_id,business_typed').eq('id', w.id).maybeSingle().abortSignal(s)));
@@ -989,6 +989,8 @@ async function profileWorkView() {
             know(w.id, patch); return true;
           } };
       } });
+    row.el.classList.add('workitem');
+    return row.el;
   };
 
   // "There’s a page called …" (Profilework_phonelink): a confirmed work email with a typed name and no page, when a listed
@@ -1051,7 +1053,7 @@ async function profileWorkView() {
       if (nav.live() && !rows.querySelector('form')) redraw('work-add-btn');
     });
     const words = h('p', { text: noEmail.has(w.id) ? t('work.limit') : t('work.inbox_sent', { email: w.email }) });
-    return [h('div', { class: 'workrow1' }, top(w, key, h('span', { class: 'pill', i18n: 'profile.work_waiting' }))),
+    return [h('div', { class: 'workitem' }, top(w, key, h('span', { class: 'pill', i18n: 'profile.work_waiting' }))),
       h('div', { class: 'workbox workwait', id: key + '-wait', tabindex: '-1', role: 'group', 'aria-labelledby': key + '-addr' }, noEmail.has(w.id) ? null : h('b', { i18n: 'work.inbox' }), words, line, h('div', { class: 'btns' }, again, undo), note)];
   };
 
@@ -1087,7 +1089,7 @@ async function profileWorkView() {
   let add;
   const draw = () => {
     edit = editInPlace(nav); add = addSection();
-    rows.replaceChildren(...myWork.flatMap(w => [rowOf(w).el, askOf(w)]), ...myWaiting.flatMap(waitOf), add.el);
+    rows.replaceChildren(...myWork.flatMap(w => [rowOf(w), askOf(w)]), ...myWaiting.flatMap(waitOf), add.el);
   };
   draw();
   if (!myWork.length && !myWaiting.length) add.open();   // nothing here yet: the box to add the first is open
@@ -1691,7 +1693,7 @@ function workLine(w) {
   const b = w.biz || (w.business ? { name: w.business, handle: w.handle, logo_path: w.logo_path } : null);
   return h('div', { class: 'kv work' },
     h('span', { class: 'label' }, b ? h('span', { class: 'withpic' }, logoBox(b.logo_path, b.name), h('a', { href: '#/b/' + b.handle, text: b.name })) : w.name || t('work.no_business')),
-    h('span', { class: 'value' }, w.title ? h('span', { class: 'hint', text: w.title + ' · ' }) : null, w.email ? h('a', { href: 'mailto:' + w.email, text: w.email }) : null));
+    h('span', { class: 'value' }, w.title ? h('span', { class: 'hint', text: w.title + (w.email ? ' · ' : '') }) : null, w.email ? h('a', { href: 'mailto:' + w.email, text: w.email }) : null));
 }
 
 // The first-time form's work emails: an address, its business and the role there, as many as they like. Nothing is confirmed
