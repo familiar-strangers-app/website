@@ -105,7 +105,7 @@ export function twoTabs(about, notes, on) {
   // the number of notes is on the notes block itself (conversationsBlock), so it's right for one that was put back too
   el.count = () => { const n = Number((notes.querySelector('.convs') || { dataset: {} }).dataset.count); count.textContent = n ? ' ' + n : ''; };
   notes.addEventListener('counted', el.count);
-  el.append(h('div', { class: 'seg', role: 'tablist' }, btns.about, btns.notes), about, notes);
+  el.append(h('div', { class: 'seg', role: 'tablist' }, Object.values(btns)), about, notes);
   el.open(on === 'notes' ? 'notes' : 'about');
   return el;
 }
@@ -215,8 +215,9 @@ export function personParts(p, { connected, named, name, both }) {
   // While your request is out, that request
   const sent = (conn, mine) => part(async () => answered(await startedWords({ ...conn, source: mine.source || conn.source, on: mine.sent_at })), words => words ? detail(t('ask.how_started'), words) : null, { label: t('ask.how_started') });
   // Once you're connected: since when, and how the two of you first linked. The day of a scan is on the connection it became.
+  const sinceWords = d => d ? t('ask.connected_since', { date: dayMonth(d) }) : t('member.connected');
   const since = conn => h('div', { class: 'detail psince linked', tabindex: '-1' }, h('span', { class: 'badge link', 'aria-hidden': 'true' }, icon('link', 16)),
-    h('div', {}, h('strong', { text: t('ask.connected_since', { date: dayMonth(conn.accepted_at || conn.created_at) }) }), started(conn)));
+    h('div', {}, h('strong', { text: sinceWords(conn.accepted_at || conn.created_at) }), started(conn)));
   const started = conn => part(async () => {
     const [a, b] = [me, p.id].sort(), r = await rows('first_links', '*', q => q.eq('member_a', a).eq('member_b', b));
     if (r.state !== 'answered') return r;

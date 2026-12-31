@@ -1613,7 +1613,6 @@ dialog.setdlg.persondlg.birthask .saybox p{margin:2px 0 0}
 .cardyes .icon{flex:none;fill:currentColor}
 .half{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:22px}
 .half .btn{min-height:44px;display:flex;align-items:center;justify-content:center;text-align:center}
-.cardunder:not(:empty){margin-top:18px}
 .saybox{border:var(--line) solid var(--ink);background:var(--pale);padding:14px 16px}
 .saybox:focus,.cardyes:focus,.status:focus,.asksaid:focus{outline:none}
 .saybox.white{background:var(--white)}
@@ -1985,6 +1984,7 @@ dialog.rolepick .btn[aria-disabled=true]{opacity:.45;cursor:default}
 .pask .btn.block{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:0;min-height:44px}
 .pask>.btns{flex-direction:column;align-items:stretch;gap:10px;margin:0}
 .pask>.askbox+.btns:not(:empty){margin-top:10px}
+.pask .status{margin-top:12px}
 .pask .asklater{margin-top:12px}
 .psec+.asklater{margin-top:14px}
 .asklater{font-size:var(--text-small)}
@@ -1998,10 +1998,11 @@ dialog.rolepick .btn[aria-disabled=true]{opacity:.45;cursor:default}
 .psec a.common{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0;font-size:var(--text-note)}
 .psec a.common .label{display:flex;align-items:center;gap:8px}
 .common .row1{display:flex;align-items:center;gap:8px;margin-top:8px}
+.common .row1 .faces{margin:0;display:flex}
 .common .row1 .faces .avatar{margin-left:4px}.common .row1 .faces .avatar:first-child{margin-left:0}
 .common>.icon{flex:none}
 .plists .ppart{display:inline}
-.plists .chip{display:inline-flex;align-items:center;gap:6px;margin:6px 8px 2px 0;padding:5px 12px;min-height:32px;text-decoration:none}
+.plists .chip{vertical-align:top;display:inline-flex;align-items:center;gap:6px;margin:6px 8px 2px 0;padding:5px 12px;min-height:32px;text-decoration:none}
 .pnotes .convs{margin-top:0}
 .pnotes>.hint:last-child{margin-top:16px}
 dialog.setdlg.extdlg .partfailed{margin-top:10px}
@@ -2022,7 +2023,7 @@ dialog.setdlg.extdlg .f+.hint{margin-top:6px}
   .pabout,.pnotes{padding-top:26px}
   .pabout>.pask{margin-bottom:26px}
   .ptwo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 44px;align-items:start}
-  .ptwo>div>.psec:first-child .sechead,.ptwo>div:first-child>.psec[hidden]+.psec .sechead{margin-top:0;min-height:0}
+  .ptwo>div>.psec:first-child .sechead,.ptwo>div:first-child>.psec:first-child .sechead,.ptwo>div:first-child>.psec[hidden]+.psec .sechead{margin-top:0}
   .pnotes{max-width:720px}
 }
 /* ==== end of a person's page ==== */

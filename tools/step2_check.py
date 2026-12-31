@@ -40,7 +40,7 @@ with sync_playwright() as p:
     c.grant_permissions(['clipboard-read', 'clipboard-write'])
     pg.goto(BASE + '/app/#/m/leo'); pg.wait_for_timeout(1300)
     txt = pg.locator('main').inner_text()
-    check('contact shows connections in common', '3 connections in common' in txt and pg.locator('.common .faces .avatar').count() == 3, txt[:200])
+    check('contact shows the people you both know, and how many', 'people you both know\n' in txt.lower() and pg.locator('a.common').inner_text().strip().endswith('3') and pg.locator('.common .faces .avatar').count() == 3, txt[:200])
     check('contact shows Pass on, linking to Leo\'s card', pg.locator('a[href="#/m/leo/card"]', has_text='Pass on').count() == 1)
     pg.screenshot(path=f'/tmp/k/contact_{size}.png', full_page=True)
     pg.locator('a.common').click(); pg.wait_for_timeout(900)
@@ -67,7 +67,7 @@ with sync_playwright() as p:
     c, pg = ctx_for(mock(rpc={'pass_on_card': None, 'common_connections': {'count': 0, 'people': []}}))
     pg.goto(BASE + '/app/#/m/leo'); pg.wait_for_timeout(1200)
     txt = pg.locator('main').inner_text()
-    check('no pass-on button when Leo hasn\'t allowed it', "Show Leo's card" not in txt and 'in common' not in txt)
+    check('no pass-on button when Leo hasn\'t allowed it', pg.locator('main', has_text='Pass on').count() == 0 and 'both know' not in txt.lower())
     pg.goto(BASE + '/app/#/m/leo/card'); pg.wait_for_timeout(900)
     check('going to the address anyway explains, no QR', "can't be passed on" in pg.locator('dialog.showdlg' if int(size) >= 900 else 'main').inner_text() and pg.locator('.showcard, .qr').count() == 0)   # a pop-up over the page on a computer
     c.close()

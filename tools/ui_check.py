@@ -37,7 +37,7 @@ with sync_playwright() as p:
         if pg.locator('.side-close').is_visible(): errs.append('menu close button shows on desktop')
         if pg.evaluate("parseFloat(getComputedStyle(document.querySelector('.side-search input')).paddingLeft)") < 28: errs.append('menu search icon sits on the text')
     # write a conversation with a mention on Sam's page
-    pg.goto(BASE + '/app/#/m/sam'); pg.wait_for_timeout(800)
+    pg.goto(BASE + '/app/#/m/sam/notes'); pg.wait_for_timeout(800)
     pg.get_by_text('Add a note').click(); pg.wait_for_timeout(300)
     ed=pg.locator('.editor'); ed.click()
     pg.keyboard.type('Chatted with @DIS'); pg.wait_for_timeout(500)
@@ -73,7 +73,7 @@ with sync_playwright() as p:
         errs.append('first note not saved as a pinned note: %r %r %r' % (cv, lk, pn))
     if pg.locator('main .conv.pinnednote').count() != 1: errs.append('new contact page has no pinned note')
     if pg.locator('label.f', has_text='Note').count(): errs.append('edit page still has the old notes box')
-    pg.goto(BASE + '/app/#/m/sam'); pg.wait_for_timeout(800)
+    pg.goto(BASE + '/app/#/m/sam/notes'); pg.wait_for_timeout(800)
     # the old single notes box is gone; every note is dated, and one can be pinned as the main note
     if pg.locator('main textarea[aria-label="Note"]').count(): errs.append('old notes box still on the contact page')
     older = pg.locator('.conv', has_text='modular synths')

@@ -98,12 +98,12 @@ with sync_playwright() as p:
 
     # 8. private tags on a contact
     c, pg = ctx_for(mock())
-    pg.goto(BASE + '/app/#/m/jo'); pg.wait_for_timeout(1500)
+    pg.goto(BASE + '/app/#/m/jo/notes'); pg.wait_for_timeout(1500)
     ct = pg.locator('.ctags')
     check('contact shows your private tags', ct.count() == 1 and 'film' in ct.inner_text())
     ct.locator('input').fill('sync night'); ct.locator('button', has_text='Add').click(); pg.wait_for_timeout(500)
     check('adding a tag saves it', rpcs(pg, 'contact_tag_set') == [{'p_contacts': ['p1'], 'p_tag': 'sync night', 'p_on': True}], rpcs(pg, 'contact_tag_set'))
-    pg.goto(BASE + '/app/#/m/sam'); pg.wait_for_timeout(1500)
+    pg.goto(BASE + '/app/#/m/sam/notes'); pg.wait_for_timeout(1500)
     check('no private tags for someone who isn\'t a contact', pg.locator('.ctags').count() == 0)
     c.close()
 

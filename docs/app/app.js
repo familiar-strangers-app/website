@@ -2399,14 +2399,6 @@ async function profilesById(ids, { former = false } = {}) {
 }
 const dayOf = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(d));
 
-// One work email: business (with logo, linked; plain words when it has no page), role and the email itself
-function workLine(w) {
-  const b = w.biz || (w.business ? { name: w.business, handle: w.handle, logo_path: w.logo_path } : null);
-  return h('div', { class: 'kv work' },
-    h('span', { class: 'label' }, b ? h('span', { class: 'withpic' }, logoBox(b.logo_path, b.name), h('a', { href: '#/b/' + b.handle, text: b.name })) : w.name || t('work.no_business')),
-    h('span', { class: 'value' }, w.title ? h('span', { class: 'hint', text: w.title + (w.email ? ' · ' : '') }) : null, w.email ? h('a', { href: 'mailto:' + w.email, text: w.email }) : null));
-}
-
 // The first-time form's work emails: an address, its business and the role there, as many as they like. Nothing is confirmed
 // here: each waits for the link sent to it, as on #/profile/work. No business can be read before there's a profile, so the
 // name typed is kept as it is.
@@ -2964,12 +2956,11 @@ function lateBox(who, connection, nav, redraw) {
 // { state }: 'details' (connected or saved), 'request' (they asked you), 'asked' (you asked them), each with id, first_name
 // and last_name; or 'card'. null is no, and so is no answer, or a database without it: the page is what it would have been.
 const awayRead = ({ id = null, handle = null }) => read(s => sb.rpc('member_away', { p_member: id, p_handle: handle }).abortSignal(s), { tries: 1, limitMs: 3000 });
-const awayNow = async who => { const r = await awayRead(who); return r.state === 'answered' && r.data || null; };
 const awayCard = () => cardOnHold('#/contacts', t('nav.back_to', { name: t('contacts.heading') }));
 // Someone whose profile you can't read (not listed, and not connected to you), who is in your contacts or has a request
 // between you, or whom you've blocked: their name and picture, where you stand, what you wrote, and nothing else of
 // theirs. With none of those, their name and picture and the menu. Answers 'failed' when that couldn't be read.
-// away: awayNow()'s answer, when it's been read
+// away: member_away's answer, when it's been read
 async function savedContactView(p, redraw, block, say, away, start) {
   const nav = here(), { page } = nav;
   const [at, r] = await Promise.all([standing(p.id), away ? { state: 'answered', data: away } : awayRead({ id: p.id })]); if (!at) return 'failed';
@@ -3057,8 +3048,7 @@ async function memberView(x, say, typing, start) {
     if (r.state !== 'answered') return failed();
     const named = (isUuid(x) ? (r.data || []).find(n => n.id === x) : handleMatch(r.data, want)) || blocks.get(x);
     if (named) return await nav.run(() => savedContactView(named, redraw, blocks.get(named.id), say, null, start)) === 'failed' ? failed() : putBack();
-    const r2 = await awayRead(isUuid(x) ? { id: x } : { handle: want }), away = r2.data;
-    if (r2.state === 'failed') return failed();
+    const { data: away } = await awayRead(isUuid(x) ? { id: x } : { handle: want });
     if (away && away.id) return await nav.run(() => savedContactView(away, redraw, undefined, say, away, start)) === 'failed' ? failed() : putBack();
     if (away) return page(awayCard());
     return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
