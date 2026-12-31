@@ -45,7 +45,7 @@ const route = () => (location.hash.replace(/^#\/?/, '') || 'profile').split('/')
 
 function flash(msg, kind, ms = 3500) {
   const el = h('p', { class: 'flash ' + (kind || ''), role: 'status', text: msg });
-  document.body.append(el);
+  (showing || document.body).append(el);   // an open card is over everything else, so it's said in there
   setTimeout(() => el.remove(), ms);
 }
 // What an invite to an event says afterwards. When it names people left out (an event in the app only), it stays long
@@ -372,6 +372,8 @@ function untilAfter(until, first, firstDay, err) {
 // A redraw after a small action is nav.run(() => view(…), 'again') (review-fixes 23): the screen stays as it is while
 // the view reads again (its "Loading…" line isn't drawn, so the page never shrinks and jumps to the top), and once the
 // new screen is drawn the window goes back to where it was.
+// On a computer a card opens over the page you're on (nav.show, new-look 04). That page stays as it is while the card is
+// read (nav.stay), and closing the card draws it again the same way, where you'd scrolled to.
 let navNow = null, navIn = null;
 const isLoadingLine = kids => kids.length === 1 && kids[0] instanceof Element && kids[0].matches('p.hint') && kids[0].textContent === t('common.loading');
 function startNav() {
@@ -394,12 +396,23 @@ function startNav() {
   nav.page = (...kids) => nav.run(() => {   // true when drawn
     if (keep && isLoadingLine(kids)) return true;
     const k = keep; keep = null; draws++;
-    drawPage(...kids);
+    closeShow();
+    drawPage(...kids); pageAt = location.hash || '#/profile';
     if (k) window.scrollTo(0, k.y);
+    if (k && k.from && document.activeElement === document.body) { const a = app.querySelector(`main a[href="${CSS.escape(k.from)}"]`); if (a) a.focus({ preventScroll: true }); }
     return true;
   });
-  nav.show = (...a) => nav.run(() => { keep = null; draws++; drawShow(...a); return true; });
-  nav.whole = (...nodes) => nav.run(() => { keep = null; draws++; app.replaceChildren(...nodes); return true; });
+  nav.stay = (y, from) => { keep = { y, from }; };   // from: the card's address that closed; its link gets the focus back
+  nav.show = (...a) => nav.run(() => { keep = null; draws++; if (drawShow(...a)) under(); return true; });
+  // a card opened from its own address has no page to be over: your profile is drawn behind it
+  const under = () => {
+    const back = Object.assign({}, nav);
+    back.live = () => nav.live() && !!showing;
+    back.run = fn => { if (!back.live()) return; const was = navIn; navIn = back; try { return fn(); } finally { navIn = was; } };
+    back.page = (...kids) => back.run(() => { drawPage(...kids); pageAt = '#/profile'; return true; });
+    back.run(() => profileReadView());
+  };
+  nav.whole = (...nodes) => nav.run(() => { keep = null; draws++; closeShow(); pageAt = null; app.replaceChildren(...nodes); return true; });
   nav.go = to => nav.run(() => { location.hash = to; });
   nav.swap = to => nav.run(() => { location.replace(to); });
   navNow = nav;
@@ -1006,26 +1019,37 @@ function cardFace() {
   let id = null; try { id = localStorage.getItem('fs_face'); } catch (e) {}
   return myWork.find(w => w.id === id) || null;
 }
-function faceTabs(face, redraw) {
+// What a work email's card is called: its business's page, else the name as typed (new-look 93), else the address
+const workName = w => w.biz ? w.biz.name : (w.business_typed || '').trim() || w.email;
+// One work email: two tabs. Two or more, whichever businesses they're at: a list, open to start with, that folds away
+// once you pick (new-look 04). Two with the same name are told apart by the address.
+function faceTabs(face, folded, redraw) {
   if (!myWork.length) return null;
-  const pick = id => () => { try { if (id) localStorage.setItem('fs_face', id); else localStorage.removeItem('fs_face'); } catch (e) {} redraw(); };
-  return h('div', { class: 'facetabs', role: 'tablist', 'aria-label': t('card.faces') },
-    h('button', { class: 'face' + (!face ? ' on' : ''), role: 'tab', 'aria-selected': String(!face), i18n: 'card.face_personal', onclick: pick(null) }),
-    myWork.map(w => h('button', { class: 'face' + (face && face.id === w.id ? ' on' : ''), role: 'tab', 'aria-selected': String(!!(face && face.id === w.id)), onclick: pick(w.id),
-      text: w.biz ? w.biz.name : w.email })));
+  const now = face ? face.id : null;
+  const pick = id => { try { if (id) localStorage.setItem('fs_face', id); else localStorage.removeItem('fs_face'); } catch (e) {} redraw(); };
+  if (myWork.length === 1) {
+    const tab = (id, name) => h('button', { type: 'button', class: 'face' + (now === id ? ' on' : ''), role: 'tab', 'aria-selected': String(now === id),
+      onclick: () => { if (now !== id) pick(id); } }, h('span', { text: name }));
+    return h('div', { class: 'facetabs', role: 'tablist', 'aria-label': t('card.faces') }, tab(null, t('card.face_personal')), tab(myWork[0].id, workName(myWork[0])));
+  }
+  const same = (a, b) => workName(a).trim().toLowerCase() === workName(b).trim().toLowerCase();
+  const address = w => workName(w) !== w.email && myWork.some(o => o !== w && same(o, w)) ? w.email : null;
+  const list = h('div', { class: 'facelist', id: 'facelist', hidden: !!folded });
+  const chosen = h('button', { type: 'button', class: 'facepick', 'aria-expanded': String(!folded), 'aria-controls': 'facelist', onclick: () => fold(!list.hidden) },
+    h('span', {}, face ? workName(face) : t('card.face_personal'), face && address(face) ? [' · ', h('span', { class: 'addr', text: address(face) })] : null), icon('down', 18));
+  const fold = shut => { list.hidden = shut; chosen.setAttribute('aria-expanded', String(!shut)); };
+  const row = (id, pic, name, sub) => h('button', { type: 'button', class: 'face' + (now === id ? ' on' : ''), 'aria-pressed': String(now === id),
+    onclick: () => { if (now === id) { fold(true); chosen.focus(); } else pick(id); } },
+    pic, h('span', { class: 'cardname' }, h('span', { class: 'nm', text: name }), sub ? h('span', { class: 'hint', text: sub }) : null));
+  list.append(row(null, avatar(me), t('card.face_personal')),
+    ...myWork.map(w => row(w.id, w.biz ? logoBox(w.biz.logo_path, w.biz.name) : h('span', { class: 'logo sm', 'aria-hidden': 'true' }, icon('mail', 18)), workName(w), address(w))));
+  return h('div', { class: 'cardfaces', role: 'group', 'aria-label': t('card.faces') }, chosen, list);
 }
-// What you do, for the face being shown
-function cardLines(face) {
-  const shows = (priv && priv.card_shows) || {};
-  return face ? [
-    (face.title || me.roles) ? h('p', { class: 'typed', text: face.title || me.roles }) : null,
-    h('p', { class: 'hint', text: [face.biz ? face.biz.name : null, me.city].filter(Boolean).join(' · ') }),
-    h('p', { class: 'hint small', text: shows.work_email ? face.email : t('card.email_hidden') })
-  ] : [
-    me.roles ? h('p', { class: 'typed', text: me.roles }) : null,
-    h('p', { class: 'hint', text: [me.company, me.city].filter(Boolean).join(' · ') }),
-    shows.email && session.user && session.user.email ? h('p', { class: 'hint small', text: session.user.email }) : null
-  ];
+// The one line under your handle: which card this is, or what you do and where, then your city
+function cardLine(face) {
+  const role = face && (face.title || me.roles), at = face && (face.biz || (face.business_typed || '').trim()) ? workName(face) : null;
+  const what = !face ? t('card.personal') : role && at ? t('card.role_at', { role, business: at }) : role || at || t('settings.work_card');
+  return h('p', { class: 'hint', text: [what, me.city].filter(Boolean).join(' · ') });
 }
 // A QR, drawn once the QR library has loaded (lib.js loadQR). The canvas is shown at once, blank and the QR's size;
 // if the library can't load, it tries again every few seconds for as long as the canvas is on screen.
@@ -1049,7 +1073,9 @@ async function keepAwake(on) {
   } catch (e) {}
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.body.classList.contains('showing')) keepAwake(true); });
-window.addEventListener('hashchange', () => { if (!/^#\/(card|[bm]\/[^/]+\/card|event\/[^/]+\/card)/.test(location.hash)) { document.body.classList.remove('showing'); keepAwake(false); } });
+// The addresses that show a card: yours, a business's, a person's, an event's
+const SHOWS = /^#\/(card|[bm]\/[^/]+\/card|event\/[^/]+\/card)/;
+window.addEventListener('hashchange', () => { if (!SHOWS.test(location.hash)) { document.body.classList.remove('showing'); keepAwake(false); } });
 
 // The share tools under a shown card: copy link, send, save the QR (or an image), print
 // linkFor(method), when given, makes that button's own tagged link (ownLink), a share only once it's used. The code on
@@ -1061,11 +1087,13 @@ function shareTools(url, title, canvas, fileName, printKey, linkFor, acts, what,
   const make = method => linkFor ? linkFor(method) : { url, use: () => url };
   const link = method => { track('share_' + method, what); return make(method).use(); };
   let written = make('copy');
-  const shown = h('span', { class: 'url', text: written.url, oncopy: () => { written.use(); } });   // copied by hand: the same share
-  const copy = h('button', { type: 'button', class: 'act' }, icon('copy', 20), h('span', { i18n: 'card.copy_link' }));
-  copy.onclick = async () => { track('share_copy', what); if (written.used) written = make('copy'); const u = written.use(); shown.textContent = u;
+  const bare = u => u.replace(/^https?:\/\//, '');   // it's written without the https://
+  // copied by hand: the same share, and always the whole link
+  const shown = h('span', { class: 'url', text: bare(written.url), oncopy: e => { const u = written.use(); if (e.clipboardData) { e.clipboardData.setData('text/plain', u); e.preventDefault(); } } });
+  const copy = h('button', { type: 'button', class: 'copy' }, h('span', { i18n: 'card.copy_link' }));
+  copy.onclick = async () => { track('share_copy', what); if (written.used) written = make('copy'); const u = written.use(); shown.textContent = bare(u);
     try { await navigator.clipboard.writeText(u); copy.lastChild.textContent = t('card.copied'); } catch (x) { prompt('', u); } };
-  const act = (ic, key, fn) => h('button', { type: 'button', class: 'act', onclick: fn }, icon(ic, 20), h('span', { i18n: key }));
+  const act = (ic, key, fn) => h('button', { type: 'button', class: 'btn small ghost withicon act', onclick: fn }, icon(ic, 13), h('span', { i18n: key }));
   let paper = null;
   if (linkFor && acts.includes('print')) {
     paper = linkFor('print');
@@ -1074,8 +1102,8 @@ function shareTools(url, title, canvas, fileName, printKey, linkFor, acts, what,
     window.addEventListener('beforeprint', printed);
   }
   return [
-    h('div', { class: 'linkbox' }, shown),
-    h('div', { class: 'acts four' }, copy,
+    h('div', { class: 'linkbox' }, shown, copy),
+    h('div', { class: 'acts' },
       acts.includes('send') ? act('share', 'card.send', async () => { if (navigator.share) { const u = link('send'); try { await navigator.share({ title, url: u }); } catch (e) {} } else copy.click(); }) : null,
       acts.includes('save_qr') ? (saveAs ? act('image', saveAs.key, () => { track('share_save_image', what); saveAs.fn(); })
         : act('download', 'card.save_qr', async () => { const picture = blankQR(canvas.dataset.size);
@@ -1083,35 +1111,61 @@ function shareTools(url, title, canvas, fileName, printKey, linkFor, acts, what,
           picture.toBlob(b => { const a = h('a', { href: URL.createObjectURL(b), download: fileName }); document.body.append(a); a.click(); a.remove(); }, 'image/png'); })) : null,
       acts.includes('print') ? act('print', printKey, () => { track('share_print', what); if (saveAs && saveAs.print) return saveAs.print(); if (paper) paper.use(); window.print(); }) : null)];
 }
-// label says what is shown (an event, a business, a card passed on); your own card passes none and has no tag line.
-function drawShow(closeHref, label, ...kids) {
+// Showing a card: yours, an event's, a business's or one passed on, all in one look (new-look 04). On a phone it's the whole
+// screen. On a computer it's a pop-up over the page you're on, or over your profile when it was opened from its own address,
+// and closing it (its x, or Escape) goes back to that page. closeHref: where the x goes on a phone. title: what is shown.
+// Answers true when there's no page to be over, so one has to be drawn.
+let showing = null, showAt = '';   // the open pop-up, and the address it's for
+let pageAt = null;                 // the address of the page that's drawn (nav.page), or null when it isn't a page
+const wideShow = () => matchMedia('(min-width:900px)').matches;
+const pageUnder = () => !!pageAt && !SHOWS.test(pageAt) && !!app.querySelector('.shell');
+function closeShow() {
+  if (showing) { const d = showing; showing = null; d.remove(); }
+  document.body.classList.remove('showing'); keepAwake(false);
+}
+function drawShow(closeHref, title, ...kids) {
   closeDrawer();
   document.body.classList.add('showing');
   keepAwake(true);
-  app.replaceChildren(h('main', { class: 'wrap showmode' },
-    h('div', { class: 'showtop' },
-      h('a', { class: 'iconbtn bare', href: closeHref, 'aria-label': t('common.close'), title: t('common.close') }, icon('x', 22)),
-      label ? h('p', { class: 'tag' }, label) : null,
-      h('span', { class: 'iconspace' })),
-    ...kids));
+  const over = !!showing || wideShow(), bare = over && !pageUnder(), to = !over ? closeHref : bare ? '#/profile' : pageAt;
+  const top = h('div', { class: 'showtop' }, h('h2', { class: 'showname', text: title }),
+    h('a', { class: 'iconbtn', href: to, 'aria-label': t('common.close'), title: t('common.close') }, icon('x', 18)));
+  if (!over) { pageAt = null; app.replaceChildren(h('main', { class: 'wrap showmode' }, top, ...kids)); return false; }
+  const inside = h('div', { class: 'showmode' }, top, ...kids);
+  showAt = location.hash;
+  if (showing) {
+    showing.setAttribute('aria-label', title); showing.querySelector('.showmode').replaceWith(inside);
+  } else {
+    const dlg = showing = h('dialog', { class: 'showdlg', 'aria-label': title, tabindex: '-1' }, inside);
+    const leave = () => { if (showing === dlg) dlg.querySelector('.showtop a').click(); };
+    dlg.addEventListener('cancel', e => { e.preventDefault(); leave(); });
+    dlg.addEventListener('close', leave);   // a browser may close it on a second Escape whatever we say
+    document.body.append(dlg);
+    dlg.showModal(); dlg.focus();
+  }
+  return bare;
 }
 
-async function cardView() {
-  const nav = here(), { page } = nav;
-  const face = cardFace();
-  const card = await cardOrRetry(page, face, () => nav.run(cardView)); if (!card || !nav.live()) return;
+// folded: the list of cards is folded away, as it is once you've picked one
+async function cardView(folded) {
+  const nav = here();
+  const face = cardFace(), title = t(myWork.length > 1 ? 'card.heading_many' : 'card.heading');
+  const inShow = (...kids) => nav.show('#/profile', title, ...kids);   // a card that can't be read says so where it would be
+  const card = await cardOrRetry(inShow, face, () => nav.run(() => cardView(folded))); if (!card || !nav.live()) return;
   // This tag, saved as a "show" by the card's owner, is what makes a scan count as in person (new-look 120). So it's in
   // this code and nowhere else, and the share is saved before the code is drawn; if that's slow, the code is drawn anyway
   // and the save keeps trying (recordShare).
   const tag = newTag(), saved = recordShare(card, 'show', tag); track('share_show', card.kind);
   const canvas = qrCanvas(cardUrl(me.handle, card.code, null, tag), 240, Promise.race([saved, new Promise(ok => setTimeout(ok, SHARE_WAIT))]));
-  nav.show('#/profile', null,
-    faceTabs(face, () => nav.run(cardView)),
+  inShow(
+    faceTabs(face, folded, async () => {   // the card you pick takes this one's place, and the focus stays on what you pressed
+      await nav.run(() => cardView(true));
+      const at = nav.live() && document.querySelector('.showmode .facepick, .showmode .facetabs .on'); if (at) at.focus({ preventScroll: true });
+    }),
     h('section', { class: 'card pinned center showcard' },
       h('div', { class: 'mycard-head' }, avatar(me, 'lg'),
         h('div', { class: 'mycard-id' }, h('h1', { class: 'profname', text: fullName(me) }),
-          me.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: me.aka }) }) : null,
-          h('p', { class: 'handle', text: '@' + me.handle }), cardLines(face))),
+          h('p', { class: 'handle', text: '@' + me.handle }), cardLine(face))),
       canvas,
       h('p', { class: 'scanline', i18n: 'card.scan' })),
     shareTools(null, fullName(me), canvas, (me.handle || 'card') + '-card.png', 'card.print', method => ownLink(me.handle, card, method), null, card.kind));
@@ -1252,7 +1306,7 @@ const toggle = p => () => { p.hidden = !p.hidden; if (!p.hidden) { const i = p.q
 let myWork = [], myWaiting = [];
 async function loadMyWork() {
   const [{ data: rows }, { data: waiting }] = await Promise.all([
-    read(s => sb.from('work_emails').select('id,email,title,business_id,position').order('position').abortSignal(s)),
+    read(s => sb.from('work_emails').select('id,email,title,business_id,business_typed,position').order('position').abortSignal(s)),
     read(s => sb.from('work_email_requests').select('id,email,title,business_id,position,replaces').is('confirmed_at', null).is('withdrawn_at', null).order('created_at').abortSignal(s))]);
   const ids = [...new Set([...(rows || []), ...(waiting || [])].map(r => r.business_id).filter(Boolean))];
   const { data: bizs } = ids.length ? await read(s => sb.from('businesses').select('id,name,handle,logo_path,parent_id').in('id', ids).abortSignal(s)) : { data: [] };
@@ -4861,7 +4915,7 @@ function eventCardView(ev, biz) {
         h('div', { class: 'mycard-id' }, h('p', { class: 'when', text: formatDate(ev.starts_at, ev.timezone) }), h('h1', { class: 'profname', text: titleOf(ev) }),
           h('p', { class: 'hint', text: [place, biz ? biz.name : null].filter(Boolean).join(' · ') }))),
       canvas,
-      h('p', { class: 'typed small', i18n: 'events.scan' })),
+      h('p', { class: 'scanline', i18n: 'events.scan' })),
     shareTools(url, titleOf(ev), canvas, 'event-qr.png', 'biz.print_poster', null, null, 'event', { key: 'events.save_image', fn: save, print }));
 }
 
@@ -5262,7 +5316,7 @@ function businessCardView(b) {
       h('div', { class: 'mycard-head' }, logoBox(b.logo_path, b.name, 'lg'),
         h('div', { class: 'mycard-id' }, h('h1', { class: 'profname', text: b.name }), h('p', { class: 'hint', text: ['@' + b.handle, b.city].filter(Boolean).join(' · ') }))),
       canvas,
-      h('p', { class: 'typed small', text: t('biz.scan', { name: b.name }) })),
+      h('p', { class: 'scanline', text: t('biz.scan', { name: b.name }) })),
     shareTools(url, b.name, canvas, b.handle + '-qr.png', 'biz.print_poster', null, null, 'business'));
 }
 
@@ -6039,7 +6093,7 @@ async function passCardView(x) {
           h('p', { class: 'handle', text: '@' + p.handle }),
           p.roles ? h('p', { class: 'typed', text: p.roles }) : null)),
       canvas,
-      h('p', { class: 'typed small', text: t('member.pass_scan', { name, me: me.first_name || me.handle }) })),
+      h('p', { class: 'scanline', text: t('member.pass_scan', { name, me: me.first_name || me.handle }) })),
     shareTools(url, fullName(p), canvas, p.handle + '-card.png', 'card.print', link, ['send'], 'pass'),
     h('p', { class: 'hint center', text: t('member.pass_note', { name }) }));
 }
@@ -6946,6 +7000,8 @@ function notFoundView() {
 // ones go stale, and after each of its own awaits a render that has gone stale stops.
 async function render() {
   const nav = startNav();
+  if (SHOWS.test(location.hash)) { if (wideShow() && pageUnder()) nav.stay(0); }   // a card, over the page that's there
+  else if (showing) { const back = pageAt === (location.hash || '#/profile'), from = showAt; closeShow(); if (back) nav.stay(window.scrollY, from); }
   const parts = route(), [r, arg] = parts, hit = matchRoute(parts), row = hit ? hit.row : {};
   if (!session && row.open) return nav.run(() => row.view(hit.p));
   if (!session && row.signedOut && nav.run(() => row.signedOut(hit.p))) return;

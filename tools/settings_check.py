@@ -74,13 +74,13 @@ with sync_playwright() as p:
     shares = rpcs(pg, 'record_share')
     check('profile QR share recorded', any(s['p_method'] == 'show' and s['p_tag'] == tag_of(qr) and s['p_card'] == 'card-p' for s in shares), shares)
     check('no old my_card_token call', not rpcs(pg, 'my_card_token'))
-    check('personal email hidden on the card while switched off', 'tim@example.com' not in pg.locator('.showcard').inner_text())
+    check('your own card page never shows your email (switched off)', 'tim@example.com' not in pg.locator('.showcard').inner_text())
     c.close()
     m2 = mock(); m2['tables']['profile_private'] = [{'id':'u1','channels':{},'card_shows':{'email': True}}]
     c, pg = ctx_for(m2)
     c.grant_permissions(['clipboard-read', 'clipboard-write'])
     pg.goto(BASE + '/app/#/card'); pg.wait_for_timeout(1200)
-    check('personal email shows on the card once switched on', 'tim@example.com' in pg.locator('.showcard').inner_text(), pg.locator('.showcard').inner_text())
+    check('nor when it is on the card: one line, as drawn (new-look 04)', 'tim@example.com' not in pg.locator('.showcard').inner_text() and pg.locator('.showcard .mycard-id .hint').count() == 1, pg.locator('.showcard').inner_text())
 
     # 2. show view: fresh tag each open; copy, send, save QR and print each get their own
     pg.goto(BASE + '/app/#/card'); pg.wait_for_timeout(1000)
@@ -89,7 +89,7 @@ with sync_playwright() as p:
     pg.goto(BASE + '/app/#/card'); pg.wait_for_timeout(1000)
     t2 = tag_of(pg.evaluate('window.__qr'))
     check('show view gets a fresh tag each time it opens', t1 and t2 and t1 != t2, (t1, t2))
-    pg.locator('.acts .act', has_text='Copy link').click(); pg.wait_for_timeout(400)
+    pg.locator('.linkbox .copy').click(); pg.wait_for_timeout(400)
     copied = pg.evaluate('navigator.clipboard.readText()')
     pg.evaluate('navigator.share = undefined')
     try:

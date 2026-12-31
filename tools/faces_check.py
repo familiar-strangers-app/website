@@ -20,8 +20,9 @@ with sync_playwright() as p:
     print('faces:', pg.locator('.face').all_inner_texts())
     pg.locator('.face', has_text='Koze').click(); pg.wait_for_timeout(500)
     qr = pg.evaluate('window.__qr') or ''
-    print('qr has work card code:', 'k=00000000-0000-4000-8000-000000000100' in qr and '&t=' in qr, '| shows:', pg.locator('main .typed').first.inner_text())
+    print('qr has work card code:', 'k=00000000-0000-4000-8000-000000000100' in qr and '&t=' in qr, '| shows:', pg.locator('.showcard .mycard-id .hint').inner_text())
     if not ('k=00000000-0000-4000-8000-000000000100' in qr and '&t=' in qr): errs.append('work card QR missing its own code or tag: ' + qr)
+    if pg.locator('.showcard .mycard-id .hint').inner_text() != 'Partner at Koze Music · Auckland': errs.append('work card line: ' + pg.locator('.showcard').inner_text())
     pg.screenshot(path='/tmp/k/f_card.png', full_page=True)
     pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
     pg.get_by_text('Add a work email').click(); pg.wait_for_timeout(200)

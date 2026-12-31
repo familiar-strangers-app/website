@@ -400,12 +400,6 @@ li.office{position:relative;padding:6px 0 6px 18px;border-left:var(--line) solid
 .rsvpchart .axis{stroke:var(--muted)}.rsvpchart .eventline{stroke:var(--ink);stroke-dasharray:2 3}.rsvpchart .tick{font:var(--text-label) var(--mono);fill:var(--muted)}
 .chartbox .key{display:inline-block;width:14px;height:3px;margin:0 6px 3px 0}.chartbox .key.going{background:var(--pink-deep)}.chartbox .key.maybe{background:var(--pink)}
 
-/* Card faces as tabs: black for the one showing */
-.facetabs{display:flex;overflow-x:auto;border:var(--line) solid var(--ink);margin:4px 0 0;scrollbar-width:none}
-.facetabs .face{flex:1 0 auto;justify-content:center;background:var(--white);border:0;border-right:var(--line) solid var(--ink);font:500 var(--text-note) var(--mono);color:var(--ink);min-height:44px;padding:0 12px;cursor:pointer;white-space:nowrap}
-.facetabs .face:last-child{border-right:0}
-.facetabs .face.on{background:var(--ink);color:var(--white)}
-.facetabs+.card{margin-top:14px}
 /* Your card on top of your profile */
 .mycard{display:flex;flex-direction:column;gap:12px}
 .mycard-head{display:flex;gap:14px;align-items:center;text-align:left}
@@ -426,21 +420,6 @@ li.office{position:relative;padding:6px 0 6px 18px;border-left:var(--line) solid
 .btn.danger{background:var(--white);color:var(--red);border-color:var(--red);display:inline-flex;align-items:center}
 h2.first{margin-top:0}
 .card h2.replycount{text-transform:none;letter-spacing:0}
-/* Showing a card full screen */
-.showmode{max-width:480px}
-.showtop{display:flex;align-items:center;justify-content:space-between}
-.showtop .tag{text-align:center}
-.iconspace{width:44px}
-.showcard{display:flex;flex-direction:column;align-items:center;gap:6px;margin:14px 0}
-.showcard .mycard-head{align-self:stretch}
-.showcard .qr{margin:10px auto 0}
-.linkbox{display:flex;align-items:center;border:var(--line) solid var(--ink);margin:0 0 12px}
-.linkbox .url{flex:1;min-width:0;padding:0 10px;font-size:var(--text-note);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.linkbox .copy{display:inline-flex;align-items:center;gap:6px;min-height:44px;border:0;border-left:var(--line) solid var(--ink);background:var(--pink);color:var(--ink);font:700 var(--text-note) var(--mono);padding:0 12px;cursor:pointer;white-space:nowrap}
-.acts{display:flex;gap:8px}
-.acts .act{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:64px;border:var(--line) solid var(--ink);background:var(--white);color:var(--ink);font:700 var(--text-small) var(--mono);cursor:pointer;padding:4px}
-.acts .act:hover{background:var(--grey)}
-@media print{body.showing .showtop,body.showing .facetabs,body.showing .linkbox,body.showing .acts{display:none!important}body.showing .showcard{break-inside:avoid}}
 .card>.headrow:first-child{margin-top:0}
 
 /* Show more under paged lists */
@@ -456,7 +435,6 @@ h2.first{margin-top:0}
 .common .faces .avatar{width:28px;height:28px;font-size:var(--text-label);margin-left:-8px;border-width:var(--line);background:var(--white)}
 .common .faces .avatar:first-child{margin-left:0}
 ul.people li{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:var(--line-thin) solid var(--grey)}
-.showmode > .hint.center{text-align:center;max-width:46ch;margin:14px auto}
 /* Showing an event */
 .showthumb{width:84px;height:105px;object-fit:contain;background:var(--ink);border:var(--line) solid var(--ink);flex:none}
 .headrow .actions{display:flex;gap:8px;align-items:center}
@@ -559,8 +537,6 @@ ul.people li{display:flex;gap:10px;align-items:center;padding:8px 0;border-botto
 /* in the app: the same block at the top of an event */
 .card.withlook{padding-top:0;overflow:hidden}
 .card.withlook>.evlook{margin:0 -22px 18px}
-.showlook{width:84px;flex:none;border:var(--line) solid var(--ink);line-height:0}
-.showlook canvas,.showlook img{display:block;width:100%;height:auto}
 /* the Look section of the event and series forms */
 .lookbox{border:var(--line) solid var(--ink);padding:14px;margin:8px 0 16px}
 .lookbox h2{margin:0 0 6px;font-size:var(--text-head)}
@@ -767,7 +743,6 @@ dialog.setdlg.persondlg.ask .btns{border-top:0;margin-top:6px}
 .byline{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:10px}
 .byline.small{display:flex}
 .evpage .evlook{margin:16px 0}
-.linkbox{min-height:44px}
 .event .pill,.event .pills{align-self:flex-start}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
 .legend>*{white-space:nowrap}
@@ -1563,7 +1538,6 @@ dialog.setdlg .warn{margin-top:10px}
 .notsaved{margin:4px 0;color:var(--red);font-size:var(--text-small)}
 .switchrow:has(+.notsaved){border-bottom:0;padding-bottom:0}
 .switchrow+.notsaved{margin:0;padding:4px 0 11px;border-bottom:var(--line-thin) solid var(--grey)}
-.scanline{margin:8px 0 0;font-size:var(--text-note);text-align:center}
 /* blocking a person (new-look 58 part 2) */
 .blockbox .btns{gap:8px;margin-top:12px}
 .hint.blocklater{font-size:var(--text-small)}
@@ -1630,3 +1604,64 @@ dialog.setdlg.persondlg.holddlg .btns .btn{min-height:44px;font-size:var(--text)
 .holdask textarea{display:block;width:100%;border:var(--line) solid var(--ink);padding:10px 12px;font:var(--text)/1.5 var(--mono);color:var(--ink);background:var(--white);border-radius:var(--corner);resize:vertical}
 .holdask textarea+.hint{margin-top:8px}.reportend .btn[aria-disabled=true]{opacity:.45}
 @media (max-width:699px){dialog.setdlg.persondlg.holddlg{margin:90px auto auto;padding:20px 18px}.holdask textarea{font-size:var(--text-field)}}   /* 16px: an iPhone zooms in on a field with smaller words */
+/* showing a card: yours, an event's, a business's, one passed on (new-look 04). The whole screen on a phone, a pop-up on a computer */
+main.showmode{max-width:480px;padding:14px 16px 24px}
+.showtop{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.showmode .showname{margin:0;padding:0;border:0;text-transform:none;letter-spacing:0;min-width:0;font:700 var(--text)/1.5 var(--mono);overflow-wrap:anywhere}
+.showmode .card{margin:16px 0 0;padding:18px 16px}
+.showcard .mycard-head{align-items:center}
+.showcard .mycard-head .avatar.lg,.showcard .mycard-head .logo.lg{width:68px;height:68px;font-size:var(--text-head)}
+.showcard .profname{font:900 24px/1.15 var(--head)}
+.showcard .handle{margin:0}
+.showcard .mycard-id .typed{font-size:var(--text)}
+.showcard .mycard-id .hint{font-size:var(--text-small)}
+.showlook{width:68px;flex:none;border:var(--line) solid var(--ink);line-height:0}
+.showlook canvas,.showlook img{display:block;width:100%;height:auto}
+.showcard .qr{width:230px!important;height:230px!important;margin:16px auto 0;padding:5px}   /* over the size the QR library writes on it */
+.scanline{margin:8px 0 0;font-size:var(--text-note);text-align:center}
+.showmode>.hint.center{text-align:center;max-width:46ch;margin:14px auto 0}
+/* which card: two tabs */
+.facetabs{display:flex;border:var(--line) solid var(--ink)}
+.facetabs .face{position:relative;flex:1 1 0;min-width:0;justify-content:center;border:0;border-right:var(--line) solid var(--ink);padding:9px 6px;font-weight:400;line-height:1.2}
+.facetabs .face:last-child{flex-grow:1.4;border-right:0}
+.facetabs .face>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.facetabs .face::after,.acts .act::after{content:'';position:absolute;inset:-6px 0}   /* room for a finger */
+/* or a list that folds away */
+.facepick{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:48px;border:var(--line) solid var(--ink);background:var(--white);color:var(--ink);padding:6px 12px;font:700 var(--text)/1.5 var(--mono);text-align:left;cursor:pointer}
+.facepick>span{min-width:0;overflow-wrap:anywhere}
+.facepick .addr{display:inline-block;max-width:100%}
+.facepick .icon{flex:none}
+.facepick[aria-expanded=true] .icon{transform:rotate(180deg)}
+.facelist{border:var(--line) solid var(--ink);border-top:0}
+.facelist[hidden]{display:none}
+.facelist .face{display:flex;width:100%;gap:10px;min-height:46px;border:0;border-bottom:var(--line-thin) solid var(--grey-line);padding:5px 12px;font-weight:400;text-align:left}
+.facelist .face:last-child{border-bottom:0}
+.facelist .avatar,.facelist .logo{width:26px;height:26px;padding:0;border-width:var(--line-small);font-size:var(--text-label)}
+.facelist .cardname{min-width:0;flex:1;line-height:1.2}
+.facelist .nm{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.facelist .hint{display:block;font-size:var(--text-small);overflow-wrap:anywhere}
+.facelist .face.on .hint{color:var(--grey-line)}
+/* the link, and what to do with it */
+.linkbox{display:flex;align-items:stretch;border:var(--line) solid var(--ink);margin:16px 0 0}
+.linkbox .url{flex:1;min-width:0;align-self:center;padding:0 10px;font-size:var(--text-note);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.linkbox .copy{flex:none;border:0;border-left:var(--line) solid var(--ink);background:var(--pink);color:var(--ink);font:700 var(--text-note)/1.2 var(--mono);padding:10px 16px;cursor:pointer;white-space:nowrap}
+.linkbox .copy:hover{background:var(--picked)}
+.acts{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin-top:10px}
+.acts .act{position:relative;justify-content:center;gap:6px;padding:6px 1px;line-height:1.2}
+@media (min-width:900px){
+  .showcard .qr{width:260px!important;height:260px!important}
+  .facetabs{display:inline-flex;max-width:100%}
+  .facetabs .face,.facetabs .face:last-child{flex:0 1 auto;padding:9px 20px}
+}
+dialog.showdlg{width:520px;max-width:calc(100% - 32px);max-height:calc(100% - 72px);margin:36px auto auto;padding:24px 26px;border:var(--line) solid var(--ink);background:var(--white);color:var(--ink);box-shadow:6px 6px 0 var(--shadow);overflow:auto}
+dialog.showdlg:focus{outline:none}
+dialog.showdlg::backdrop{background:var(--scrim)}
+.showdlg .showmode .showname{font:900 var(--text-head)/1.15 var(--head)}
+body:has(>dialog.showdlg){overflow:hidden}
+@media print{
+  body.showing .showtop,body.showing .facetabs,body.showing .cardfaces,body.showing .linkbox,body.showing .acts,body:has(>dialog.showdlg)>#app{display:none!important}
+  body.showing .showcard{break-inside:avoid}
+  body:has(>dialog.showdlg){overflow:visible}
+  dialog.showdlg{position:static;max-height:none;margin:0 auto;padding:0;border:0;box-shadow:none;overflow:visible}
+  dialog.showdlg::backdrop{display:none}
+}
