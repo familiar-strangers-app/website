@@ -384,6 +384,9 @@ for fn in ('business_contacts_table', 'business_contact_remove', 'business_notes
            'connect_by_card'):   # new-look 120: only apps opened before a scan asked still call it, with these arguments
     calls.add((fn, None, False))
 calls.add(('connect_by_card', ('p_face', 'p_handle', 'p_tag', 'p_token'), False))
+# the inbox (new-look 106 part 1), by hand until its page calls it (part 2)
+for fn, names in (('inbox_page', 'p_before p_before_id p_for p_limit p_tab p_types'), ('inbox_count', ''), ('inbox_read', 'p_id'), ('inbox_done', 'p_id p_on'), ('inbox_welcome', '')):
+    calls.add((fn, tuple(names.split()), False))
 
 # the join form: one insert into signups, signed out. Its code is in docs/join.js since review-fixes 37 (the page's policy
 # runs no inline script); before that, inline in docs/join.html, which an older tree (--from, --diff, SMOKE_SRC) still has.
@@ -747,6 +750,33 @@ perform public.board_reply_create(cn, 'Zzsmoke @[Cal](m:' || c || ')');
 {BACK}
 if (select count(*) from public.board_replies where post_id = cn) = 2 then ok := ok + 1; else bad := bad || ' | board_reply_create: the replies of someone blocked are not kept'; end if;
 if not exists (select 1 from public.notifications where profile_id = c and post_id = cn) then ok := ok + 1; else bad := bad || ' | a notice of a reply by someone blocked'; end if;""")
+# the inbox (new-look 106 part 1): Cal's welcome, made once, read, Done and put back. Dov can't mark it, and doesn't see it
+step('the inbox', f"""{as_('cl_c')}
+if public.inbox_welcome() = '{{"made": true}}' and public.inbox_welcome() = '{{"made": false}}' then ok := ok + 1; else bad := bad || ' | inbox_welcome: not once'; end if;
+j := public.inbox_page(p_tab => 'priority', p_types => '{{other}}', p_for => c, p_before => null, p_before_id => null, p_limit => 5) -> 'rows' -> 0;
+if j ->> 'kind' = 'inbox_welcome' and not (j ->> 'read')::boolean and not (j ->> 'done')::boolean then ok := ok + 1; else bad := bad || ' | inbox_page: the welcome is not there'; end if;
+{as_('cl_d')}
+if public.inbox_read(p_id => (j ->> 'id')::bigint) ->> 'found' = 'false' and public.inbox_done(p_id => (j ->> 'id')::bigint, p_on => true) ->> 'found' = 'false'
+   and not exists (select 1 from jsonb_array_elements(public.inbox_page('everything', p_limit => 100) -> 'rows') x(v) where x.v ->> 'id' = j ->> 'id') then ok := ok + 1;
+else bad := bad || ' | can\'\'t: read or mark someone else\'\'s message'; end if;
+{as_('cl_c')}
+if (public.inbox_page('priority') -> 'rows' -> 0) = j then ok := ok + 1; else bad := bad || ' | someone else marked a message'; end if;
+n := (public.inbox_count() ->> 'unread')::int;
+if (public.inbox_read((j ->> 'id')::bigint) ->> 'unread')::int = n - 1 then ok := ok + 1; else bad := bad || ' | inbox_read: the number did not fall by one'; end if;
+perform public.inbox_done((j ->> 'id')::bigint, true);
+if public.inbox_page('done') -> 'rows' -> 0 ->> 'id' = j ->> 'id' then ok := ok + 1; else bad := bad || ' | inbox_done: not in Done'; end if;
+perform public.inbox_done((j ->> 'id')::bigint, false);
+if (public.inbox_page('priority') -> 'rows' -> 0) = j || '{{"read": true}}' and jsonb_array_length(public.inbox_page('done') -> 'rows') = 0 then ok := ok + 1; else bad := bad || ' | inbox_done: put back, not as it stood'; end if;""")
+for call in ('inbox_page()', 'inbox_count()', 'inbox_read(1)', 'inbox_done(1)', 'inbox_welcome()'):
+    cant(f"call {call.split('(')[0]} (a stranger)", 'anon', f"perform public.{call};\nn := 1;")
+for what, sql in (('read the messages', 'select count(*) into n from public.notifications;\nn := 1;'), ('change a message', "update public.notifications set seen_at = now();\nn := 1;"),
+                  ("read a business's inbox", 'select count(*) into n from public.business_inbox;\nn := 1;'), ('read the kinds of message', 'select count(*) into n from private.message_kinds;\nn := 1;'),
+                  ('make a message', "perform private.message_make('inbox_welcome', p_to => d);\nn := 1;"),
+                  ('settle a message', "perform private.message_settled('board_request', gen_random_uuid());\nn := 1;"),
+                  ('close a message', "perform private.message_gone('board_request', gen_random_uuid());\nn := 1;"),
+                  ("count someone's messages", 'n := private.inbox_unread(d) + 1;')):
+    for who, whom in (('anon', 'a stranger'), ('cl_c', 'a member')):
+        cant(f'{what} ({whom})', who, sql)
 w_insert('business_follows', 'cl_m', kind='upsert', conflict='business_id, profile_id',
          vals={'business_id': 'bb', 'profile_id': 'm', 'event_invites': 'true', 'news': 'false', 'jobs': 'false', 'creative': 'false'})
 w_update('business_follows', 'cl_m', 'business_id = bb and profile_id = m')
