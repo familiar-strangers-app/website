@@ -190,7 +190,7 @@ function addressMember(email) {
   if (!e) return null;
   return u && low(u.email) === e ? u.id : ((S.tables.work_emails || []).find(w => low(w.email) === e) || {}).profile_id || null;
 }
-// ...and found by email, as private.found_by_email answers (20261231100002_find_three_choices.sql): the switch is on, and the
+// ...and found by email, as private.found_by_email answers (20261231030746_find_three_choices.sql): the switch is on, and the
 // choice isn't "Nobody"
 function foundByEmail(email) {
   const id = addressMember(email), p = id && (S.tables.profiles || []).find(x => x.id === id);
