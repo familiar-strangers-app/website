@@ -143,7 +143,7 @@ function q(table) {
       // window.__upsertFail = { table: true } (or a number: the next n) refuses the save: it was sent, and nothing is stored
       if (hangs(window.__upsertFail, table)) { (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: { message: 'network' } }); }
       const a = Array.isArray(r) ? r : [r], T = (S.tables[table] = S.tables[table] || []);
-      a.forEach(x => { const old = x && x.id != null && T.find(y => y.id === x.id); if (old) Object.assign(old, x); else T.push(x); });   // by id, as the database does
+      a.forEach(x => { const old = x && x.id != null && T.find(y => y.id === x.id); if (old) Object.assign(old, x, table === 'profile_private' && old.birth_year ? { birth_day: old.birth_day, birth_month: old.birth_month, birth_year: old.birth_year } : null); else T.push(x); });   // by id, as the database does; a date of birth with its year stays (birth_date_lock)
       (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: null }); }, delete() { del = { table, op: 'delete', where: {} }; del.r = del.where; (window.__writes = window.__writes || []).push(del);
       if (window.__failNextDelete) { window.__failNextDelete = false; err = { message: 'network' }; }   // the next delete fails, once
       return api; },

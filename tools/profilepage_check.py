@@ -2,10 +2,11 @@
 #  - closed: each way with its card mark (the per-way switch, else the older one), the birthday and who sees it, being found,
 #    the foot link; one box, in two columns on a computer
 #  - one section open at a time, the other buttons off; Cancel drops, leaving asks, focus goes back to the button
+#  - LinkedIn and its switch: whichever save fails, the card shows no more than was asked; another device's change stays
 #  - ways: what is sent, one switch per way and per work email, the empty boxes, the errors, a failure at either table, and
 #    another tab's save kept
 #  - birthday: all three boxes or none, a date that can't be, the question under 18, the lock
-#  - the page "You": its seven columns and nothing else, its errors, the photo's words
+#  - the page "You": read again on opening, only what changed is sent, its errors, the photo's words
 #  - each section is saved in turn and everything else is read back as it was
 #  - the old address opens the profile; Settings opens at Privacy
 # Usage: python3 tools/profilepage_check.py [390|1280]      (FS_SHOTS=<folder> also takes pictures)
@@ -124,13 +125,50 @@ with sync_playwright() as p:
         check(W, failed and pg.locator('.editp input[name=telegram]').input_value() == '@timtele', 'a failure at the second table', [alert(pg), sent(pg, 'profile_private')])
         shot(pg, W, 'Profileedit-failed')
         pg.evaluate("""() => { const r = window.__MOCK.tables.profile_private[0]; r.channels = { ...r.channels, whatsapp: 'fromtab2' }; r.card_shows = { ...r.card_shows, signal: false }; }""")
-        n = len(sent(pg, 'profiles')); save(pg)
+        n = len(sent(pg, 'profiles')); check(W, n == 0, 'LinkedIn went before the private details'); save(pg)
         check(W, pg.locator('.editp').count() == 0 and pg.locator('.flash').last.inner_text() == 'Saved', 'the second Save', alert(pg))
         check(W, sent(pg, 'profiles')[-1] == {'linkedin': 'https://linkedin.com/in/tb'} and len(sent(pg, 'profiles')) == n + 1, 'the LinkedIn save', sent(pg, 'profiles'))
         last = sent(pg, 'profile_private')[-1]
         check(W, last == {'id': 'u1', 'channels': {'instagram': 'icecreambuzzz', 'signal': 'timbern.83', 'whatsapp': 'fromtab2', 'telegram': 'timtele'},
               'card_shows': {'email': True, 'work_email': False, 'channels': True, 'later': 'kept', 'instagram': False, 'signal': False, 'whatsapp': False, 'telegram': False, 'linkedin': True, 'work_emails': {'w1': True}}}, 'what Ways sends', last)
         check(W, ['Telegram', 'timtele', off] in [[x if x != 'TELEGRAM' else 'Telegram' for x in r] for r in lines(pg)], 'the closed list after a save', lines(pg))
+        ctx.close()
+
+        # LinkedIn and its switch are in two tables. Whichever save fails, the card never shows more than was asked: added
+        # with its switch off, a hidden one replaced by one that shows, one added to show
+        A, B = 'https://linkedin.com/in/a', 'https://linkedin.com/in/b'
+        for what, had, shows, new, on in (('added, off', None, {}, B, False), ('added, on', None, {}, B, True), ('a hidden one replaced, on', A, {'linkedin': False}, B, True), ('a shown one replaced, off', A, {}, B, False)):
+            for broken in ('private', 'profile', 'private again'):
+                ctx, pg = open_page(W, me={'linkedin': had}, priv={**PRIV, 'card_shows': {'email': False, 'channels': True, **shows}})
+                edit(pg, 'ways')
+                if not had: pg.get_by_role('button', name='Add a way to reach you').click()
+                pg.locator('.editp input[name=linkedin]').fill(new)
+                if pg.locator('.editp input[name=on_linkedin]').is_checked() != on: pg.locator('label.wayswitch:has(input[name=on_linkedin])').click()
+                wrote = "(t => (window.__writes || []).filter(w => w.table === t).length)"
+                if broken == 'private': pg.evaluate("window.__upsertFail = { profile_private: true }")
+                if broken == 'profile': pg.evaluate("Object.defineProperty(window, '__tableFail', { configurable: true, get: () => " + wrote + "('profiles') ? { profiles: true } : {} })")
+                if broken == 'private again': pg.evaluate("Object.defineProperty(window, '__upsertFail', { configurable: true, get: () => " + wrote + "('profile_private') ? { profile_private: true } : {} })")
+                save(pg); pg.wait_for_timeout(300)
+                url, s = stored(pg, 'profiles')[0]['linkedin'], stored(pg, 'profile_private')[0]['card_shows']
+                seen = url if url and s.get('linkedin') is not False else None
+                check(W, seen in (None, new if on else None, had if shows.get('linkedin') is not False else None), f'LinkedIn {what}, the {broken} save fails: the card shows {seen}', [url, s])
+                pg.evaluate("for (const k of ['__tableFail', '__upsertFail']) { delete window[k]; window[k] = {}; }")
+                if pg.locator('.editp').count(): save(pg); pg.wait_for_timeout(300)
+                url, s = stored(pg, 'profiles')[0]['linkedin'], stored(pg, 'profile_private')[0]['card_shows']
+                check(W, url == new and s.get('linkedin') is on and pg.locator('.editp').count() == 0, f'LinkedIn {what}, the {broken} save failed, saved again', [url, s])
+                ctx.close()
+        # added or changed on another device since the app opened: the section shows what is stored, and only what's changed here changes
+        ctx, pg = open_page(W, me={'linkedin': None}, priv={**PRIV, 'card_shows': {'channels': True}})
+        pg.evaluate("a => { const T = window.__MOCK.tables; T.profiles[0].linkedin = a; T.profile_private[0].card_shows = { channels: true, linkedin: true }; }", A)
+        edit(pg, 'ways')
+        check(W, pg.locator('.editp input[name=linkedin]').input_value() == A and pg.locator('.editp input[name=on_linkedin]').is_checked(), 'the section opens without the LinkedIn added on another device')
+        pg.evaluate("a => { window.__MOCK.tables.profiles[0].linkedin = a; }", B)
+        pg.locator('.editp input[name=signal]').fill('new.2'); save(pg)
+        check(W, stored(pg, 'profile_private')[0]['card_shows'].get('linkedin') is True and stored(pg, 'profile_private')[0]['channels']['signal'] == 'new.2' and stored(pg, 'profiles')[0]['linkedin'] == B and sent(pg, 'profiles') == [], 'changing Signal alone', [stored(pg, 'profile_private')[0], sent(pg, 'profiles')])
+        ctx.close()
+        # LinkedIn that can't be read is not "none"
+        ctx, pg = open_page(W); pg.evaluate("window.__readFail = { profiles: true }"); edit(pg, 'ways'); wait(pg, 500)
+        check(W, pg.locator('.editp button[type=submit]').count() == 0 and "Couldn't connect" in pg.locator('.editp').inner_text(), 'the section opens without the profile')
         ctx.close()
 
         # LinkedIn with or without https:// and www.: the full address is stored. The one already there, typed short, is no change
@@ -209,6 +247,13 @@ with sync_playwright() as p:
         pg.locator('.editp').get_by_text('Close', exact=True).click(); wait(pg); check(W, pg.locator('.editp').count() == 0, 'Close')
         ctx.close()
 
+        # the birthday cleared here, saved with its year in another tab meanwhile: it isn't cleared, so not "Saved" but the lock
+        ctx, pg = open_page(W, path='#/profile/birthday')
+        pg.locator('input[name=birth_day]').fill(''); pg.locator('select[name=birth_month]').select_option('')
+        pg.evaluate("Object.assign(window.__MOCK.tables.profile_private[0], { birth_day: 4, birth_month: 6, birth_year: 1987 })"); save(pg)
+        check(W, pg.locator('.flash', has_text='Saved').count() == 0 and pg.locator('.editp').count() == 1 and '4 June 1987' in pg.locator('.editp').inner_text(), 'clearing a birthday that was just locked', pg.locator('#birthday').inner_text())
+        ctx.close()
+
         # over 18: no question. The year saved in another tab meanwhile: the lock shows
         ctx, pg = open_page(W, path='#/profile/birthday')
         check(W, pg.locator('.editp input[name=birth_day]').input_value() == '3' and pg.locator('select[name=birth_month]').input_value() == '5', '#/profile/birthday opens the section')
@@ -240,8 +285,27 @@ with sync_playwright() as p:
         check(W, pg.url.endswith('#/profile/name') and pg.locator('h1').inner_text() == 'You', 'the top Edit')
         shot(pg, W, 'Profilename')
         pg.locator('input[name=city]').fill(''); pg.locator('input[name=roles]').fill('Producer'); save(pg); wait(pg, 400)
-        check(W, sent(pg, 'profiles')[-1] == {'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern', 'aka': 'Tim from DISCO', 'roles': 'Producer', 'company': 'Box Brats', 'city': None}, 'what "You" sends', sent(pg, 'profiles')[-1])
+        check(W, sent(pg, 'profiles')[-1] == {'roles': 'Producer', 'city': None}, 'what "You" sends', sent(pg, 'profiles')[-1])
         same('"You"', 'profiles', ['city', 'roles']); check(W, pg.url.endswith('#/profile') and 'Producer · Box Brats' in pg.locator('main').inner_text(), 'back on the profile', pg.url)
+        ctx.close()
+
+        # "You" after another device changed some of it: what's stored is what shows, and only what's changed here is sent
+        ctx, pg = open_page(W)
+        pg.evaluate("Object.assign(window.__MOCK.tables.profiles[0], { handle: 'newhandle', roles: 'DJ', company: 'Koze' })")
+        pg.locator('#you-edit').click(); wait(pg, 500)
+        check(W, [pg.locator(f'input[name={k}]').input_value() for k in ('handle', 'roles', 'company')] == ['newhandle', 'DJ', 'Koze'], '"You" fills from an old copy')
+        pg.evaluate("Object.assign(window.__MOCK.tables.profiles[0], { handle: 'newer', aka: 'T' })")
+        pg.locator('input[name=city]').fill('Lima'); save(pg); wait(pg, 400)
+        p1 = stored(pg, 'profiles')[0]
+        check(W, sent(pg, 'profiles') == [{'city': 'Lima'}] and [p1[k] for k in ('handle', 'aka', 'roles', 'company', 'city')] == ['newer', 'T', 'DJ', 'Koze', 'Lima'], 'changing the city alone', [sent(pg, 'profiles'), p1])
+        n = len(sent(pg, 'profiles')); pg.locator('#you-edit').click(); wait(pg, 500); save(pg); wait(pg, 400)
+        check(W, len(sent(pg, 'profiles')) == n and pg.url.endswith('#/profile'), 'Save with nothing changed', sent(pg, 'profiles')[n:])
+        # it can't be read: no form over an old copy; Try again
+        pg.evaluate("window.__readFail = { profiles: true }"); pg.locator('#you-edit').click(); wait(pg, 700)
+        check(W, pg.locator('main form').count() == 0 and "Couldn't connect" in pg.locator('main').inner_text(), '"You" opens without the profile')
+        pg.evaluate("window.__readFail = {}"); retry = pg.get_by_role('button', name='Try again')
+        if retry.count(): retry.click(); wait(pg, 500)
+        check(W, pg.locator('input[name=city]').count() == 1 and pg.locator('input[name=city]').input_value() == 'Lima', '"You", Try again')
         ctx.close()
 
         # "You": the handle's errors, a failed save, the photo's words, leaving
