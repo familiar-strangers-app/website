@@ -4,11 +4,12 @@
 -- deleted).
 -- Covered: the ten kinds registered, transactional; driven through the real functions a member's action calls: a board
 -- reply (and its fold), a member mention, a business mention, a News wire claim, a holiday ending, the cover tick. Ord
--- gets each notice as before, Del none, nothing raises. The guard: every function whose source writes notifications
--- asks the check or is in a short named list (and a throwaway writer that asks nothing is named); every kind literal
--- passed to private.notify is registered. The second run changes nothing.
+-- gets each notice as before, Del none, nothing raises. The guard (new-look 106 part 1): one writer, private.message_make,
+-- makes every row of notifications and business_inbox; every other function that changes one is in a short named list; every
+-- kind passed to it or to private.notify is registered. A new function that marks messages adds its name to that list.
+-- The migration isn't run a second time: the writers it patched were made again by inbox_store, whose test runs that twice.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
--- declare: wri uuid; ord uuid; del uuid; biz uuid; bd uuid; post uuid; snd uuid; j jsonb; n int; i int; x text; src text; offenders text[]; kinds text[]; calls int; lits int; cur date; f date; tick_at timestamptz; md5s text[]; md5s2 text[]; new_kinds text[] := array['board_reply', 'board_mention', 'board_approved', 'board_invite', 'board_answer', 'board_report', 'board_request', 'business_mention', 'business_claim', 'holiday_over']; allowed text[] := array['public.board_post', 'public.notifications_seen', 'public.team_invite_answer', 'public.team_invite_withdraw', 'private.team_invites_expire']; changed text[] := array['private.notify(uuid,text,uuid,uuid,uuid)', 'private.board_record_mentions(text,uuid,uuid,uuid)', 'private.wire_claim_to_inbox(uuid)', 'private.holiday_notes_due()'];
+-- declare: wri uuid; ord uuid; del uuid; biz uuid; bd uuid; post uuid; snd uuid; j jsonb; n int; i int; x text; src text; offenders text[]; kinds text[]; calls int; lits int; cur date; f date; tick_at timestamptz; new_kinds text[] := array['board_reply', 'board_mention', 'board_approved', 'board_invite', 'board_answer', 'board_report', 'board_request', 'business_mention', 'business_claim', 'holiday_over']; allowed text[] := array['public.board_post', 'public.notifications_seen', 'public.team_invite_answer', 'public.team_invite_withdraw', 'private.team_invites_expire', 'public.business_inbox_handle', 'public.wire_claim_answer', 'private.make_former_member'];
 
   perform set_config('request.jwt.claims', '{}', true);
   wri := pg_temp.test_member('zz58.wri', 'Wri');
@@ -118,32 +119,51 @@
     then ok := ok + 1; else problems := problems || 'an admin being deleted got the cover notice'::text; end if;
   exception when others then problems := problems || ('cover tick: ' || sqlerrm); end;
 
-  -- D. the guard, built from pg_proc (comments left out): every function whose source inserts, updates or deletes
-  --    notifications names private.may_send( or private.send_verdict(, or is in the named list: board_post,
-  --    notifications_seen and team_invite_answer only mark notices seen; team_invite_withdraw and team_invites_expire
-  --    only remove a team invite's notice. Run once as the database is, then with a throwaway writer that asks nothing,
-  --    which it must name.
+  -- D. the guard, built from pg_proc (comments left out). Only private.message_make makes a row in either inbox table, and
+  --    it asks the check. A function that changes or removes one is in the named list: board_post, notifications_seen and
+  --    team_invite_answer mark messages; team_invite_withdraw and team_invites_expire remove a team invite's;
+  --    business_inbox_handle and wire_claim_answer mark a business's item; make_former_member takes a leaving member's name
+  --    and address out of items. Run as the database is, then with three throwaway functions, which it must name.
   begin
     for i in 1 .. 2 loop
       if i = 2 then
         execute $rogue$create function public.zz58_rogue(p uuid) returns void language sql as $f$
-          insert into public.notifications (profile_id, kind) values (p, 'board_reply'); $f$$rogue$;
+          insert into public.notifications (profile_id, kind) select p, 'board_reply' where private.may_send(p, null, null, null, 'board_reply', 'app'); $f$$rogue$;
+        execute $rogue$create function public.zz58_rogue_b(p uuid) returns void language sql as $f$
+          insert into public.business_inbox (business_id, kind) values (p, 'wire_note'); $f$$rogue$;
+        execute $rogue$create function public.zz58_rogue_c(p uuid) returns void language sql as $f$
+          update public.notifications set seen_at = now() where profile_id = p; $f$$rogue$;
       end if;
       select array_agg(fn order by fn) into offenders from (
         select s.nspname || '.' || p.proname as fn, regexp_replace(p.prosrc, '--[^\n]*', '', 'g') as src
         from pg_proc p join pg_namespace s on s.oid = p.pronamespace
         where s.nspname not in ('pg_catalog', 'information_schema') and s.nspname not like 'pg_temp%' and s.nspname not like 'pg_toast%') q
-      where q.src ~* '(insert\s+into|update|delete\s+from)\s+(public\.)?notifications\M'
-        and position('private.may_send(' in q.src) = 0 and position('private.send_verdict(' in q.src) = 0
-        and not (q.fn = any (allowed));
+      where (q.src ~* '(insert|merge)\s+into\s+(only\s+)?("?public"?\.)?"?(notifications|business_inbox)\M' and q.fn <> 'private.message_make')
+         or (q.src ~* '(update|delete\s+from)\s+(only\s+)?("?public"?\.)?"?(notifications|business_inbox)\M' and q.fn <> 'private.message_make' and not (q.fn = any (allowed)));
       if i = 1 then
-        if offenders is null then ok := ok + 1; else problems := problems || ('writers of notifications that ask no check: ' || array_to_string(offenders, ', '))::text; end if;
-      else
-        if offenders is not null and 'public.zz58_rogue' = any (offenders) then ok := ok + 1;
-        else problems := problems || 'the guard did not name a writer that asks no check'::text; end if;
-      end if;
-    end loop;   -- the throwaway writer goes with the rolled-back block
+        if offenders is null then ok := ok + 1; else problems := problems || ('writers of an inbox table outside the one writer: ' || array_to_string(offenders, ', '))::text; end if;
+      elsif offenders @> array['public.zz58_rogue', 'public.zz58_rogue_b', 'public.zz58_rogue_c'] then ok := ok + 1;
+      else problems := problems || 'the guard did not name every throwaway writer'::text; end if;
+    end loop;   -- the throwaway functions go with the rolled-back block
+    src := regexp_replace((select prosrc from pg_proc where proname = 'message_make' and pronamespace = 'private'::regnamespace), '--[^\n]*', '', 'g');
+    n := position('insert into public.business_inbox' in src);
+    if position('private.may_send(p_to_business' in src) between 1 and n and position('private.send_verdict(p_to,' in src) between 1 and position('insert into public.notifications' in src)
+       and position('private.send_verdict(p_to,' in src) < position('update public.notifications' in src)
+    then ok := ok + 1; else problems := problems || 'the one writer writes before it asks the check'::text; end if;
   exception when others then problems := problems || ('guard: ' || sqlerrm); end;
+
+  -- D. every call of the one writer names its kind first, as a literal (private.notify passes its own on), and each has a place
+  begin
+    select string_agg(q.fn, ', ') into x from (select s.nspname || '.' || p.proname as fn, regexp_replace(p.prosrc, '--[^\n]*', '', 'g') as src
+          from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname in ('public', 'private')) q
+    where q.fn <> 'private.notify'
+      and (select count(*) from regexp_matches(q.src, 'message_make\s*\(', 'g')) <> (select count(*) from regexp_matches(q.src, 'message_make\(\s*''[a-z_]+''', 'g'));
+    select concat_ws('; ', x, string_agg(distinct m[1], ', ')) into x
+    from pg_proc p, lateral regexp_matches(p.prosrc, 'message_make\(\s*''([a-z_]+)''', 'g') m
+    where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+      and not exists (select 1 from private.message_kinds k where k.kind = m[1] and k.place is not null and k.filter_type is not null);
+    if x = '' then ok := ok + 1; else problems := problems || ('calls of the one writer with no literal kind, or one with no place: ' || x); end if;
+  exception when others then problems := problems || ('kinds of the one writer: ' || sqlerrm); end;
 
   -- D. every call of private.notify passes its kind as a literal, and every such kind is registered
   begin
@@ -162,14 +182,3 @@
     if offenders is null and cardinality(kinds) >= 7 then ok := ok + 1;
     else problems := problems || ('kinds passed to notify and not registered: ' || coalesce(array_to_string(offenders, ', '), 'none') || ' (read ' || coalesce(cardinality(kinds), 0) || ')')::text; end if;
   exception when others then problems := problems || ('notify kinds: ' || sqlerrm); end;
-
-  -- F. the migration a second time: no function patched again, one row per kind
-  begin
-    select array_agg(md5(pg_get_functiondef(to_regprocedure(c))) order by c) into md5s from unnest(changed) c;
--- migration again
-    select array_agg(md5(pg_get_functiondef(to_regprocedure(c))) order by c) into md5s2 from unnest(changed) c;
-    if md5s = md5s2 and (select count(*) from private.message_kinds where kind = any (new_kinds)) = cardinality(new_kinds)
-    then ok := ok + 1; else problems := problems || 'the second run patched a function again, or doubled a kind'::text; end if;
-  exception when others then problems := problems || ('second run: ' || sqlerrm); end;
-
-  perform set_config('request.jwt.claims', '{}', true);
