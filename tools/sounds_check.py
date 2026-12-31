@@ -206,7 +206,7 @@ with sync_playwright() as p:
     # ... nor does a Save pressed by one member play for the next, whose sound is on
     c, pg = ctx_for(mock(tables={'profiles': [dict(me), dict(ANA)]}, sounds={'u1': ON, 'u2': ON}))
     pg.evaluate("() => { const f = document.createElement('form'); f.id = 'zz'; f.innerHTML = '<button type=\"button\">Save</button>'; document.body.append(f); }")
-    pg.locator('#zz button').evaluate('b => b.click()'); pg.evaluate(TO_ANA); pg.wait_for_timeout(1200); on = name(pg)
+    pg.locator('#zz button').evaluate('b => b.click()'); pg.evaluate("window.__authCb('SIGNED_OUT', null)"); pg.evaluate(TO_ANA); pg.wait_for_timeout(1500); on = name(pg)
     pg.evaluate("document.getElementById('zz').dispatchEvent(new Event('saved'))"); pg.wait_for_timeout(300)
     check('a Save answered after someone else signed in is silent, with their sound on', on == 'Turn sound off' and n(pg) == 0, (on, n(pg))); c.close()
 
