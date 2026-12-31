@@ -261,7 +261,7 @@ export function vcard(p) {
   if (p.company) lines.push(`ORG:${esc(p.company)}`);
   if (p.roles) lines.push(`TITLE:${esc(p.roles)}`);
   if (p.email) lines.push(`EMAIL;TYPE=HOME:${esc(p.email)}`);
-  if (p.work_email) lines.push(`EMAIL;TYPE=WORK:${esc(p.work_email)}`);
+  for (const v of new Set([p.work_email, ...(p.work_emails || []).map(w => w.email)].filter(Boolean))) lines.push(`EMAIL;TYPE=WORK:${esc(v)}`);
   if (p.city) lines.push(`ADR;TYPE=HOME:;;;${esc(p.city)};;;`);
   if (safeUrl(p.linkedin)) lines.push(`URL:${esc(safeUrl(p.linkedin))}`);
   for (const k of CHANNELS) {

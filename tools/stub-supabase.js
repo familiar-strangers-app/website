@@ -161,10 +161,11 @@ function q(table) {
       (window.__writes = window.__writes || []).push({ table, op: 'update', r }); if (hangs(window.__refuse, table)) { err = { code: '08006', message: 'network' }; return api; } pending = r; if (r && Object.prototype.hasOwnProperty.call(r, 'id')) { window.__badUpdate = table; console.error('update sends id on ' + table); } return api; }, upsert(r) {
       if (table === 'profile_story') return answer(Promise.resolve({ error: storySave(r) }), 'save profile_story');
       // window.__upsertFail = { table: true } (or a number: the next n) refuses the save: it was sent, and nothing is stored
-      if (hangs(window.__upsertFail, table)) { (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: { message: 'network' } }); }
+      if (hangs(window.__upsertFail, table)) { (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return answer(Promise.resolve({ error: { message: 'network' } })); }
       const a = Array.isArray(r) ? r : [r], T = (S.tables[table] = S.tables[table] || []);
-      a.forEach(x => { const old = x && x.id != null && T.find(y => y.id === x.id); if (old) Object.assign(old, x, table === 'profile_private' && old.birth_year ? { birth_day: old.birth_day, birth_month: old.birth_month, birth_year: old.birth_year } : null); else T.push(x); });   // by id, as the database does; a date of birth with its year stays (birth_date_lock)
-      (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: null }); }, delete() { del = { table, op: 'delete', where: {} }; del.r = del.where; (window.__writes = window.__writes || []).push(del);
+      // contact_notes has one row for each owner and contact
+      a.forEach(x => { const old = table === 'contact_notes' ? T.find(y => y.contact === x.contact && (y.owner ?? x.owner) === x.owner) : x && x.id != null && T.find(y => y.id === x.id); if (old) Object.assign(old, x, table === 'profile_private' && old.birth_year ? { birth_day: old.birth_day, birth_month: old.birth_month, birth_year: old.birth_year } : null); else T.push(x); });   // by id, as the database does; a date of birth with its year stays (birth_date_lock)
+      (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return answer(Promise.resolve({ error: null }), 'save ' + table); }, delete() { del = { table, op: 'delete', where: {} }; del.r = del.where; (window.__writes = window.__writes || []).push(del);
       if (window.__failNextDelete) { window.__failNextDelete = false; err = { message: 'network' }; }   // the next delete fails, once
       return api; },
     _go() { if (hung) return never();
@@ -398,8 +399,8 @@ const KNOWN = new Set([
   'common_connections', 'connect_by_card', 'contact_emails', 'contact_tag_set', 'email_choice_set', 'email_choices', 'email_confirm', 'email_stop',
   'event_insights', 'event_invite_people', 'event_invite_stats', 'events_together', 'feedback_notices', 'feedback_notices_seen', 'former_members',
   'guest_invite_view', 'guest_rsvp', 'help_anon_read', 'help_missed', 'introduce', 'invite_clicked', 'invite_opened_in_app', 'invite_to_event', 'log_activity',
-  'member_work', 'my_admin_businesses', 'my_boards', 'my_contact_dates', 'my_email_prefs', 'my_feedback', 'my_invites', 'my_network', 'my_signup',
-  'my_wire_following', 'pass_on_card', 'public_business', 'public_event', 'search_all', 'search_v2', 'send_feedback', 'series_regular_count',
+  'boards_together', 'member_work', 'my_admin_businesses', 'my_boards', 'my_contact_dates', 'my_email_prefs', 'my_feedback', 'my_invites', 'my_network', 'my_signup',
+  'my_wire_following', 'other_roles_of', 'pass_on_card', 'public_business', 'public_event', 'search_all', 'search_v2', 'send_feedback', 'series_regular_count',
   'set_email_kind', 'set_email_snooze', 'set_my_timezone', 'wire_audience_count', 'wire_business_promos', 'wire_claim_answer', 'wire_claim_confirm',
   'wire_claim_not_us', 'wire_claim_page', 'wire_claim_preview', 'wire_claim_start', 'wire_claim_withdraw', 'wire_cover_now', 'wire_disco_answer',
   'wire_event', 'wire_feed', 'wire_follow_set', 'wire_issue', 'wire_my_promos', 'wire_prefs_get', 'wire_prefs_set', 'wire_promo', 'wire_promo_edit',

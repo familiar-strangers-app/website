@@ -54,7 +54,7 @@ export function own(id, words, open) {
 export const mainRole = () => { const m = ctx.main(); return own(m.id, m.words); };
 export const roleOf = p => { const id = p.profile_id || p.id; return id && id === ctx.member() ? mainRole() : p.roles; };
 // a listed role in the middle of a line starts small, unless its first word is all capitals ("DSP pitcher")
-const midLine = r => { const w = say(r); return r.names && /^\p{Lu}\p{Ll}/u.test(w) ? w[0].toLowerCase() + w.slice(1) : w; };
+export const midLine = r => { const w = say(r); return r.names && /^\p{Lu}\p{Ll}/u.test(w) ? w[0].toLowerCase() + w.slice(1) : w; };
 
 // Anything on screen that shows one of the member's roles: drawn again when a role changes or the list arrives
 export function roleSpot(tag, attrs, draw) {
