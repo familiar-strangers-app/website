@@ -61,10 +61,9 @@ with sync_playwright() as p:
     pg.goto(BASE + '/app/#/b/familiarstrangers'); pg.wait_for_timeout(900)
     print('business timeline:', pg.locator('.timeline .tl-item').count())
     pg.goto(BASE + '/app/#/profile/birthday'); pg.wait_for_timeout(900)
-    pg.locator('input[name=birth_day]').fill('12'); pg.locator('select[name=birth_month]').select_option('3')
+    pg.locator('input[name=birth_day]').fill('12'); pg.locator('select[name=birth_month]').select_option('3'); pg.locator('input[name=birth_year]').fill('1988')
     pg.locator('form button[type=submit]').last.click(); pg.wait_for_timeout(900)
-    up = [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'profile_private']
-    print('birthday saved:', bool(up and up[-1].get('birth_day') == 12 and up[-1].get('birth_month') == 3))
-    check('saving a birthday says nothing about the switch', up and 'birthday_shown' not in up[-1], up)
+    up = [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'birthday_save'] + [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'profile_private']
+    check('saving a birthday sends the date and says nothing about the switch', up == [{'p_day': 12, 'p_month': 3, 'p_year': 1988}], up)
     print('errors:', errs)
     b.close()

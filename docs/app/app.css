@@ -1533,7 +1533,7 @@ dialog.setdlg .warn{margin-top:10px}
 .cardmark{flex:none;display:inline-flex;align-items:center;gap:4px;font-size:var(--text-small);color:var(--muted);white-space:nowrap}
 .cardmark.on{color:var(--pink-deep)}
 .wayline .pill,.wayrow .pill{flex:none;max-width:50%;margin:0}
-#ways .editbody>.hint:first-child{margin:4px 0 8px}
+#ways .editbody>.hint:first-child{margin:4px 0 8px}#ways .editbody>.hint+.hint{margin:0 0 8px}
 .wayrow{display:flex;align-items:center;gap:12px;padding:4px 0}.wayrow[hidden]{display:none}
 .wayrow .f{flex:1;min-width:0;margin:0;gap:0}
 .wayfix .wayval{margin-top:4px;font-size:var(--text)}.wayfix .hint{margin:2px 0 0}
@@ -1546,6 +1546,7 @@ a.waywork{color:inherit;text-decoration:none}.waybox{display:block;height:41px;b
 .birth3+.fielderr:not(:empty){margin:8px 0 0}
 .editp .f [aria-invalid=true]{outline:none;border-color:var(--red)}
 dialog.setdlg.persondlg.birthask .saybox{margin-top:12px;padding:12px 14px}
+dialog.setdlg.persondlg.cancelask.birthask .btns{grid-template-columns:1fr 1fr}
 dialog.setdlg.persondlg.birthask .saybox p{margin:2px 0 0}
 #found .label{margin:6px 0 2px;font-size:var(--text-label);font-weight:400}
 #found .findctl .ch{align-items:flex-start;gap:12px;padding:8px 0}#found .findctl .ch input{margin-top:2px}
@@ -1576,8 +1577,17 @@ dialog.setdlg.persondlg.birthask .saybox p{margin:2px 0 0}
   .mypage-main #ways{order:-1}
   #ways>.sechead{margin-top:0}#ways>.editp{margin-top:0}
   .wayval{font-size:var(--text)}
-  .waybiz-wide{display:inline;text-transform:none;letter-spacing:0}.waybiz{display:none}
-  .editp .stay{top:0}
+  .waybiz-wide{display:inline}.waybiz{display:none}
+  .mypage .editp,.mypage .storybox{padding:16px 20px 18px}
+  .titled>.editp{margin:30px 0 0}
+  .editp .stay{top:0;margin:-16px -20px 0;padding:16px 20px 6px}
+  .editp .stay .label{width:72px;margin-left:auto;text-align:center;white-space:nowrap;text-transform:none;letter-spacing:0;font-size:11px}
+  .wayrow{align-items:flex-end;gap:10px;padding:0;margin-top:14px}
+  .hint+.wayrow{margin-top:8px}
+  .wayswitch{width:72px;justify-content:center;margin:0;padding-bottom:4px}
+  .switchrow.wayswitch input{right:14px}
+  #ways .editbody>.btn{margin-top:18px}
+  .birth3{grid-template-columns:48px minmax(0,1fr) 60px}   /* the column is narrow: "septiembre" fits */
   .editp .f input,.editp .f select{font-size:var(--text)}
   .editp .btns .btn:not(.small){font-size:var(--text);padding:10px 16px}
 }

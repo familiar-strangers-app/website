@@ -683,7 +683,8 @@ const wholeUrl = v => { try { return !!safeUrl(v) && !!new URL(v).host; } catch 
 // What's wrong with a way as typed, as a key, or null
 const wayWrong = (way, v) => way !== 'linkedin' ? (looksLikePhone(v) ? 'profile.phone_rejected' : null)
   : /\s/.test(v) ? 'profile.linkedin_space' : v && !wholeUrl(v) ? 'profile.linkedin_web' : null;
-const wayTyped = (way, box) => way === 'linkedin' ? box.value.trim() : cleanHandle(box.value);
+// What's in the box, as it would be saved: a LinkedIn address typed without https:// (as the drawing has it) gets it
+const wayTyped = (way, box) => way === 'linkedin' ? box.value.trim().replace(/^(?=([a-z0-9-]+\.)*linkedin\.com([/?#]|$))/i, 'https://') : cleanHandle(box.value);
 
 function waysSection(edit) {
   const uid = me.id, myEmail = (session.user && session.user.email) || '';
@@ -742,7 +743,7 @@ function waysSection(edit) {
       add.setAttribute('aria-expanded', 'false'); showExtra(false);
       const typed = k => wayTyped(k, boxes[k].box), edited = k => typed(k) !== saved(k);
       return { kids: [
-        h('p', { class: 'hint', i18n: 'profile.switch_note' }),
+        h('p', { class: 'hint', i18n: 'profile.switch_note' }), h('p', { class: 'hint', i18n: 'profile.reach_hint' }),
         row(fixed(t('profile.way_email'), myEmail), email.el),
         workRows.map(([name, w, end], i) => row(fixed(name, w.email, i === workRows.length - 1 ? change() : null), end)),
         CARD_WAYS.filter(k => saved(k)).map(k => boxes[k].el), extra, add],
@@ -785,7 +786,7 @@ function waysSection(edit) {
 }
 
 // ---------- your birthday ----------
-// The day and month can be changed. Once the year is saved, the date can't be (birthday_save, 20261229181725_birth_year.sql):
+// All three boxes, or none. A day and month from before the year was asked for show filled in. Once the year is saved, the date can't be (birthday_save, 20261229181725_birth_year.sql):
 // the section shows it as words. `ageOn`: how old that makes someone today, by the database's day (UTC).
 const monthName = m => new Intl.DateTimeFormat(locale(), { month: 'long' }).format(new Date(2024, m - 1, 1));
 // "3 May" or "3 May 1988", the day first in English, as drawn
@@ -821,34 +822,38 @@ function birthdaySection(edit) {
       const day = num('birth_day', pv.birth_day, 2), year = num('birth_year', '', 4);
       const month = h('select', { name: 'birth_month' }, h('option', { value: '', text: '' }), [...Array(12)].map((_, i) => h('option', { value: String(i + 1), selected: pv.birth_month === i + 1, text: monthName(i + 1) })));
       const wrong = h('p', { class: 'fielderr', id: 'birthday-err', role: 'alert' }), all = [day, month, year];
-      const mark = on => { wrong.textContent = on ? t('profile.birthday_wrong') : ''; all.forEach(b => { if (on) { b.setAttribute('aria-invalid', 'true'); b.setAttribute('aria-describedby', wrong.id + ' birthday-hint'); } else { b.removeAttribute('aria-invalid'); b.setAttribute('aria-describedby', 'birthday-hint'); } }); };
-      mark(false);
-      const bad = { show: () => { mark(true); day.focus(); } };
+      const mark = on => { wrong.textContent = on.length ? t('profile.birthday_wrong') : '';
+        all.forEach(b => { const bad = on.includes(b); if (bad) b.setAttribute('aria-invalid', 'true'); else b.removeAttribute('aria-invalid'); b.setAttribute('aria-describedby', (bad ? wrong.id + ' ' : '') + 'birthday-hint'); }); };
+      mark([]);
+      const bad = (...on) => ({ show: () => { mark(on); on[0].focus(); } });   // the boxes to look at, which go red
       const n = b => { const v = b.value.normalize('NFKC').trim(); return !v ? null : /^\d+$/.test(v) ? Number(v) : NaN; };
       const typed = () => all.map(n);
       const save = async () => {
         const [d, m, y] = typed();
-        if (y == null) {   // no year: the day and month alone, or neither
-          const { error } = await sb.from('profile_private').upsert({ id: uid, birth_day: d, birth_month: m });
+        if (y == null) {   // all three empty (check() lets no half date through): no birthday
+          const { error } = await sb.from('profile_private').upsert({ id: uid, birth_day: null, birth_month: null });
           if (error) return { error };
-          priv = Object.assign(priv || {}, { id: uid, birth_day: d, birth_month: m }); return true;
+          priv = Object.assign(priv || {}, { id: uid, birth_day: null, birth_month: null }); return true;
         }
         const { data: got, error } = await sb.rpc('birthday_save', { p_day: d, p_month: m, p_year: y });
         const state = got && got.state;
         if (state === 'saved') { priv = Object.assign(priv || {}, { id: uid, birth_day: d, birth_month: m, birth_year: y }); return true; }
         if (state === 'locked') return 'again';   // saved from another tab: show the one that's there
-        return ['missing', 'not_a_date', 'out_of_range'].includes(state) ? bad : { error: error || new Error('birthday_save: ' + state) };
+        return state === 'out_of_range' ? bad(year) : ['missing', 'not_a_date'].includes(state) ? bad(day, month) : { error: error || new Error('birthday_save: ' + state) };
       };
       const field3 = (key, box) => h('label', { class: 'f' }, h('span', { i18n: key }), box);
       return { save, kids: [
         h('div', { class: 'birth3' }, field3('profile.birth_day', day), field3('profile.birth_month', month), field3('profile.birth_year', year)), wrong,
         h('p', { class: 'hint', id: 'birthday-hint' }, t('profile.birthday_check') + ' ', note())],
       check: async () => {
-        mark(false);
+        mark([]);
         const [d, m, y] = typed(), none = d == null && m == null && y == null;
         if (none) return true;
-        if (!d || !m || (y != null && !(y >= 1900)) || !realDate(d, m, y == null ? 2024 : y) || (y != null && Date.UTC(y, m - 1, d) > Date.now())) return bad;
-        if (y == null || ageOn(d, m, y) >= 18) return true;
+        const off = [!(d >= 1 && d <= 31) && day, !m && month, !(y >= 1900 && y <= 9999) && year].filter(Boolean);   // empty, or no such number
+        if (off.length) return bad(...off);
+        if (!realDate(d, m, y)) return bad(day, month);
+        if (Date.UTC(y, m - 1, d) > Date.now()) return bad(year);
+        if (ageOn(d, m, y) >= 18) return true;
         let end = 'saved';
         const yes = await under18Dialog(d, m, y, async () => {
           const r = await save();
