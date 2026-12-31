@@ -463,7 +463,6 @@ function roleGiven(a) {
 const otherWords = o => o.words || (roleRows().find(i => i.id === o.role_id) || {}).name_en;
 const myRow = () => S.tables.profiles.find(x => x.id === S.session.user.id);
 const mainRole = g => { Object.assign(myRow(), { roles: g.words, role_id: g.role_id }); S.otherRoles = (S.otherRoles || []).filter(o => roleKey(otherWords(o)) !== roleKey(g.words)); };
-// Paged functions, worked out from the fake tables when a test doesn't give them directly.
 // Other cities (new-look 104 part 4), as 20261231093459_other_cities.sql answers. S.otherCities = { member id: [city ids] };
 // S.cityAdds = { member id: how many of theirs were new to the shared list today }, ten at most.
 const otherIds = () => { const u = S.session && S.session.user.id; return u && (S.otherCities = S.otherCities || {})[u] || (u ? S.otherCities[u] = [] : null); };
@@ -474,6 +473,7 @@ function otherLink(id) {
   if (!ids.includes(id)) { if (ids.length >= 200) return otherAnswer('full'); ids.push(id); }
   return otherAnswer('ok');
 }
+// Paged functions, worked out from the fake tables when a test doesn't give them directly.
 const derived = {
   my_other_cities() { return S.session ? otherAnswer('ok') : raised('not allowed', '42501'); },
   other_city_add(a) {

@@ -10,7 +10,7 @@
 // Done that only closes a pop-up plays as it closes). A form that makes something and goes to it says nothing, so it has to
 // fire 'saved' for the Save pinned at the top (editBar). With the detail 'then says' a message follows, which may be bad, and
 // only that counts. A save that fails does neither, and stays silent.
-import { t } from './i18n.js?v=20261231233310';
+import { t } from './i18n.js?v=20270101003235';
 
 const FINISH = ['common.save', 'common.done', 'log.create', 'wirebiz.save_types', 'wedit.save_changes', 'wedit.save_draft', 'bizn.save', 'biz.inbox_mark_handled', 'reports.mark_done'];
 const SAVED = ['common.saved'];
