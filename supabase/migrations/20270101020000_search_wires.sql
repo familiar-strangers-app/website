@@ -7,8 +7,8 @@
 --     the two are the same. Under 'all' each kind gives its first three rows, and found is the number behind them.
 --   * cities: the cities of the people, businesses and events that match the words, among the kinds shown: the choices
 --     for the city filter. They are read off the rows themselves, so a city never comes from something the caller can't find.
---   * under 'all', p_filters works too. It takes the four groups of the sheet: p_sort, city, when, linked.
--- Which group touches which kind. A group that means nothing for a kind leaves that kind as it is:
+--   * under 'all', p_filters works too. It takes the sheet's four parts: p_sort, city, when, linked.
+-- Which part touches which kind. One that means nothing for a kind leaves that kind as it is:
 --   city     people (their main city), businesses, events
 --   when     'month': events in the next 31 days; notes, board posts and wires of the last 31. 'past': events that are over
 --   linked   people: 'contact' (connected), 'offline' (not on the app)

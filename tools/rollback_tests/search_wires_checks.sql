@@ -204,7 +204,7 @@
     if j ->> 'total' = r.want::text and j -> 'counts' ->> r.kind = r.cnt and jsonb_array_length(j -> 'results' -> r.kind) = r.want and j ? 'facets' then ok := ok + 1;
     else problems := problems || format('6 %s %s: %s, counts %s', r.kind, r.f, coalesce(j ->> 'total', j ->> 'error', 'null'), j -> 'counts'); end if;
   end loop;
-  if pg_temp.sw(val, 'zzmix', 'groups') ->> 'error' = 'unknown kind' and pg_temp.sw(val, 'zzmix', null) ->> 'error' = 'unknown kind' then ok := ok + 1; else problems := problems || '6 a kind that isn''t one is taken'::text; end if;
+  if pg_temp.sw(val, 'zzmix', 'nothing') ->> 'error' = 'unknown kind' and pg_temp.sw(val, 'zzmix', null) ->> 'error' = 'unknown kind' then ok := ok + 1; else problems := problems || '6 a kind that isn''t one is taken'::text; end if;
   j := pg_temp.sw(val, '', 'people') -> 'facets';
   if j ?& array['cities', 'tags', 'met_at'] and (j -> 'cities') ? 'Zzmixtown' and not (j -> 'cities') ?| array['Zzbenton', 'Zzkitton', 'Zzmidton', 'Zznobton'] then ok := ok + 1; else problems := problems || '6 the choices for people'::text; end if;
 
