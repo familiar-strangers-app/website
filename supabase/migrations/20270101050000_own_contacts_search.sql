@@ -77,8 +77,16 @@ create or replace function private.contact_hay() returns table (id uuid, txt tex
 language sql stable security definer set search_path = '' as $$
   with me as materialized (select (select auth.uid()) as uid),
   card as materialized (select * from public.contact_emails()),
-  way as materialized (   -- an email address is a text only; the rest of the ways to reach them are read as numbers too
-    select c.id, case when e.key in ('instagram', 'telegram', 'signal') then e.key when e.key = 'whatsapp' then 'phone' else 'link' end as field, e.value as v from card c, jsonb_each_text(case when jsonb_typeof(c.channels) = 'object' then c.channels else '{}'::jsonb end) e),
+  -- the ways to reach them. WhatsApp and Signal hold a number or a username: a number is one with a digit and no letter, @ or _
+  way as materialized (
+    select v.id, case when v.key in ('instagram', 'telegram', 'signal') then v.key when v.key = 'whatsapp' and v.num then 'phone' else 'link' end as field, v.v, v.num
+    from (select c.id, e.key, e.value as v, e.key in ('whatsapp', 'signal') and normalize(e.value, NFKC) ~ '[0-9]' and normalize(e.value, NFKC) !~ '[[:alpha:]@_]' as num
+          from card c, jsonb_each_text(case when jsonb_typeof(c.channels) = 'object' then c.channels else '{}'::jsonb end) e) v),
+  -- where they work, as member_work gives it to their page (asked for each contact it is too slow): the page's name, and the
+  -- typed one only while no page is linked
+  work as materialized (
+    select c.id, w.value ->> 'email' as email, w.value ->> 'title' as title, case when x.business_id is null then x.business_typed else w.value ->> 'business' end as name
+    from card c cross join lateral jsonb_array_elements(c.work_emails) w left join public.work_emails x on x.id = (w.value ->> 'id')::uuid),
   mine as (   -- the caller's contacts, as Contacts lists them
     select case when c.requester = me.uid then c.addressee else c.requester end as id from public.connections c, me where me.uid in (c.requester, c.addressee)
     union select s.member from public.saved_contacts s, me where s.owner = me.uid and s.removed_at is null
@@ -109,14 +117,14 @@ language sql stable security definer set search_path = '' as $$
     union all select c.id, v.field, private.search_norm(v.t) from card c join public.profiles p on p.id = c.id,
       lateral (values ('email', c.email), ('handle', '@' || p.handle), ('linkedin', p.linkedin)) v(field, t) where v.t is not null
     union all select way.id, way.field, private.search_norm('@' || ltrim(way.v, '@')) from way where way.v is not null
-    union all select c.id, v.field, private.search_norm(v.t) from card c, jsonb_array_elements(c.work_emails) w left join public.work_emails x on x.id = (w.value ->> 'id')::uuid,
-      lateral (values ('email', w.value ->> 'email'), ('role', w.value ->> 'title'), ('business', concat_ws(' ', w.value ->> 'business', w.value ->> 'handle', x.business_typed))) v(field, t) where v.t is not null
+    union all select work.id, v.field, private.search_norm(v.t) from work, lateral (values ('email', work.email), ('business', work.name), ('role', work.title)) v(field, t) where v.t is not null
+    -- a team; the database keeps what they do there the same as on a work email with that business
     union all select c.id, v.field, private.search_norm(v.t) from card c join public.business_members bm on bm.profile_id = c.id join public.businesses b on b.id = bm.business_id,
       lateral (values ('business', b.name), ('role', bm.title)) v(field, t) where v.t is not null
     union all select c.id, 'role', private.search_norm(r.value ->> 'name', (select string_agg(n.value, ' ')
         from jsonb_each_text(case when jsonb_typeof(r.value -> 'names') = 'object' then r.value -> 'names' else '{}'::jsonb end) n)) from card c, jsonb_array_elements(public.other_roles_of(c.id)) r
       where exists (select 1 from private.member_other_roles o where o.profile_id = c.id))
-  select b.id, string_agg(b.txt, ' '), (select string_agg(regexp_replace(normalize(way.v, NFKC), '[^0-9]', '', 'g'), ' ') from way where way.id = b.id),
+  select b.id, string_agg(b.txt, ' '), (select string_agg(regexp_replace(normalize(way.v, NFKC), '[^0-9]', '', 'g'), ' ') from way where way.id = b.id and way.num),
     jsonb_agg(jsonb_build_array(b.field, b.txt))
   from bits b where b.id is not null group by b.id
 $$;
@@ -158,8 +166,8 @@ begin
       ''last_talk'', k.last_talk, ''handle'', p.handle, ''avatar_path'', p.avatar_path,'],
     array['public.my_contacts_table(text,text,jsonb,text,text,integer,integer)', '''no_longer_on_app'', x.gone,',
       '''no_longer_on_app'', x.gone,
-        ''found_by'', case when cardinality(words) > 0 then (select private.search_field(words, nr.num, x.name, concat_ws('' '', h.digits, regexp_replace(x.phone, ''[^0-9]'', '''', ''g'')),
-            private.search_fields(''handle'', ''@'' || x.handle, ''aka'', x.aka, ''email'', x.email, ''phone'', x.phone, ''role'', x.roles, ''business'', x.business, ''city'', x.city, ''met'', x.how_met)
+        ''found_by'', case when cardinality(words) > 0 then (select private.search_field(words, nr.num, x.name, h.digits,
+            private.search_fields(''handle'', ''@'' || x.handle, ''aka'', x.aka, ''email'', x.email, ''role'', x.roles, ''business'', x.business, ''city'', x.city, ''met'', x.how_met)
             || coalesce(h.fields, ''[]''::jsonb)) from nr left join hay h on h.id = x.id) end,'],
     array['public.my_contacts_table(text,text,jsonb,text,text,integer,integer)', 'searched as (',
       'nr as (select * from private.search_number(words)),
@@ -170,7 +178,7 @@ begin
     array['public.my_contacts_table(text,text,jsonb,text,text,integer,integer)', 'or (case when x.gone then',
       'or private.search_hit(concat_ws('' '', h.txt, private.search_norm(x.email, x.phone, x.business, x.roles, x.city, x.how_met), case when x.gone then'],
     array['public.my_contacts_table(text,text,jsonb,text,text,integer,integer)', 's.key = x.id and s.owner = uid) end) like all (words)),',
-      's.key = x.id and s.owner = uid) end), concat_ws('' '', h.digits, regexp_replace(x.phone, ''[^0-9]'', '''', ''g'')), words, nr.num, nr.rest)),']
+      's.key = x.id and s.owner = uid) end), h.digits, words, nr.num, nr.rest)),']
   ] loop
     if p[1] <> f or position(p[3] in d) > 0 then continue; end if;
     if (length(d) - length(replace(d, p[2], ''))) / length(p[2]) <> 1 then

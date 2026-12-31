@@ -166,6 +166,18 @@
     got := pg_temp.oc_after(format('update public.profile_private set channels = %L where id = %L', jsonb_build_object('whatsapp', r.stored, 'signal', '5'), cam), val, r.typed);
     if got = format('s=%s c=%s', r.want, r.want) then ok := ok + 1; else problems := problems || format('5 %s stored, %s typed: %s', r.stored, r.typed, got); end if;
   end loop;
+  -- only a way that holds a number is read as one, and only when it is a number: a username's digits aren't
+  for r in select * from (values ('{"instagram": "dj2024"}', '2024', 's=occam c=occam', 'instagram'), ('{"telegram": "a1b2c3"}', '123', 's= c=', null), ('{"instagram": "a1b2c3"}', '123', 's= c=', null), ('{"signal": "a1b2c3.45"}', '12345', 's= c=', null), ('{"whatsapp": "a1b2c3"}', '123', 's= c=', null),
+      ('{"signal": "dj.2024"}', '2024', 's=occam c=occam', 'signal'), ('{"whatsapp": "dj2024"}', '2024', 's=occam c=occam', 'link'), ('{"telegram": "+64 21 777 1234"}', '021 777 1234', 's= c=', null), ('{"signal": "+64 (21) 777-1234"}', '0217771234', 's=occam c=occam', 'phone'),
+      ('{"whatsapp": "021.777.1234", "instagram": "dj217771234"}', '+64 21 777 1234', 's=occam c=occam', 'phone')) v(ways, q, want, by_) loop
+    begin
+      update public.profile_private set channels = r.ways::jsonb where id = cam;
+      got := pg_temp.oc(val, r.q); j := pg_temp.oc_both(val, r.q);
+      a := concat_ws(' ', got, j -> 'people' -> 'results' -> 'people' -> 0 ->> 'found_by', j -> 'contacts' -> 'rows' -> 0 ->> 'found_by');
+      raise exception 'oc_undo';
+    exception when others then if sqlerrm <> 'oc_undo' then a := sqlerrm; end if; end;
+    if a = concat_ws(' ', r.want, r.by_, r.by_) then ok := ok + 1; else problems := problems || format('5 %s, "%s": %s', r.ways, r.q, a); end if;
+  end loop;
   -- under three digits is no number, and the words that aren't part of one are kept
   begin
     select concat_ws(' ', coalesce(n1.num, 'none'), n1.rest, coalesce(n2.num, 'none'), n2.rest, coalesce(n3.num, 'none'), n3.rest) into got
@@ -207,6 +219,30 @@
       if b = pg_temp.oc_both(val, a)::text then ok := ok + 1; else problems := problems || format('7 %s, %s, "%s": the answer tells whether it is there: %s', x, r.label, a, left(b, 120)); end if;
     end loop;
   end loop;
+
+  -- a connection's own page can hide something too: the name typed for a work email whose page is linked since
+  update public.work_emails set business_typed = 'Zzcamoldname' where profile_id = cam and business_id is not null;
+  foreach x in array array['zzcamoldname', 'occam zzcamoldname'] loop
+    got := pg_temp.oc(val, x); j := pg_temp.oc_call(val, format('public.my_contacts_table(p_q => %L, p_filters => ''{"choices": true}'')', x));
+    if got = 's= c=' and j ->> 'total' = '0' and j -> 'counts' ->> 'all' = '0' then ok := ok + 1; else problems := problems || format('7 the name typed before the page, "%s": %s %s %s', x, got, j ->> 'total', j -> 'counts'); end if;
+  end loop;
+  foreach x in array array['zzcamoldname', 'zzcamoldnane'] loop   -- the whole answer of both reads, near spellings too, is the one without it
+    b := pg_temp.oc_after(format('update public.work_emails set business_typed = null where profile_id = %L and business_id is not null', cam), val, x, true);
+    j := pg_temp.oc_both(val, x);
+    if b = j::text and coalesce(j -> 'all' -> 'near', '[]')::text !~ 'oldname' then ok := ok + 1; else problems := problems || format('7 the name typed before the page, "%s": the answer tells whether it is there', x); end if;
+  end loop;
+  got := pg_temp.oc_after(format('update public.work_emails set business_id = null where profile_id = %L and business_id is not null', cam), val, 'zzcamoldname');
+  if got = 's=occam c=occam' then ok := ok + 1; else problems := problems || format('7 the typed name while no page is linked: %s', got); end if;
+
+  -- every name and title the page's own read gives, and no other, is what a connection's work is found by
+  begin
+    perform set_config('request.jwt.claims', json_build_object('sub', val, 'role', 'authenticated')::text, true);
+    select string_agg(distinct f.value ->> 1, '; ' order by f.value ->> 1) into a from private.contact_hay() y, jsonb_array_elements(y.fields) f where y.id = cam and f.value ->> 0 = 'business';
+    select string_agg(distinct t.n, '; ' order by t.n) into b from (select private.search_norm(w.name) as n from public.member_work(cam) w where w.name is not null
+      union select private.search_norm(z.name) from public.business_members bm join public.businesses z on z.id = bm.business_id where bm.profile_id = cam) t;
+  exception when others then a := sqlerrm; end;
+  perform set_config('request.jwt.claims', '{}', true);
+  if a = b then ok := ok + 1; else problems := problems || format('7 the businesses searched aren''t the ones on the page: %s', a); end if;
 
   -- 8. Cam, no longer to be seen. First what Cam filled in, then what Val wrote
   for r in select * from (values
