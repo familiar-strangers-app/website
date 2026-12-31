@@ -57,10 +57,12 @@ with sync_playwright() as p:
     check('section is there, in the drawn order', hf.count() == 1 and -1 not in at and at == sorted(at), [at, txt[:300]])
     check('the signed-in address is on the page, under Account', 'me@example.com' in pg.locator('main .setrow').first.inner_text(), pg.locator('main .setrow').all_inner_texts())
     check('under the heading: where they go, and that the inbox carries on', hf.locator('h2 + .hearfrom > p.hint:first-child').all_inner_texts()
-          == ['These go to me@example.com. Your inbox here carries on, whichever of these you turn off.'], txt[:300])
+          == ['These go to me@example.com. Your inbox in the app carries on, whichever of these you turn off.'], txt[:300])
     under = lambda name: hf.locator('.switchrow', has_text=name).first.locator('.pill, .hint').all_inner_texts()
     check('one line under Event invites, none under Announcements or Snooze everything', [under(n) for n in ('Event invites', 'Announcements', 'Snooze everything')]
           == [['From people and businesses'], [], []], [under(n) for n in ('Event invites', 'Announcements', 'Snooze everything')])
+    # the drawn line's other half, about an event you're going to, waits for new-look 118 part 3
+    check('the line under all emails', under('All Familiar Strangers emails') == ['If you turn this off, you’ll still get sign-in emails.'], under('All Familiar Strangers emails'))
     check('lands on the section', pg.evaluate("Math.abs(document.getElementById('emails').getBoundingClientRect().top) < 400"))
     check('kinds show their state', hf.locator('label.switchrow', has_text='Event invites').locator('input').is_checked()
           and not hf.locator('label.switchrow', has_text='Announcements').first.locator('input').is_checked())
@@ -179,6 +181,20 @@ with sync_playwright() as p:
     check('w4: each filter save still sends p_issue_on, empty', len(ws) == 3 and all('p_issue_on' in x and x['p_issue_on'] is None for x in ws), ws)
     check('w4: each filter change saves only its group', [(x['p_types'], x['p_genres'], x['p_territories']) for x in ws]
           == [(['label', 'publisher'], None, None), (None, ['folk', 'soul'], None), (None, ['soul'], None)], ws)
+    # one that didn't save: as it was, with the words under it
+    pg.evaluate("window.__rpcFailIf = name => name === 'wire_prefs_set'")
+    hf.get_by_role('button', name='Publisher', exact=True).click(); pg.wait_for_timeout(300); hf.get_by_label('Add to Genres').select_option('jazz'); pg.wait_for_timeout(300)
+    check('w4: a filter that did not save stays as it was, and says so under it', hf.locator('.wirefilters .chips + .notsaved[role=alert]').all_inner_texts() == ['That didn’t save. Check your connection and try again.'] * 2
+          and hf.get_by_role('button', name='Publisher', exact=True).get_attribute('aria-pressed') == 'true' and hf.get_by_label('Add to Genres').input_value() == '' and pg.locator('.flash.bad').count() == 0, hf.locator('.wirefilters').inner_text())
+    pg.evaluate('window.__rpcFailIf = null'); hf.get_by_role('button', name='Publisher', exact=True).click(); pg.wait_for_timeout(300)
+    check('w4: ... and the words go once it saves', hf.locator('.notsaved').count() == 1 and hf.get_by_role('button', name='Publisher', exact=True).get_attribute('aria-pressed') == 'false')
+    # ... and one left before its answer comes is said on the page they're on
+    pg.wait_for_timeout(3600)
+    pg.evaluate("window.__hold = { wire_prefs_set: 1 }; window.__rpcFailIf = name => name === 'wire_prefs_set'")
+    hf.get_by_role('button', name='Publisher', exact=True).click(); pg.wait_for_timeout(200); pg.evaluate("location.hash = '#/help'"); pg.wait_for_timeout(700)
+    pg.evaluate("window.__release('wire_prefs_set')"); pg.wait_for_timeout(400)
+    check('w4: a filter left before the answer: a failed save is said there', pg.locator('.flash.bad').count() == 1, pg.locator('.flash').all_inner_texts())
+    pg.evaluate("window.__rpcFailIf = null; location.hash = '#/settings/emails'"); pg.wait_for_timeout(1200)
     check('w4: wire senders join the list', hf.locator('.senderrow', has_text='Halfmoon Records').count() == 1
           and 'promos off' in hf.locator('.senderrow', has_text='Halfmoon Records').text_content()
           and 'promos only from DISCO' in hf.locator('.senderrow', has_text='Ana Ruiz').text_content()

@@ -137,6 +137,7 @@
   select code, work_email_id into wcode, wface from public.cards where profile_id = lee and kind = 'work';
   select code into bcode from public.cards where profile_id = ben and kind = 'personal';
   update public.profiles set pass_on = true where id in (lee, ben, kit);
+  update public.profiles set find_by_email = true where id = lee;   -- looked up by email below
   perform pg_temp.pb_share(lee, lcode, 'show', 'zz58bleeshow'); perform pg_temp.pb_share(lee, lcode, 'print', 'zz58bleeprint');
   perform pg_temp.pb_share(lee, wcode, 'show', 'zz58bleework'); perform pg_temp.pb_share(ben, bcode, 'show', 'zz58bbenshow');
   insert into public.connections (requester, addressee, status, source, accepted_at) values (kit, lee, 'accepted', 'app', now()), (kit, ben, 'accepted', 'app', now());

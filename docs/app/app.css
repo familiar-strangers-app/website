@@ -449,7 +449,6 @@ h2.first{margin-top:0}
 /* settings */
 .confirmbox{border:var(--line) solid var(--ink);background:var(--pale);padding:12px 14px;margin:10px 0}
 .confirmbox .btns{margin-top:10px}
-.ch.findtick{padding-left:22px}
 /* connections in common, passed-on cards, public business page */
 .common{display:inline-flex;align-items:center;gap:10px;margin:2px 0 12px;color:var(--ink);text-decoration:none;font-size:var(--text)}
 .common:hover span:last-child{text-decoration:underline}
@@ -1557,7 +1556,18 @@ dialog.setdlg .warn{margin-top:10px}
 .reqacts .hint{margin:2px 0 0}
 .reqacts .saybox{margin-top:10px}
 .reqacts .saybox+.btn{margin-top:14px;min-height:44px}
+.findctl .ch{align-items:center;padding:5px 0}
+.findctl .ch input{margin:0}   /* the ring is the drawn one, with .reportform input */
+.findctl .ch input:checked{background:radial-gradient(circle,var(--pink-deep) 3.75px,var(--white) 4.25px)}   /* the ring stays, with a dot of 8px in it */
+.findctl .ch input:focus-visible{outline:var(--line) solid var(--pink-deep);outline-offset:2px}
 .findctl .ch .hint{display:block;font-size:var(--text-small);line-height:1.5}
+/* with the third choice picked the switch is off and can't be pressed, drawn as any switch that's off */
+.findctl .switchrow input:disabled+.sw{opacity:1}
+.findctl .switchrow:has(input:disabled),.findctl .switchrow input:disabled{cursor:default}
+/* a switch or a choice that didn't save (new-look 104): the words are under it, inside its line */
+.notsaved{margin:4px 0;color:var(--red);font-size:var(--text-small)}
+.switchrow:has(+.notsaved){border-bottom:0;padding-bottom:0}
+.switchrow+.notsaved{margin:0;padding:4px 0 11px;border-bottom:var(--line-thin) solid var(--grey)}
 .scanline{margin:8px 0 0;font-size:var(--text-note);text-align:center}
 /* blocking a person (new-look 58 part 2) */
 .blockbox .btns{gap:8px;margin-top:12px}
@@ -1571,7 +1581,7 @@ dialog.setdlg.persondlg p.more{margin-top:10px}
 .reportform .reasons{border:var(--line) solid var(--ink);margin-top:14px}
 .reportform .radiorow{gap:12px;min-height:44px;padding:0 14px;font-weight:700;border-bottom:var(--line-thin) solid var(--grey-line)}
 .reportform .radiorow:last-child{border-bottom:0}
-.reportform input,dialog.setdlg .setopt input{appearance:none;flex:none;width:18px;height:18px;border:var(--line) solid var(--ink);border-radius:var(--round);background:var(--white)}
+.reportform input,.findctl .ch input,dialog.setdlg .setopt input{appearance:none;flex:none;width:18px;height:18px;border:var(--line) solid var(--ink);border-radius:var(--round);background:var(--white)}
 .reportform input:checked,dialog.setdlg .setopt input:checked{border:5px solid var(--pink-deep)}
 .reportform .what{display:block;margin-top:14px}
 .reportform .label{display:block;font-size:var(--text-label);font-weight:400;line-height:1.5}
