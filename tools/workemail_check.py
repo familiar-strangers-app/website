@@ -59,11 +59,20 @@ with sync_playwright() as p:
         made = [(w['table'], w['op']) for w in pg.evaluate('window.__writes || []') if w['table'] in ('businesses', 'business_members', 'work_emails', 'profiles', 'profile_private')]
         check(W, made == [('work_emails', 'update')] * updates and not pg.locator('dialog[open]').count(), f'{what}: also wrote {made}')
     for W in widths:
-        # 1. The page: a row each, the words as drawn; a waiting one has its box, Send it again (and the day's limit) and Undo
+        # 0. Profile: the waiting address shows as waiting, and leads to the work emails page; it's not a face
         ctx, pg, dialogs = open_ctx(W, mock())
+        pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(900)
+        txt = text(pg)
+        tag = pg.locator('#ways .wayline', has_text='tim@waiting.com').locator('a[href="#/profile/work"]')
+        check(W, tag.count() == 1 and tag.inner_text() == 'Waiting for you to confirm', f'profile: no waiting line: {txt[:400]!r}')
+        pg.screenshot(path=f'/tmp/k/workemail_profile{W}.png')
         pg.goto(BASE + '/app/#/card'); pg.wait_for_timeout(900)
         faces = pg.locator('.facetabs').inner_text() if pg.locator('.facetabs').count() else ''
         check(W, 'tim@waiting.com' not in faces, f'a waiting address is a card face: {faces!r}')
+        ctx.close()
+
+        # 1. The page: a row each, the words as drawn; a waiting one has its box, Send it again (and the day's limit) and Undo
+        ctx, pg, dialogs = open_ctx(W, mock())
         go(pg)
         txt = text(pg)
         check(W, 'Work emails Add one for each work address. Each gets its own card. ' in txt, f'page: the heading and its line: {txt[:300]!r}')

@@ -50,7 +50,7 @@ with sync_playwright() as p:
     c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = c.new_page(); pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e))); pg.on('dialog', lambda d: d.dismiss())
 
-    pages = [('profile editor', '#/profile/edit'), ('business editor', '#/b/koze/edit'), ('event form', '#/b/koze/new-event'), ('settings', '#/settings')]
+    pages = [('your name and photo', '#/profile/name'), ('business editor', '#/b/koze/edit'), ('event form', '#/b/koze/new-event'), ('settings', '#/settings')]
     total = 0
     for name, route in pages:
         pg.goto(BASE + '/app/' + route); pg.wait_for_timeout(1200)
@@ -64,18 +64,6 @@ with sync_playwright() as p:
         check(f'{name}: nothing runs off the side', over <= 0, over)
         pg.screenshot(path=f'/tmp/k/hints_{route.strip("#/").replace("/", "_")}_{size}.png', full_page=True)
 
-    # the case Tim found: business name and role in a work email row
-    pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(1200)
-    row = pg.locator('.workrow .row').first
-    bi, ti = row.locator('input').nth(0).bounding_box(), row.locator('input').nth(1).bounding_box()
-    if size >= 900:
-        check('business name and role sit on one line', abs(bi['y'] - ti['y']) <= 1 and ti['x'] > bi['x'], (bi, ti))
-    else:
-        check('business name and role stack on a phone', ti['y'] > bi['y'], (bi, ti))
-    hint = row.locator('.hint').first
-    check('business hint sits under the business name', hint.bounding_box()['y'] >= bi['y'] + bi['height'] - 1, (hint.bounding_box(), bi))
-    name = pg.evaluate("el => { const id = el.getAttribute('aria-labelledby'); return id && document.getElementById(id).textContent }", row.locator('input').nth(0).element_handle())
-    check('business name field keeps its own name', name and 'business' in name.lower() and len(name) < 30, name)
     print(size, 'hints checked:', total)
     print('errors:', errs)
     c.close(); b.close()

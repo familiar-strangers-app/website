@@ -1,0 +1,231 @@
+# Your own profile and editing it in place (new-look 04 chunk A).
+#  - closed: each way with its card mark (the per-way switch, else the older one), the birthday and who sees it, being found,
+#    the foot link; one box, in two columns on a computer
+#  - one section open at a time, the other buttons off; Cancel drops, leaving asks, focus goes back to the button
+#  - ways: what is sent, one switch per way and per work email, the empty boxes, the errors, a failure at either table, and
+#    another tab's save kept
+#  - birthday: the date with and without a year, a date that can't be, the question under 18, the lock
+#  - the page "You": its seven columns and nothing else, its errors, the photo's words
+#  - each section is saved in turn and everything else is read back as it was
+#  - the old address opens the profile; Settings opens at Privacy
+# Usage: python3 tools/profilepage_check.py [390|1280]      (FS_SHOTS=<folder> also takes pictures)
+from chrome import CHROME, BASE
+from playwright.sync_api import sync_playwright
+import copy, datetime, json, os, sys
+stub = open('tools/stub-supabase.js').read()
+EN = json.load(open('docs/app/i18n/en.json'))
+SHOTS = os.environ.get('FS_SHOTS')
+ME = {'id': 'u1', 'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern', 'aka': 'Tim from DISCO', 'city': 'Auckland', 'roles': 'Biz builder', 'company': 'Box Brats',
+      'locale': 'en', 'linkedin': 'https://linkedin.com/in/timbern', 'find_level': 'exact', 'find_by_email': True, 'searchable': False, 'auto_accept': True, 'card_photo': True, 'pass_on': True}
+PRIV = {'id': 'u1', 'channels': {'instagram': 'icecreambuzzz', 'signal': 'timbern.83', 'whatsapp': 'timdbern'}, 'birth_day': 3, 'birth_month': 5, 'birthday_shown': True, 'business_lists': False,
+        'card_shows': {'email': True, 'work_email': True, 'channels': True, 'whatsapp': False, 'later': 'kept'}}
+WORK = [{'id': 'w1', 'profile_id': 'u1', 'email': 'tim@boxbrats.co.nz', 'title': 'Biz builder', 'business_id': 'b1', 'business_typed': 'Box Brats', 'position': 0}]
+STORY = {'id': 'u1', 'good_at': 'Finding the song', 'how_got_good': None, 'good_at_show': True, 'how_got_good_show': False}
+BIZ = [{'id': 'b1', 'name': 'Box Brats', 'handle': 'boxbrats', 'kind': 'company', 'status': 'active'}]
+errs = []
+def check(W, ok, what, info=''):
+    if not ok: errs.append(f'{W}: {what}' + (f' :: {str(info)[:500]}' if info != '' else ''))
+widths = [int(a) for a in sys.argv[1:]] or [390, 1280]
+with sync_playwright() as p:
+    b = p.chromium.launch(**CHROME)
+    def open_page(W, path='#/profile', priv=PRIV, work=WORK, waiting=(), me=None, first='', height=844):
+        ctx = b.new_context(viewport={'width': W, 'height': height})
+        mock = {'session': {'user': {'id': 'u1', 'email': 'tim@example.com'}},
+                'tables': {'profiles': [{**copy.deepcopy(ME), **(me or {})}], 'profile_private': [copy.deepcopy(priv)] if priv else [], 'work_emails': copy.deepcopy(work),
+                           'work_email_requests': copy.deepcopy(list(waiting)), 'businesses': BIZ, 'business_members': [], 'profile_story': [STORY]},
+                'rpc': {'am_i_admin': False, 'am_i_approved': True}}
+        ctx.add_init_script('window.__MOCK = window.__MOCK || ' + json.dumps(mock) + '; window.__dbTiming = { tries: 3, limitMs: 20000, pauseMs: 60 };' + first)
+        ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+        ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(f'{W}: {e}'))
+        pg.asked = []
+        pg.on('dialog', lambda d: (pg.asked.append(d.message), d.dismiss()))
+        pg.goto(BASE + '/app/' + path); pg.wait_for_timeout(700)
+        return ctx, pg
+    def shot(pg, W, name):
+        if SHOTS: pg.screenshot(path=f'{SHOTS}/{name}-{W}.png', full_page=True)
+    wait = lambda pg, ms=300: pg.wait_for_timeout(ms)
+    def edit(pg, which): pg.locator(f'#{which}-edit').click(); wait(pg)
+    def save(pg): pg.locator('.editp button[type=submit]').click(); wait(pg)
+    def sent(pg, table, op=None): return [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == table and op in (None, w['op'])]
+    def stored(pg, table): return pg.evaluate("t => window.__MOCK.tables[t]", table)
+    def lines(pg): return [[x.strip() for x in l.inner_text().split('\n') if x.strip()] for l in pg.locator('#ways .wayline').all()]
+    alert = lambda pg: [x.strip() for x in pg.locator('main [role=alert]:visible').all_inner_texts() if x.strip()]
+
+    for W in widths:
+        wide = W >= 900
+        # closed
+        ctx, pg = open_page(W)
+        heads = [x.strip() for x in pg.locator('main h2').all_text_contents()]
+        check(W, heads == ['Birthday', 'Being found', 'Ways to reach me', 'What’s your story?'], 'the headings', heads)
+        on, off = 'On card', 'Not on card'
+        want = [['Personal email', 'tim@example.com', on], ['Work email · Box Brats', 'tim@boxbrats.co.nz', on] if wide else ['Work email', 'tim@boxbrats.co.nz', 'Box Brats', on],
+                ['Instagram', 'icecreambuzzz', on], ['Signal', 'timbern.83', on], ['WhatsApp', 'timdbern', off], ['LinkedIn', 'linkedin.com/in/timbern', on]]
+        got = lines(pg); check(W, [[x.lower() for x in r] for r in got] == [[x.lower() for x in r] for r in want], 'the ways', got)
+        text = pg.locator('main').inner_text()
+        for s in ('Biz builder · Box Brats', 'aka Tim from DISCO', '3 May', 'only your connections see it', EN['profile.card_note'], EN['profile.find_email_own'], 'The same as in Settings. Change it in either place.', 'Who sees what: Settings › Privacy'):
+            check(W, s in text, 'not on the page: ' + s)
+        for s in (EN['profile.photo_nudge'], EN['card.show_share_hint'], EN['profile.ways_hint'], EN['profile.who_sees_hint']): check(W, s not in text, 'still on the page: ' + s)
+        o = pg.evaluate("""() => { const y = s => document.querySelector(s).getBoundingClientRect(), v = ['#birthday', '#found', '#ways', '#story'].map(s => y(s)), l = y('.storyopen>span'), g = y('.storyopen');
+          return { x: v.map(r => Math.round(r.left)), y: v.map(r => Math.round(r.top)), side: document.documentElement.scrollWidth <= innerWidth, align: getComputedStyle(document.querySelector('.storyopen>span')).textAlign }; }""")
+        check(W, o['side'] and o['align'] == 'center', 'sideways scroll, or the story line not centred', o)
+        check(W, (o['x'][0] < o['x'][1] == o['x'][2] and o['y'][2] < o['y'][1] < o['y'][3]) if wide else o['y'] == sorted(o['y']), 'the order on the page', o)
+        shot(pg, W, 'Profile')
+        # one at a time; the others off; Cancel; leaving
+        edit(pg, 'ways')
+        check(W, pg.locator('#you-edit').is_disabled() and pg.locator('#birthday-edit').is_disabled() and pg.locator('.storyopen').is_disabled(), 'another section can be opened')
+        check(W, pg.locator('.editp').count() == 1 and pg.locator('.edittag').inner_text() == 'Editing' and pg.evaluate("document.activeElement.classList.contains('editp')"), 'the open section')
+        shot(pg, W, 'Profileedit-ways')
+        rows = [[x.strip() for x in r.inner_text().split('\n') if x.strip()] for r in pg.locator('.wayrow:visible').all()]
+        check(W, [r[0].lower() for r in rows] == ['personal email', 'work email · box brats', 'instagram', 'signal', 'whatsapp', 'linkedin'], 'the open rows', rows)
+        sw = lambda k: pg.locator(f'.editp input[name="on_{k}"]')
+        check(W, [sw(k).is_checked() for k in ('email', 'work_w1', 'instagram', 'signal', 'whatsapp', 'linkedin')] == [True, True, True, True, False, True], 'the switches do not start as they are')
+        check(W, pg.get_by_role('switch', name='Instagram on my card').count() == 1, 'a switch has no name')
+        pg.evaluate("location.hash = '#/contacts'"); wait(pg)
+        check(W, pg.asked == [] and pg.url.endswith('#/contacts'), 'leaving with nothing changed asks', pg.asked)
+        pg.evaluate("location.hash = '#/profile'"); wait(pg, 500); edit(pg, 'ways')
+        pg.locator('.editp input[name=signal]').fill('other.1')
+        pg.evaluate("location.hash = '#/contacts'"); wait(pg)
+        check(W, len(pg.asked) == 1 and pg.url.endswith('#/profile'), 'leaving with something typed does not ask', pg.asked)
+        pg.locator('.editp').get_by_text('Cancel', exact=True).click(); wait(pg)
+        check(W, sent(pg, 'profile_private') == [] and 'timbern.83' in pg.locator('#ways').inner_text() and pg.evaluate("document.activeElement.id") == 'ways-edit' and pg.locator('#birthday-edit').is_enabled(), 'Cancel')
+        # the empty ones
+        edit(pg, 'ways')
+        add = pg.get_by_role('button', name='Add a way to reach you'); add.click(); wait(pg)
+        check(W, pg.locator('.editp input[name=telegram]').is_visible() and not sw('telegram').is_checked() and pg.locator('.waywork').inner_text().strip().lower() == 'another work email' and add.get_attribute('aria-expanded') == 'true', 'Add a way')
+        shot(pg, W, 'Profileedit-add')
+        add.click(); wait(pg)
+        check(W, not pg.locator('.editp input[name=telegram]').is_visible() and not pg.locator('.waywork').is_visible(), 'pressed again, the empty ones stay')
+        # errors: a phone number, a space, half an address; nothing sent
+        for k, v, key in (('signal', '+64 21 123 4567', 'profile.phone_rejected'), ('linkedin', 'https://linkedin.com/in/tim bern', 'profile.linkedin_space'), ('linkedin', 'linkedin.com/in/timbern', 'profile.linkedin_web')):
+            was = pg.locator(f'.editp input[name={k}]').input_value()
+            pg.locator(f'.editp input[name={k}]').fill(v); save(pg)
+            check(W, alert(pg) == [EN[key]] and pg.evaluate('document.activeElement.name') == k and pg.locator(f'.editp input[name={k}]').input_value() == v, f'{k} {v}', alert(pg))
+            if key == 'profile.linkedin_space': shot(pg, W, 'Profileedit-linkedin')
+            pg.locator(f'.editp input[name={k}]').fill(was)
+        check(W, sent(pg, 'profile_private') == [] and sent(pg, 'profiles') == [], 'something wrong was sent')
+        # a failure at the second table keeps the section; another tab's save meanwhile is kept; Save sends both again
+        pg.locator('.editp input[name=linkedin]').fill('https://linkedin.com/in/tb'); add.click(); pg.locator('.editp input[name=telegram]').fill('@timtele'); pg.locator('label.wayswitch:has(input[name=on_instagram])').click()
+        pg.evaluate("window.__upsertFail = { profile_private: 1 }"); save(pg)
+        failed = pg.locator('.editp').count() == 1 and alert(pg) == [EN['common.error']]
+        check(W, failed and pg.locator('.editp input[name=telegram]').input_value() == '@timtele', 'a failure at the second table', [alert(pg), sent(pg, 'profile_private')])
+        shot(pg, W, 'Profileedit-failed')
+        pg.evaluate("""() => { const r = window.__MOCK.tables.profile_private[0]; r.channels = { ...r.channels, whatsapp: 'fromtab2' }; r.card_shows = { ...r.card_shows, signal: false }; }""")
+        n = len(sent(pg, 'profiles')); save(pg)
+        check(W, pg.locator('.editp').count() == 0 and pg.locator('.flash').last.inner_text() == 'Saved', 'the second Save', alert(pg))
+        check(W, sent(pg, 'profiles')[-1] == {'linkedin': 'https://linkedin.com/in/tb'} and len(sent(pg, 'profiles')) == n + 1, 'the LinkedIn save', sent(pg, 'profiles'))
+        last = sent(pg, 'profile_private')[-1]
+        check(W, last == {'id': 'u1', 'channels': {'instagram': 'icecreambuzzz', 'signal': 'timbern.83', 'whatsapp': 'fromtab2', 'telegram': 'timtele'},
+              'card_shows': {'email': True, 'work_email': False, 'channels': True, 'later': 'kept', 'instagram': False, 'signal': False, 'whatsapp': False, 'telegram': False, 'linkedin': True, 'work_emails': {'w1': True}}}, 'what Ways sends', last)
+        check(W, ['Telegram', 'timtele', off] in [[x if x != 'TELEGRAM' else 'Telegram' for x in r] for r in lines(pg)], 'the closed list after a save', lines(pg))
+        ctx.close()
+
+        # two work emails, one waiting, a typed name; and none at all
+        two = WORK + [{'id': 'w2', 'profile_id': 'u1', 'email': 'tim@harbour.nz', 'business_id': None, 'business_typed': 'Harbour Sounds', 'position': 1}]
+        wt = [{'id': 'r1', 'profile_id': 'u1', 'email': 'new@koze.nz', 'business_id': None, 'business_typed': 'Koze', 'position': 2, 'confirmed_at': None, 'withdrawn_at': None, 'created_at': '2026-12-30'}]
+        ctx, pg = open_page(W, work=two, waiting=wt)
+        check(W, pg.locator('#ways .wayline', has_text='tim@harbour.nz').locator('a').count() == 0 and 'Harbour Sounds'.lower() in pg.locator('#ways').inner_text().lower(), 'a typed name is not plain words')
+        check(W, pg.locator('#ways .wayline', has_text='new@koze.nz').locator('a.pill').get_attribute('href') == '#/profile/work' and pg.locator('#ways a.pill').inner_text() == 'Waiting for you to confirm', 'a waiting address')
+        shot(pg, W, 'Profile-waiting')
+        edit(pg, 'ways')
+        check(W, pg.locator('.editp a:visible', has_text='Change your work emails').count() == 1 and pg.locator('.editp input[name^=on_work_]').count() == 2, 'a switch for each work email, one link')
+        shot(pg, W, 'Profileedit-twowork')
+        pg.locator('label.wayswitch:has(input[name=on_work_w2])').click(); save(pg)
+        check(W, sent(pg, 'profile_private')[-1]['card_shows']['work_emails'] == {'w1': True, 'w2': False}, 'two work emails', sent(pg, 'profile_private'))
+        # work emails that can't be read are not "none"
+        pg.evaluate("window.__readFail = { work_emails: true }; window.__tableFail = { work_emails: true }"); edit(pg, 'ways'); wait(pg, 500)
+        check(W, pg.locator('.editp button[type=submit]').count() == 0 and "Couldn't connect" in pg.locator('.editp').inner_text(), 'the section opens without the work emails')
+        ctx.close()
+        ctx, pg = open_page(W, work=[], priv=None)
+        edit(pg, 'ways'); save(pg)
+        s = sent(pg, 'profile_private')[-1]
+        check(W, s['channels'] == {} and s['card_shows'] == {'email': False, 'work_email': False, 'work_emails': {}, 'instagram': False, 'signal': False, 'whatsapp': False, 'telegram': False, 'linkedin': True}, 'nothing filled in', s)
+        # no birthday: the button says so. Day and month alone, by the columns
+        check(W, pg.locator('#birthday-edit').inner_text() == 'Add your birthday', 'no birthday yet', pg.locator('#birthday-edit').inner_text())
+        shot(pg, W, 'Profile-nobirthday')
+        edit(pg, 'birthday')
+        bd = lambda d, m, y: (pg.locator('input[name=birth_day]').fill(d), pg.locator('select[name=birth_month]').select_option(m), pg.locator('input[name=birth_year]').fill(y))
+        year = datetime.datetime.now(datetime.timezone.utc).year
+        for v in (('31', '2', ''), ('', '2', ''), ('29', '2', '2001'), ('3', '5', '88'), ('31', '12', str(year + 1)), ('x', '5', '1988')):
+            bd(*v); save(pg); check(W, alert(pg) == [EN['profile.birthday_wrong']], f'a date that cannot be: {v}', alert(pg))
+        shot(pg, W, 'Profileedit-birthdayerror')
+        rpcs = lambda: [r for r in pg.evaluate('window.__rpcs || []') if 'birthday_save' in json.dumps(r)]
+        check(W, rpcs() == [], 'a date that cannot be was sent', rpcs())
+        n = len(sent(pg, 'profile_private')); bd('29', '2', ''); save(pg)
+        check(W, sent(pg, 'profile_private')[n:] == [{'id': 'u1', 'birth_day': 29, 'birth_month': 2}] and '29 February' in pg.locator('#birthday').inner_text() and 'only you see it' in pg.locator('#birthday').inner_text(), 'day and month alone', sent(pg, 'profile_private')[n:])
+        # under 18: the question; Go back keeps what was typed; a failure keeps the question; yes saves, then the lock
+        edit(pg, 'birthday'); shot(pg, W, 'Profileedit-birthday'); bd('1', '1', str(year - 16)); save(pg)
+        d = pg.locator('dialog')
+        check(W, d.count() == 1 and [x in d.inner_text() for x in ('Is this right?', f'1 January {year - 16}', 'That makes you 16', 'You can’t change it once it’s saved.')] == [True] * 4, 'the question', d.all_inner_texts())
+        shot(pg, W, 'Birthday-under18')
+        d.get_by_text('Go back').click(); wait(pg)
+        check(W, rpcs() == [] and pg.locator('input[name=birth_year]').input_value() == str(year - 16), 'Go back')
+        save(pg); pg.evaluate("let n = 1; window.__rpcFailIf = name => name === 'birthday_save' && n-- > 0"); d.get_by_text('Yes, save it').click(); wait(pg)
+        if d.count(): check(W, EN['common.error'] in d.inner_text(), 'a failure behind the question', d.inner_text()); d.get_by_text('Yes, save it').click(); wait(pg)
+        else: errs.append(f'{W}: the question closed on a failure')
+        check(W, d.count() == 0 and pg.locator('.editp').count() == 0 and stored(pg, 'profile_private')[0].get('birth_year') == year - 16, 'the under 18 save')
+        check(W, pg.locator('#birthday-edit').inner_text() == 'Open', 'the locked button')
+        edit(pg, 'birthday')
+        t = pg.locator('.editp').inner_text()
+        check(W, pg.locator('.editp input, .editp select, .editp button[type=submit]').count() == 0 and f'1 January {year - 16}' in t and 'You can’t change your date of birth. Is it wrong? Send us a message.' in t and pg.locator('.editp a', has_text='Send us a message').get_attribute('href') == '#/feedback', 'the lock', t)
+        shot(pg, W, 'Profileedit-birthdaylock')
+        pg.locator('.editp').get_by_text('Close', exact=True).click(); wait(pg); check(W, pg.locator('.editp').count() == 0, 'Close')
+        ctx.close()
+
+        # over 18: no question. The year saved in another tab meanwhile: the lock shows
+        ctx, pg = open_page(W, path='#/profile/birthday')
+        check(W, pg.locator('.editp input[name=birth_day]').input_value() == '3' and pg.locator('select[name=birth_month]').input_value() == '5', '#/profile/birthday opens the section')
+        pg.locator('input[name=birth_year]').fill('1988')
+        pg.evaluate("Object.assign(window.__MOCK.tables.profile_private[0], { birth_day: 4, birth_month: 6, birth_year: 1987 })"); save(pg)
+        check(W, pg.locator('dialog').count() == 0 and '4 June 1987' in pg.locator('.editp').inner_text(), 'saved in another tab first', pg.locator('main').inner_text()[:300])
+        # another member signs in with a section open
+        pg.evaluate("""() => { const S = window.__MOCK; S.session = { user: { id: 'u2', email: 'a@example.com' } }; window.__authCb('SIGNED_IN', S.session); }"""); wait(pg)
+        check(W, pg.locator('.editp').count() == 0, 'the open section stays for another member')
+        ctx.close()
+
+        # each section saved in turn: only its own columns are sent, and everything else is as it was
+        ctx, pg = open_page(W)
+        before = {k: stored(pg, k)[0] for k in ('profiles', 'profile_private', 'profile_story', 'work_emails')}
+        def same(what, table, but):
+            now = {k: stored(pg, k)[0] for k in before}
+            for k in before:
+                diff = {c for c in set(now[k]) | set(before[k]) if now[k].get(c) != before[k].get(c)}
+                extra = diff - (set(but) if k == table else set()) - {'updated_at'}
+                check(W, not extra, f'saving {what} changed {k}', extra)
+            before.update(now)
+        edit(pg, 'ways'); pg.locator('.editp input[name=signal]').fill('new.1'); save(pg); same('ways', 'profile_private', ['channels', 'card_shows'])
+        edit(pg, 'birthday'); pg.locator('input[name=birth_day]').fill('4'); save(pg); same('birthday', 'profile_private', ['birth_day'])
+        edit(pg, 'birthday'); pg.locator('input[name=birth_year]').fill('1988'); save(pg); same('the year', 'profile_private', ['birth_year'])
+        pg.locator('.storyopen').click(); wait(pg); pg.locator('.storybox textarea').nth(1).fill('Years'); pg.locator('.storybox button[type=submit]').click(); wait(pg); same('the story', 'profile_story', ['how_got_good'])
+        pg.locator('#found input[value=nobody]').check(); wait(pg); same('being found', 'profiles', ['find_level', 'searchable'])
+        check(W, EN['profile.find_off'] in pg.locator('#found').inner_text() and EN['profile.find_email_own'] not in pg.locator('#found').inner_text(), 'the hint on Nobody')
+        shot(pg, W, 'Profile-nobody')
+        pg.locator('#you-edit').click(); wait(pg)
+        check(W, pg.url.endswith('#/profile/name') and pg.locator('h1').inner_text() == 'You', 'the top Edit')
+        shot(pg, W, 'Profilename')
+        pg.locator('input[name=city]').fill(''); pg.locator('input[name=roles]').fill('Producer'); save(pg); wait(pg, 400)
+        check(W, sent(pg, 'profiles')[-1] == {'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern', 'aka': 'Tim from DISCO', 'roles': 'Producer', 'company': 'Box Brats', 'city': None}, 'what "You" sends', sent(pg, 'profiles')[-1])
+        same('"You"', 'profiles', ['city', 'roles']); check(W, pg.url.endswith('#/profile') and 'Producer · Box Brats' in pg.locator('main').inner_text(), 'back on the profile', pg.url)
+        ctx.close()
+
+        # "You": the handle's errors, a failed save, the photo's words, leaving
+        ctx, pg = open_page(W, path='#/profile/name')
+        pg.locator('input[name=handle]').fill('a b'); save(pg); check(W, alert(pg) == [EN['profile.handle_invalid']], 'a handle that will not do', alert(pg))
+        pg.locator('input[name=handle]').fill('timbern2')
+        pg.evaluate("location.hash = '#/contacts'"); wait(pg); check(W, len(pg.asked) == 1 and pg.url.endswith('#/profile/name'), 'leaving "You" does not ask', pg.asked)
+        f = pg.locator('.imgfield input[type=file]')
+        f.set_input_files({'name': 'a.jpg', 'mimeType': 'image/jpeg', 'buffer': b'\0' * (25 * 1024 * 1024 + 1)}); wait(pg, 600)
+        check(W, EN['media.too_big'] in pg.locator('.imgfield').inner_text(), 'a photo too big')
+        f.set_input_files({'name': 'a.txt', 'mimeType': 'text/plain', 'buffer': b'hello'}); wait(pg, 600)
+        check(W, EN['media.wrong_kind'] in pg.locator('.imgfield').inner_text(), 'not a photo')
+        shot(pg, W, 'Profilename-photoerror')
+        pg.locator('.editp').get_by_text('Cancel', exact=True).click(); wait(pg); check(W, len(pg.asked) == 1 and pg.url.endswith('#/profile'), 'Cancel on "You"', pg.asked)
+        ctx.close()
+
+        ctx, pg = open_page(W, path='#/profile/edit'); check(W, pg.url.endswith('#/profile') and pg.locator('#ways').count() == 1, 'the old address', pg.url)
+        pg.locator('.mypage-foot a').click(); wait(pg, 700)
+        y = pg.locator('#privacy').evaluate('e => e.getBoundingClientRect().top')
+        check(W, pg.url.endswith('#/settings/privacy') and 0 <= y < 400, 'Settings at Privacy', y); ctx.close()
+    b.close()
+print('errors:', errs)

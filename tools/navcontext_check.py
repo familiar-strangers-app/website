@@ -118,12 +118,12 @@ with sync_playwright() as p:
     # ---- the leave guard still holds an edited form ----
     ctx, pg, pe = open_ctx(b, mock)
     pg.on('dialog', lambda d: d.dismiss())
-    pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(1200)
+    pg.goto(BASE + '/app/#/profile/name'); pg.wait_for_timeout(1200)
     inp = pg.locator('main form input:not([type]), main form input[type=text]').first
     check('leave guard: the profile form is open', inp.count() == 1)
     if inp.count(): inp.fill(inp.input_value() + ' x'); pg.wait_for_timeout(200)
     go(pg, '#/events')
-    check('leave guard: "leave without saving?" keeps you on the form', pg.evaluate('location.hash') == '#/profile/edit' and pg.locator('main form .savebar').count() == 1 and h1(pg) != EVENTS,
+    check('leave guard: "leave without saving?" keeps you on the form', pg.evaluate('location.hash') == '#/profile/name' and pg.locator('main form.editp').count() == 1 and h1(pg) != EVENTS,
           [pg.evaluate('location.hash'), h1(pg)])
     check('leave guard: no page errors', not pe, pe)
     ctx.close()

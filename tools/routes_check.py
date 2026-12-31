@@ -26,11 +26,14 @@ def check(name, ok, info=''):
 # Signed in as an admin with the code entered (ui_check's mock). Address -> [where the browser ends up, first screen].
 # A screen is [name, its arguments]; None means nothing drawn by a ...View function (a redirect away from the app).
 SIGNED_IN = {
-    '': ['', ['profileReadView']],   # the app opens on your profile, not the open card (Tim, 18 Dec)
-    '#/': ['#/', ['profileReadView']],
+    '': ['', ['profileReadView', None]],   # the app opens on your profile, not the open card (Tim, 18 Dec)
+    '#/': ['#/', ['profileReadView', None]],
     '#/card': ['#/card', ['cardView']],
-    '#/profile': ['#/profile', ['profileReadView']],
-    '#/profile/edit': ['#/profile/edit', ['profileView', False]],
+    '#/profile': ['#/profile', ['profileReadView', None]],
+    '#/profile/edit': ['#/profile', ['profileReadView', None]],   # the long form's old address (new-look 04)
+    '#/profile/name': ['#/profile/name', ['profileNameView']],
+    '#/profile/work': ['#/profile/work', ['profileWorkView']],
+    '#/profile/birthday': ['#/profile/birthday', ['profileReadView', 'birthday']],
     '#/notes': ['#/notes', ['notesView']],
     '#/contacts': ['#/contacts', ['contactsView', None]],
     '#/contacts/on_app': ['#/contacts/on_app', ['contactsView', 'on_app']],
@@ -159,13 +162,13 @@ LOCKED = {
     '#/admin': ['#/admin', ['lockView', 'function', 'function']],
     '#/admin/stats': ['#/admin/stats', ['lockView', 'function', 'function']],
     '#/admin/wire/claims': ['#/admin/wire/claims', ['lockView', 'function', 'function']],
-    '#/profile': ['#/profile', ['profileReadView']],
+    '#/profile': ['#/profile', ['profileReadView', None]],
 }
 # Signed in, approved, no profile yet: the first-time profile form wherever you go
 NO_PROFILE = {
-    '#/profile': ['#/profile', ['profileView', True]],
-    '#/admin': ['#/admin', ['profileView', True]],
-    '#/nonsense': ['#/nonsense', ['profileView', True]],
+    '#/profile': ['#/profile', ['profileView']],
+    '#/admin': ['#/admin', ['profileView']],
+    '#/nonsense': ['#/nonsense', ['profileView']],
 }
 # Signed in, not approved yet: the waiting screen
 WAITING = {
@@ -174,11 +177,11 @@ WAITING = {
 }
 # A member who isn't an admin
 MEMBER = {
-    '#/admin': ['#/profile', ['profileReadView']],
-    '#/admin/stats': ['#/profile', ['profileReadView']],
-    '#/admin/feedback': ['#/profile', ['profileReadView']],
-    '#/admin/wire': ['#/profile', ['profileReadView']],
-    '#/profile': ['#/profile', ['profileReadView']],
+    '#/admin': ['#/profile', ['profileReadView', None]],
+    '#/admin/stats': ['#/profile', ['profileReadView', None]],
+    '#/admin/feedback': ['#/profile', ['profileReadView', None]],
+    '#/admin/wire': ['#/profile', ['profileReadView', None]],
+    '#/profile': ['#/profile', ['profileReadView', None]],
 }
 
 # Screens that stumble on the mock's missing rows (a board library, a log entry, a person): their page errors are left out
