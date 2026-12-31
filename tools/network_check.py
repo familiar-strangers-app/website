@@ -1,6 +1,6 @@
 # Contacts › Web and the business network page are hidden for now (dec-design 01): their addresses, and the old #/network,
 # land on Contacts › People and the business page. Introductions (from a member page, that person fixed), event RSVP chart.
-from chrome import CHROME, BASE
+from chrome import CHROME, BASE, wait_until
 from playwright.sync_api import sync_playwright
 import json, datetime
 stub = open('tools/stub-supabase.js').read()
@@ -37,7 +37,7 @@ with sync_playwright() as p:
         hs = lambda: pg.evaluate('location.hash')
         # dec-design 01: the Web view is hidden for now (Tim, 21 Dec). Its addresses, and the old #/network, open Contacts › People.
         for at in ('#/network', '#/contacts/web', '#/contacts/web/event'):
-            pg.goto(BASE + '/app/' + at); pg.wait_for_function("() => location.hash === '#/contacts'"); pg.wait_for_selector('main nav.seg.views'); pg.wait_for_timeout(300)
+            pg.goto(BASE + '/app/' + at); wait_until(pg, "location.hash === '#/contacts'"); pg.wait_for_selector('main nav.seg.views'); pg.wait_for_timeout(300)
             views = pg.locator('main nav.seg.views a').evaluate_all('xs => xs.map(x => x.getAttribute("href"))')
             print(w, at, 'lands on:', hs(), '| web drawn:', pg.locator('svg.web').count(), '| views:', views)
             if hs() != '#/contacts' or pg.locator('svg.web').count() or any('/web' in (v or '') for v in views): fails.append('web hidden: ' + at)
@@ -50,7 +50,7 @@ with sync_playwright() as p:
         print(w, 'introduce: selects:', ip.locator('select').count(), '| fixed person:', fixed.inner_text() if fixed.count() else None)
         if ip.locator('select').count() != 1 or fixed.count() != 1 or 'Sam Rivera' not in fixed.inner_text(): fails.append('intro: first person fixed')
         ip.locator('select').select_option(U(3))
-        ip.locator('textarea').fill('Meet!'); ip.locator('form button').click(); pg.wait_for_function("(window.__rpcs || []).some(r => r.fn === 'introduce')")
+        ip.locator('textarea').fill('Meet!'); ip.locator('form button').click(); wait_until(pg, "(window.__rpcs || []).some(r => r.fn === 'introduce')")
         calls = [c.get('args') for c in pg.evaluate('window.__rpcs || []') if c.get('fn') == 'introduce']
         print(w, 'introduce rpc:', calls)
         if calls != [{'p_a': U(2), 'p_b': U(3), 'p_note': 'Meet!'}]: fails.append('intro: sent for the fixed person')
@@ -70,7 +70,7 @@ with sync_playwright() as p:
         pg.goto(BASE + '/app/#/b/familiarstrangers/team'); pg.wait_for_selector('main .headrow'); pg.wait_for_timeout(300)
         print(w, 'business Network link on the Team page:', pg.locator('a[href="#/b/familiarstrangers/network"]').count())
         if pg.locator('a[href="#/b/familiarstrangers/network"]').count(): fails.append('biz net: team page link')
-        pg.goto(BASE + '/app/#/b/familiarstrangers/network'); pg.wait_for_function("() => location.hash === '#/b/familiarstrangers'"); pg.wait_for_selector('main h1'); pg.wait_for_timeout(300)
+        pg.goto(BASE + '/app/#/b/familiarstrangers/network'); wait_until(pg, "location.hash === '#/b/familiarstrangers'"); pg.wait_for_selector('main h1'); pg.wait_for_timeout(300)
         print(w, 'business network address lands on:', hs(), '| web drawn:', pg.locator('svg.web').count(), '| asked for business_network:', [c for c in pg.evaluate('window.__rpcs || []') if c.get('fn') == 'business_network'] != [])
         if hs() != '#/b/familiarstrangers' or pg.locator('svg.web').count() or 'Familiar Strangers' not in pg.locator('main h1').first.inner_text(): fails.append('biz net: lands on the business page')
         if [c for c in pg.evaluate('window.__rpcs || []') if c.get('fn') in ('business_network', 'business_follower_cities')]: fails.append('biz net: never asked for')
@@ -84,7 +84,7 @@ with sync_playwright() as p:
         rows = [{'kind':'connected','id':c['id'],'handle':c['handle'],'name':c['first_name'] + ' ' + c['last_name'],'city':c['city'],'met':[],'lists':[]} for c in crowd]
         ctab = {'counts':{'all':40,'connected':40,'on_app':0,'not_on_app':0},'total':40,'rows':rows,'facets':{'cities':[],'lists':[]}}
         pg.evaluate('n => { window.__MOCK.rpc.my_contacts_table = n; }', ctab)
-        pg.goto(BASE + '/app/#/contacts/web/city'); pg.wait_for_function("() => location.hash === '#/contacts'"); pg.wait_for_timeout(600)
+        pg.goto(BASE + '/app/#/contacts/web/city'); wait_until(pg, "location.hash === '#/contacts'"); pg.wait_for_timeout(600)
         print(w, 'crowded web address lands on:', hs(), '| web drawn:', pg.locator('svg.web').count())
         if hs() != '#/contacts' or pg.locator('svg.web').count(): fails.append('web hidden: crowded')
         print(w, 'errors:', errs); fails += errs
