@@ -3178,6 +3178,8 @@
   "reports.close_alone_body_two": "{name} es la única persona que administra los dos. La cuenta puede seguir en pausa hasta que haya alguien más.",
   "reports.close_alone_body_more": "{name} es la única persona que los administra a todos. La cuenta puede seguir en pausa hasta que cada uno tenga a alguien más.",
   "reports.ok": "OK",
+  "search.failed": "No se pudo cargar",
+  "search.failed_body": "Probablemente sea tu conexión. No se perdió nada.",
   "inbox.heading": "Bandeja",
   "inbox.unread": "{count} sin leer",
   "inbox.not_read": "sin leer",

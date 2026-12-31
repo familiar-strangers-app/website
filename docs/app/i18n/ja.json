@@ -3178,6 +3178,8 @@
   "reports.close_alone_body_two": "どちらも管理者は{name}さんだけです。ほかの管理者が決まるまで、アカウントは一時停止のままにできます。",
   "reports.close_alone_body_more": "どのビジネスも管理者は{name}さんだけです。それぞれにほかの管理者が決まるまで、アカウントは一時停止のままにできます。",
   "reports.ok": "OK",
+  "search.failed": "読み込めませんでした",
+  "search.failed_body": "おそらく接続の問題です。何も失われていません。",
   "inbox.heading": "受信箱",
   "inbox.unread": "未読{count}件",
   "inbox.not_read": "未読",

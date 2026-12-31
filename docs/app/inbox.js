@@ -107,7 +107,7 @@ const KINDS = {
   holiday_over: { to: m => m.business && m.business.handle ? '#/b/' + m.business.handle : '#/settings', face: m => square(m.business),
     action: (m, l) => m.business && m.business.handle ? { text: t('inbox.a_view', { name: business(m) }), href: l.to(m) } : null },
   wire_cover_due: { to: () => '#/admin/wire/cover', face: () => square(), action: link('inbox.a_pick') },
-  business_mention: { place: business, to: itsInbox, badge: true },
+  business_mention: { place: business, to: itsInbox, badge: true, action: link('inbox.a_reply') },
   business_claim: { place: business, to: itsInbox, badge: true, action: link('inbox.a_see') },
 };
 const PLAIN = { face: m => m.from ? null : square(), open: () => [h('p', { i18n: 'inbox.plain_body' })] };
@@ -197,13 +197,20 @@ const HOCKEY = '<svg class="hky" viewBox="0 0 560 240" aria-hidden="true"><rect 
   + '<path class="hkn" d="M280 2V238M2 76a44 44 0 0 1 0 88M558 76a44 44 0 0 0 0 88"/><circle class="hkn" cx="280" cy="120" r="40"/><path class="hkn hkt" d="M4 76V164M556 76V164"/>'
   + '<g class="hkp"><circle class="hkd" r="12"/></g><g class="hkl"><circle class="hkm" r="22"/><circle class="hkw" r="10"/></g><g class="hkr"><circle class="hkk" r="22"/><circle class="hkw" r="10"/></g></svg>';
 
-export async function inboxView() {
+// An opened message has an address, #/notes/<id>. On a phone, where it takes the whole page, opening one is a step in the
+// browser's history, so Back returns to the list as it was; app.js asks inboxAt first when the address changes.
+const LIST = '#/notes', idAt = hash => (/^#\/notes\/(\d+)$/.exec(hash) || [])[1] || null;
+let onScreen = null;
+export const inboxAt = hash => !!onScreen && (hash === LIST || !!idAt(hash)) && onScreen(idAt(hash));
+
+export async function inboxView(id) {
   const nav = ctx.here(), me = own(), on = () => me.still() && nav.live();
   const was = document.querySelector('main .inbox') ? me.open : null;   // this page being read again: what was open stays open
   me.open = null;
   nav.page(h('p', { class: 'hint', i18n: 'common.loading' }));
 
   let rows = [], next = null, total = 0, types = {}, opened = null, turn = 0, problem = false, moreProblem = false, loading = true, fetching = false, paneSays = null;
+  let want = null, found = null, placeY = null, leaving = null;   // the message the address asks for, once it's found, and where the list was when one was opened
   let wait = {}, waitFailed = false;   // wait.team, wait.board: the invites still waiting, once read
   const list = h('ul', { class: 'plain msglist' }), note = h('div', { class: 'msgnote' }), under = h('div', { class: 'msgunder' }), chips = h('div', { class: 'msgchips', hidden: true }), tabs = h('div', { class: 'seg msgtabs', role: 'group', 'aria-label': t('inbox.heading') });
   const pane = h('section', { class: 'msgpane', hidden: true }), panel = h('aside', { class: 'msgfilter', 'aria-label': t('inbox.filter'), hidden: true });
@@ -213,11 +220,12 @@ export async function inboxView() {
   const root = h('div', { class: 'inbox' }, h('section', { class: 'card msgbox' }, h('div', { class: 'msgcol' }, head, chips, note, list, under), pane), panel, sheet);
   const shown = () => rows.filter(m => !m.moving);
 
-  const ask = (kinds, from, n) => read(s => sb.rpc('inbox_page', { p_tab: me.tab, p_types: kinds.length ? kinds : null,
+  const ask = (kinds, from, n, tab) => read(s => sb.rpc('inbox_page', { p_tab: tab || me.tab, p_types: kinds.length ? kinds : null,
     p_before: from ? from.p_before : null, p_before_id: from ? from.p_before_id : null, p_limit: n }).abortSignal(s), null, on);
 
   // ----- reading -----
-  async function load() {
+  async function load(id) {
+    want = id || null; found = null;
     const at = ++turn, mineNow = () => at === turn && on();
     loading = true; problem = moreProblem = waitFailed = fetching = false; rows = []; next = null; wait = {};
     shut(); draw();
@@ -227,10 +235,38 @@ export async function inboxView() {
     if (!mineNow()) return;
     loading = false;
     if (r.state !== 'answered' || !r.data) { console.error(r.error); problem = true; return draw(); }
+    if (want && !(found = r.data.rows.find(m => String(m.id) === want))) {
+      const m = await look(want, mineNow);
+      if (!mineNow()) return;
+      if (m === undefined) { problem = true; return draw(); }
+      const tab = !m ? me.tab : m.done ? 'done' : me.tab === 'done' ? 'everything' : me.tab;   // the tab it's in, so its button is the right one
+      if (tab !== me.tab) { me.tab = tab; return load(want); }
+      found = m;
+    }
     ({ next, total, types } = r.data); rows = r.data.rows || [];
     heard(me, asked, r.data.unread);
     draw();
     invites(mineNow, true);
+  }
+  // A message that isn't on the first page: null when it's nowhere, undefined when that couldn't be read
+  async function look(id, mineNow) {
+    for (const tab of ['everything', 'done']) for (let from = null, i = 0; i < 10; i++) {
+      const r = await ask([], from, 100, tab);
+      if (!mineNow()) return null;
+      if (r.state !== 'answered' || !r.data) { console.error(r.error); return undefined; }
+      const m = r.data.rows.find(x => String(x.id) === id);
+      if (m) return m;
+      if (!(from = r.data.next)) break;
+    }
+    return null;
+  }
+  // Opens what the address asked for, once the list is on the page
+  function arrive() {
+    if (!want || problem || !on()) return;
+    const m = rows.find(x => String(x.id) === want) || found, k = m && kindOf(m), to = k && k.to && k.to(m);
+    want = found = null;
+    if (to) { seen(m); return nav.swap(to); }
+    if (m) openHere(m, true); else nav.address(LIST);
   }
   async function more(btn) {
     const at = turn;
@@ -286,31 +322,32 @@ export async function inboxView() {
     list.replaceChildren(...rows.map(x => x.el));
     if (cls) (m.el.querySelector('.' + cls) || m.el.querySelector('.msgline')).focus({ preventScroll: true });
     if (opened && !opened.settled && paneSays !== inviteSays(opened)) { const held = pane.contains(at); drawPane(); if (held) pane.querySelector('h2').focus({ preventScroll: true }); }
-    note.replaceChildren(...(waitFailed && !loading && !problem ? [trouble('inbox.invites_failed', againInvites)] : []));
+    note.replaceChildren(...(waitFailed && !loading && !problem ? [trouble(againInvites, 'inbox.invites_failed')] : []));
     const none = !here.length && !loading && !problem;
     under.replaceChildren(...(loading || (none && next && !moreProblem) ? [h('p', { class: 'hint', i18n: 'common.loading' })]
-      : problem ? [trouble('common.error', load)]
-      : moreProblem ? [trouble('common.error', () => more())]
+      : problem ? [trouble(() => load(want).then(arrive))]
+      : moreProblem ? [trouble(() => more())]
       : none ? [empty()]
       : next ? [h('button', { type: 'button', class: 'btn small ghost more', i18n: 'common.show_more', onclick: e => more(e.currentTarget) })] : []));
     if (none && next && !moreProblem) more();   // all that was here is Done, and there's more
   }
   const againInvites = () => { const at = turn; return invites(() => at === turn && on(), true); };
   const inviteSays = m => { const i = kindOf(m).invite ? inviteOf(m) : null; return i !== undefined ? i : waitFailed ? 'failed' : 'reading'; };
-  function trouble(key, again) {
-    return h('div', { class: 'listsfailed', role: 'alert' }, h('p', { class: 'typed small', i18n: key }),
+  // The app's words for something that didn't load; `key`, when only a part of the page didn't, says which
+  function trouble(again, key) {
+    return h('div', { class: 'searchbox', role: 'alert' }, h('strong', { i18n: key || 'search.failed' }), h('p', { i18n: 'search.failed_body' }),
       h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: e => { e.currentTarget.disabled = true; again(); } }));
   }
   function empty() {
-    if (me.types.length) return h('div', { class: 'msgempty' }, h('p', { role: 'status', i18n: 'inbox.none_filtered' }), h('p', {}, h('button', { type: 'button', class: 'link', i18n: 'common.clear', onclick: clear })));
-    const box = h('div', { class: 'msgempty' }, h('p', { role: 'status', i18n: me.tab === 'done' ? 'inbox.none_done' : 'inbox.none' }));
-    if (me.tab !== 'done') box.insertAdjacentHTML('beforeend', HOCKEY);
+    const box = h('div', { class: 'msgempty' }, h('p', { role: 'status', i18n: me.types.length ? 'inbox.none_filtered' : me.tab === 'done' ? 'inbox.none_done' : 'inbox.none' }),
+      me.types.length ? h('p', {}, h('button', { type: 'button', class: 'link', i18n: 'common.clear', onclick: clear })) : null);
+    box.insertAdjacentHTML('beforeend', HOCKEY);
     return box;
   }
   function drawTabs() {
     const at = tabs.contains(document.activeElement) && document.activeElement.dataset.tab;
     tabs.replaceChildren(...[['priority', 'inbox.priority'], ['everything', 'inbox.everything'], ['done', 'common.done']].map(([id, key]) =>
-      h('button', { type: 'button', class: 'segbtn' + (me.tab === id ? ' on' : ''), 'data-tab': id, 'aria-pressed': String(me.tab === id), onclick: () => { if (me.tab !== id) { me.tab = id; load(); } } },
+      h('button', { type: 'button', class: 'segbtn' + (me.tab === id ? ' on' : ''), 'data-tab': id, 'aria-pressed': String(me.tab === id), onclick: () => { if (me.tab !== id) { me.tab = id; leave(); load(); } } },
         id === 'done' ? icon('sax', 16) : null, h('span', { i18n: key }), id === 'priority' ? badge(h('span', { class: 'msgbdg' }), me.number) : null)));
     if (at) tabs.querySelector(`[data-tab=${at}]`).focus({ preventScroll: true });
   }
@@ -342,8 +379,14 @@ export async function inboxView() {
     m.read = true; draw();
     went.then(ok => { if (!ok) { m.read = false; draw(); } });
   }
-  function openHere(m) {
+  function openHere(m, there) {   // there: its address is already in the bar
+    if (leaving) { leaving.then = m; return; }   // the step back to the list comes first
     filter(false);
+    if (!there) {
+      placeY = window.scrollY;
+      if (idAt(location.hash)) nav.address(LIST + '/' + m.id);
+      else if (!wide()) history.pushState({ list: true }, '', LIST + '/' + m.id);
+    }
     m.said = null; opened = m; me.open = m.id;
     drawPane(); draw(); seen(m);
     pane.querySelector('h2').focus({ preventScroll: true });
@@ -357,18 +400,24 @@ export async function inboxView() {
     const inside = k.open(m, v), btns = inside.find(x => x && x.classList && x.classList.contains('btns')) || h('div', { class: 'btns' });
     btns.append(doneBtn(m, 'msgdone onwide', 'btn ghost withicon '));
     const back = backLink('#/notes', t('inbox.heading'));
-    back.addEventListener('click', e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); shut(true); });
+    back.addEventListener('click', e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); shut(true); leave(); });
     pane.replaceChildren(h('div', { class: 'msgback' }, back, doneBtn(m, 'msgdone')),
       h('div', { class: 'msgin' }, h('p', { class: 'msglabel' }, h('b', { text: label(m) }), place ? ' · ' + place : null, ' · ', age(m.created_at)),
         k === PLAIN ? h('h2', { tabindex: '-1', text: line(m) }) : null, ...inside.filter(x => x !== btns),
-        paneSays === 'failed' ? trouble('inbox.invites_failed', againInvites) : paneSays === 'reading' ? h('p', { class: 'hint', i18n: 'common.loading' }) : null, btns));
+        paneSays === 'failed' ? trouble(againInvites, 'inbox.invites_failed') : paneSays === 'reading' ? h('p', { class: 'hint', i18n: 'common.loading' }) : null, btns));
     pane.hidden = false; root.classList.add('opened');
   }
   // Closed, the list takes the whole width again. An invite that was answered while it was open leaves with it
+  // The address goes back to the list's: a step back when the list is behind it, in place when the message was opened from a link
+  function leave() {
+    if (leaving || !idAt(location.hash) || !on()) return;
+    if (history.state && history.state.list) { leaving = {}; history.back(); } else nav.address(LIST);
+  }
   function shut(focus) {
     const m = opened;
     opened = null; me.open = null; pane.hidden = true; root.classList.remove('opened');
     if (!m) return;
+    if (!wide() && placeY != null) window.scrollTo(0, placeY);
     if (m.leaves) { rows = rows.filter(x => x !== m); total--; }
     if (focus) { draw(); (m.el && m.el.isConnected && m.el.querySelector('.msgline') || head.querySelector('h1')).focus({ preventScroll: true }); if (m.el && m.el.isConnected) m.el.scrollIntoView({ block: 'nearest' }); }
   }
@@ -377,7 +426,7 @@ export async function inboxView() {
     const to = me.tab !== 'done', at = turn, here = shown(), after = here[here.indexOf(m) + 1] || here[here.indexOf(m) - 1];
     const saved = markDone(me, m, to), count = by => { total += by; if (types[m.type] != null) types[m.type] += by; };
     m.moving = true; m.said = null; m.leaves = false; count(-1);
-    if (opened === m) shut();
+    if (opened === m) { shut(); leave(); }
     draw();
     (after && after.el ? after.el.querySelector('.msgline') : head.querySelector('h1')).focus({ preventScroll: true });
     const ok = await saved;
@@ -402,11 +451,11 @@ export async function inboxView() {
   }
 
   // ----- the filter -----
-  function pick(type, yes) { me.types = TYPES.filter(x => x === type ? yes : me.types.includes(x)); load(); }
-  function clear() { me.types = []; load(); }
+  function pick(type, yes) { me.types = TYPES.filter(x => x === type ? yes : me.types.includes(x)); leave(); load(); }
+  function clear() { me.types = []; leave(); load(); }
   function filter(open) {
     if (!open) { if (sheet.open) sheet.close(); return drawFilter(false); }
-    if (opened) shut();
+    if (opened) { shut(); leave(); }
     draw();
     const box = wide() ? panel : sheet;
     const finish = () => { root.dispatchEvent(new Event('saved')); filter(false); funnel.focus({ preventScroll: true }); };
@@ -426,8 +475,19 @@ export async function inboxView() {
   }
 
   // Until the first read is in, the page says it's loading, or stays as it was if it's being read again
-  await load();
+  await load(id);
   if (!nav.page(root)) return;
-  const m = was != null && rows.find(x => x.id === was);
-  if (m && !kindOf(m).to) openHere(m); else draw();
+  onScreen = id => {   // the address changed while the inbox is what's on the screen: true when that's drawn here
+    if (!on() || !root.isConnected) return false;
+    const was = leaving; leaving = null;
+    if (!id && was) { if (was.then) openHere(was.then); return true; }
+    if (problem || loading) return false;
+    if (!id) { if (opened) shut(true); return true; }
+    const m = rows.find(x => String(x.id) === id);
+    if (!m || kindOf(m).to) return false;
+    if (opened !== m) { placeY = window.scrollY; openHere(m, true); }
+    return true;
+  };
+  const m = !want && was != null && rows.find(x => x.id === was);
+  if (m && !kindOf(m).to) openHere(m, true); else { draw(); arrive(); }
 }

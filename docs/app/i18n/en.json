@@ -3178,6 +3178,8 @@
   "reports.close_alone_body_two": "{name}’s the only admin of both. The account can stay on hold until there’s another.",
   "reports.close_alone_body_more": "{name}’s the only admin of all of them. The account can stay on hold until each has another.",
   "reports.ok": "OK",
+  "search.failed": "Couldn’t load this",
+  "search.failed_body": "It’s probably your connection. Nothing’s been lost.",
   "inbox.heading": "Inbox",
   "inbox.unread": "{count} unread",
   "inbox.not_read": "unread",

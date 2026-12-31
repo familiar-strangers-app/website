@@ -44,7 +44,7 @@ LINES = {   # kind: (label, place, line, address, its button)
     17: ('Board invite', None, 'Ana Ruiz invited you to Sync questions', '#/boards', 'Join'),
     16: ('Asking to join', 'AKL Board', 'Koa Vale asked to join AKL Board', '#/boards/bd1/mod', None),
     15: ('Report', 'AKL Board', 'Leo Park reported something on AKL Board', '#/post/p2', 'See it'),
-    14: ('Mention', 'Box Brats', 'Ana Ruiz mentioned Box Brats on AKL Board', '#/b/boxbrats/inbox', None),
+    14: ('Mention', 'Box Brats', 'Ana Ruiz mentioned Box Brats on AKL Board', '#/b/boxbrats/inbox', 'Reply'),
     13: ('Claim', 'Box Brats', 'Ana Ruiz wants to claim a sending address for Box Brats', '#/b/boxbrats/inbox', 'See it'),
     12: ('The answer', 'Sync questions', 'a former member marked your reply as the answer to “200-cap room”', '#/post/p3', None),
     11: ('Board', 'Sync questions', 'You’re in Sync questions', '#/boards/bd2', None),
@@ -76,7 +76,7 @@ with sync_playwright() as p:
     ids = lambda pg: [int(x) for x in pg.locator('.msg:visible').evaluate_all('l => l.map(x => x.dataset.id)')]
     row = lambda pg, i: pg.locator(f'.msg[data-id="{i}"]')
     def go(pg, tab):
-        if pg.locator('.msgpane .backlink:visible').count(): pg.locator('.msgpane .backlink').click()   # a phone's opened message is over the tabs
+        if pg.locator('.msgpane .backlink:visible').count(): pg.locator('.msgpane .backlink').click(); pg.wait_for_timeout(100)   # a phone's opened message is over the tabs
         pg.locator(f'.msgtabs [data-tab={tab}]').click(); pg.wait_for_timeout(350)
     def shot(pg, name):
         if pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1'): check(False, f'{name}: it fits the screen', pg.evaluate('document.documentElement.scrollWidth'))
@@ -89,6 +89,10 @@ with sync_playwright() as p:
     label = lambda pg, i: text(row(pg, i).locator('.msglabel'))
     button = lambda pg, i: row(pg, i).locator('.msgact').all_inner_texts()
     face = lambda l, prop: l.evaluate(f'e => getComputedStyle(e).{prop}')
+    FAILED = ['Couldn’t load this', 'It’s probably your connection. Nothing’s been lost.', 'Try again']
+    def failed(pg, where, first=FAILED[0]):   # Offline_phone's box
+        x = pg.locator(f'{where} .searchbox[role=alert]')
+        return x.count() == 1 and [y for y in x.inner_text().split('\n') if y.strip()] == [first] + FAILED[1:] and face(x, 'backgroundColor') == PALE and face(x, 'borderTopWidth') == '2px'
     PALE, GREY, WHITE = 'rgb(253, 242, 248)', 'rgb(238, 238, 238)', 'rgb(255, 255, 255)'
     for W in widths:
         PHONE = W < 900
@@ -148,7 +152,7 @@ with sync_playwright() as p:
         check(ids(pg) == [18] and row(pg, 18).locator('.msgdone').inner_text().strip() == 'Put back' and face(row(pg, 18), 'backgroundColor') == GREY, 'the Done tab has it, unread still, with Put back', ids(pg))
         shot(pg, 'inbox-done')
         row(pg, 18).locator('.msgdone').click(); pg.wait_for_timeout(300)
-        check(ids(pg) == [] and number(pg) == 5 and 'Nothing here yet. Things you mark done land here.' in text(pg.locator('.msgunder')) and pg.locator('.hky').count() == 0, 'put back: the tab is empty and says so, and the number is back', [number(pg), text(pg.locator('.msgunder'))])
+        check(ids(pg) == [] and number(pg) == 5 and 'Nothing here yet. Things you mark done land here.' in text(pg.locator('.msgunder')) and pg.locator('.hky').is_visible(), 'put back: the tab is empty and says so, with the game, and the number is back', [number(pg), text(pg.locator('.msgunder'))])
         shot(pg, 'inbox-done-empty')
         go(pg, 'priority'); check(18 in ids(pg), 'and it’s in Priority again', ids(pg)); ctx.close()
         # it doesn't save
@@ -181,6 +185,7 @@ with sync_playwright() as p:
         row(pg, 11).locator('.msgdone').click(); pg.wait_for_timeout(300)
         check('All done.' in text(pg.locator('.msgunder')) and pg.locator('.hky').is_visible() and number(pg) == 0 and pg.locator('#side a[href="#/notes"] .navcount').count() == 0, 'the last one Done: All done, with the game, and no number', text(pg.locator('.msgunder')))
         shot(pg, 'inbox-empty')
+        check([face(pg.locator(x).first, 'strokeWidth') for x in ('.hky .hkw', '.hky .hkt')] == (['3.5px', '8px'] if PHONE else ['2px', '6px']), 'its lines are as thick as drawn', face(pg.locator('.hky .hkw').first, 'strokeWidth'))
         check(pg.locator('.hkp').evaluate('e => getComputedStyle(e).animationName') == 'hkp', 'the game moves'); go(pg, 'everything')
         check('All done.' in text(pg.locator('.msgunder')) and pg.locator('.hky').is_visible(), 'Everything the same'); ctx.close()
         ctx, pg = start([], motion='reduce')
@@ -201,7 +206,7 @@ with sync_playwright() as p:
         shot(pg, 'inbox-filtered')
         go(pg, 'priority'); check(ids(pg) == [13, 9] and pg.locator('.msgpick').count() == 2, 'on every tab', ids(pg))
         pg.locator('[aria-label="Take off Wires"]').click(); pg.wait_for_timeout(350)
-        check(ids(pg) == [] and 'Nothing here with that filter on. Clear' in text(pg.locator('.msgunder')) and pg.locator('.hky').count() == 0, 'one taken off, and nothing left: it says why', text(pg.locator('.msgunder')))
+        check(ids(pg) == [] and 'Nothing here with that filter on. Clear' in text(pg.locator('.msgunder')) and pg.locator('.hky').is_visible(), 'one taken off, and nothing left: it says why, with the game', text(pg.locator('.msgunder')))
         shot(pg, 'inbox-filtered-empty')
         pg.locator('.msgunder .link').click(); pg.wait_for_timeout(350); check(len(ids(pg)) == 7 and not pg.locator('.msgchips').is_visible(), 'Clear: all of them again', ids(pg))
         funnel.click(); pg.wait_for_timeout(150)
@@ -211,15 +216,17 @@ with sync_playwright() as p:
 
         # ---- a team invite opens in the inbox ----
         ctx, pg = start(all_kinds())
-        row(pg, 20).locator('.msgact').click(); pg.wait_for_timeout(400)
+        closed = pg.locator('.msgtabs').bounding_box()['width']; row(pg, 20).locator('.msgact').click(); pg.wait_for_timeout(400)
         pane = pg.locator('.msgpane')
-        check(pg.evaluate('location.hash') == '#/notes' and sent(pg, 'inbox_read') == [{'p_id': 20}] and number(pg) == 4, 'See it opens it here and marks it read', number(pg))
+        check(pg.evaluate('location.hash') == ('#/notes/20' if PHONE else '#/notes') and sent(pg, 'inbox_read') == [{'p_id': 20}] and number(pg) == 4, 'See it opens it here and marks it read', number(pg))
         check(pane.locator('h2').inner_text() == 'Box Brats' and text(pane.locator('.msglabel')) == 'Team · now' and 'asked you to join its team as Booker' in text(pane), 'what it is, how long ago, and what they ask', text(pane))
         btns = [x.strip() for x in pane.locator('.btns .btn:visible').all_inner_texts()]
         check(btns == (['Accept', 'Decline'] if PHONE else ['Accept', 'Decline', 'Done']), 'its buttons, with Done among them on a computer', btns)
         check(pg.locator('.msglist').is_visible() == (not PHONE) and pane.locator('.msgback').is_visible() == PHONE, 'over the list on a phone, beside it on a computer')
         if PHONE: check([x.strip() for x in pane.locator('.msgback a, .msgback button').all_inner_texts()] == ['Inbox', 'Done'], 'the way back, and Done', pane.locator('.msgback').inner_text())
-        else: check(face(row(pg, 20), 'backgroundColor') == PALE and face(pane, 'backgroundColor') == PALE and row(pg, 20).get_attribute('aria-current') == 'true', 'the open row and its message are pale pink')
+        else:
+            seg = pg.locator('.msgtabs').bounding_box(); check(seg['width'] == closed and seg['width'] <= pg.locator('.msgcol').bounding_box()['width'] - 38, 'the tabs keep their own width beside it', [closed, seg])
+            check(face(row(pg, 20), 'backgroundColor') == PALE and face(pane, 'backgroundColor') == PALE and row(pg, 20).get_attribute('aria-current') == 'true', 'the open row and its message are pale pink')
         shot(pg, 'inbox-open')
         if PHONE:
             pane.locator('.backlink').click(); pg.wait_for_timeout(200)
@@ -244,6 +251,46 @@ with sync_playwright() as p:
         pg.evaluate("window.__rpcFailIf = null; window.__hold = { team_invite_answer: 1 }"); pane.locator('button', has_text='Decline').click(); pg.wait_for_timeout(900)
         check('You said no. Nothing changed.' in text(pane) and pg.evaluate("window.__MOCK.teamInvites[0].answer") == 'declined', 'saved with its answer lost: it finds out', text(pane)); ctx.close()
 
+        # ---- the browser's Back, and a message's own address ----
+        invite = lambda i, n: msg(i, 'team_invite', ago(days=2, minutes=n), **{'from': ANA}, business=BB, points={'kind': 'team_invite', 'id': 'gone'}, detail={'invite': 'gone'})
+        opened = lambda pg: pg.locator('.msgpane').is_visible()
+        far = MANY(65) + [invite(7, 1), invite(6, 2)] + MANY(5, 200)
+        ctx, pg = start(far, path='help', team=(), boards=()); pg.evaluate("location.hash = '#/notes'"); pg.wait_for_timeout(500); go(pg, 'everything')
+        pg.locator('.msghead .iconbtn').click(); box = pg.locator('.msgsheet' if PHONE else '.msgfilter')
+        for x in ('boards', 'other'): box.locator(f'[data-type={x}]').check(); pg.wait_for_timeout(300)
+        box.locator('.btn').click()
+        for _ in range(2): pg.locator('.msgunder .more').click(); pg.wait_for_timeout(300)
+        row(pg, 7).scroll_into_view_if_needed(); pg.evaluate('scrollBy(0, 60)'); pg.wait_for_timeout(100); y, n, asked = pg.evaluate('scrollY'), len(ids(pg)), len(sent(pg, 'inbox_page'))
+        same = lambda: [pg.evaluate('location.hash'), len(ids(pg)), abs(pg.evaluate('scrollY') - y) < 2, pg.locator('.msgtabs .on').get_attribute('data-tab'), pg.locator('.msgpick').count(), len(sent(pg, 'inbox_page')), opened(pg)]
+        place = ['#/notes', n, True, 'everything', 2, asked, False]
+        if PHONE:
+            row(pg, 7).locator('.msgline').click(); pg.wait_for_timeout(300); check(opened(pg) and pg.evaluate('[location.hash, scrollY]') == ['#/notes/7', 0], 'opened from far down, it has its own address', pg.url)
+            pg.go_back(); pg.wait_for_timeout(400); check(same() == place and n > 60, 'Back: the list, at the same tab, filter and place, with nothing read again', [same(), place])
+            pg.go_forward(); pg.wait_for_timeout(400); check(opened(pg) and pg.url.endswith('#/notes/7'), 'Forward: the message again', pg.url)
+            pg.locator('.msgpane .backlink').click(); pg.wait_for_timeout(400); check(same() == place, '‹ Inbox does the same', same())
+            row(pg, 6).locator('.msgline').click(); pg.wait_for_timeout(300); pg.locator('.msgpane .msgdone:visible').click(); pg.wait_for_timeout(400)
+            check(6 not in ids(pg) and pg.evaluate('location.hash') == '#/notes' and abs(pg.evaluate('scrollY') - y) < 200, 'Done from the message: the list where it was', [pg.url, pg.evaluate('scrollY'), y])
+            pg.locator('.msg[data-id="7"] .msgline').click(); pg.wait_for_timeout(300); pg.evaluate("location.hash = '#/help/x'"); pg.wait_for_timeout(500); pg.go_back(); pg.wait_for_timeout(700)
+            check(opened(pg) and pg.url.endswith('#/notes/7'), 'Back from a page they went to from it: the message', pg.url)
+            pg.go_back(); pg.wait_for_timeout(400); check(not opened(pg) and pg.url.endswith('#/notes') and len(ids(pg)) > 20, 'and Back again: the list', pg.url)
+            pg.go_back(); pg.wait_for_timeout(500); check(pg.url.endswith('#/help'), 'then where they were before the inbox', pg.url)
+        else:
+            row(pg, 7).locator('.msgline').click(); pg.wait_for_timeout(300); check(opened(pg) and pg.url.endswith('#/notes'), 'beside the list, it’s no step in the history', pg.url)
+            pg.go_back(); pg.wait_for_timeout(500); check(pg.url.endswith('#/help'), 'Back leaves the inbox', pg.url)
+        ctx.close()
+        ctx, pg = start(far, path='help', team=(), boards=()); pg.evaluate("location.hash = '#/notes/7'"); pg.wait_for_timeout(700)
+        check(opened(pg) and sent(pg, 'inbox_read') == [{'p_id': 7}], 'a link straight to one that isn’t on the first page opens it', pg.url)
+        pg.go_back(); pg.wait_for_timeout(500); check(pg.url.endswith('#/help'), 'Back: where they came from', pg.url)
+        pg.evaluate("location.hash = '#/notes/7'"); pg.wait_for_timeout(700)
+        if PHONE: pg.locator('.msgpane .backlink').click(); pg.wait_for_timeout(300); check(not opened(pg) and pg.url.endswith('#/notes') and len(ids(pg)) > 0, '‹ Inbox: the list', pg.url); pg.go_back(); pg.wait_for_timeout(500); check(pg.url.endswith('#/help'), 'and Back from there: where they came from', pg.url)
+        ctx.close()
+        ctx, pg = start([dict(x, done=x['id'] == 20) for x in all_kinds()], path='notes/20'); check(opened(pg) and pg.locator('.msgpane .msgdone:visible').inner_text().strip() == 'Put back', 'a link to one that’s Done: open, with Put back', text(pg.locator('main'))[:200]); ctx.close()
+        ctx, pg = start(all_kinds(), path='help'); pg.evaluate("location.hash = '#/notes/19'"); pg.wait_for_timeout(900); check(pg.url.endswith('#/post/p1/r1') and sent(pg, 'inbox_read') == [{'p_id': 19}], 'a link to one that’s about a post: the post', pg.url)
+        pg.go_back(); pg.wait_for_timeout(400); check(pg.url.endswith('#/help'), 'and Back: where they came from', pg.url); ctx.close()
+        ctx, pg = start(all_kinds(), path='notes/999'); check(len(ids(pg)) == 7 and pg.url.endswith('#/notes') and not opened(pg), 'a link to one that isn’t there: the inbox', pg.url); ctx.close()
+        ctx, pg = start(all_kinds(), path='notes/20', before="window.__rpcFailIf = n => n === 'inbox_page';"); check(failed(pg, '.msgunder') and pg.url.endswith('#/notes/20'), 'a link that can’t load says so', text(pg.locator('main')))
+        pg.evaluate('window.__rpcFailIf = null'); pg.locator('.msgunder .searchbox button').click(); pg.wait_for_timeout(400); check(opened(pg), 'and Try again opens it'); ctx.close()
+
         # ---- a board invite joins from its row, with the boards page's own call ----
         ctx, pg = start(all_kinds()); go(pg, 'everything'); row(pg, 17).locator('.msgact').click(); pg.wait_for_timeout(500)
         check(sent(pg, 'board_invite_answer') == [{'p_invite': 'bi1', 'p_accept': True}] and pg.evaluate('location.hash') == '#/boards/bd2', 'Join: the same call, then the board', pg.url); ctx.close()
@@ -252,9 +299,9 @@ with sync_playwright() as p:
         check(row(pg, 17).locator('[role=alert]').inner_text() == WORDS['en']['settings.not_saved'] and button(pg, 17) == ['Join'] and len(sent(pg, 'board_invite_answer')) == 1, 'a Join that doesn’t save says so', text(row(pg, 17))); ctx.close()
         # what waits can't be read
         ctx, pg = start(all_kinds(), before="window.__rpcFailIf = n => n === 'my_team_invites';")
-        check(pg.locator('.msgnote [role=alert]').is_visible() and button(pg, 20) == [] and len(ids(pg)) == 7, 'the invites can’t be read: it says so, the messages still show, and none offers what may be gone', text(pg.locator('.msgnote')))
+        check(failed(pg, '.msgnote', WORDS['en']['inbox.invites_failed']) and button(pg, 20) == [] and len(ids(pg)) == 7, 'the invites can’t be read: it says so, the messages still show, and none offers what may be gone', text(pg.locator('.msgnote')))
         shot(pg, 'inbox-invites-failed'); row(pg, 20).locator('.msgline').click(); pg.wait_for_timeout(200)
-        pg.evaluate('window.__rpcFailIf = null'); pg.locator('.msgpane .listsfailed button').click(); pg.wait_for_timeout(300)
+        pg.evaluate('window.__rpcFailIf = null'); pg.locator('.msgpane .searchbox button').click(); pg.wait_for_timeout(300)
         check(pg.locator('.msgpane button', has_text='Accept').count() == 1 and pg.locator('.msgnote > *').count() == 0, 'Try again in the message: Accept is there', text(pg.locator('.msgpane'))); ctx.close()
 
         # ---- more than a page, and invites further down than the first ----
@@ -265,7 +312,7 @@ with sync_playwright() as p:
         nxt = lambda: [a for a in sent(pg, 'inbox_page') if a['p_before'] and a['p_types'] is None]
         more.click(); pg.wait_for_timeout(300); check(len(ids(pg)) == 62 and len(nxt()) == 1, 'Show more: the next thirty', len(ids(pg)))
         pg.evaluate("window.__rpcFailIf = n => n === 'inbox_page'"); more.click(); pg.wait_for_timeout(300)
-        check(len(ids(pg)) == 62 and pg.locator('.msgunder [role=alert]').count() == 1, 'more that can’t be read: it says so, and what’s there stays', len(ids(pg))); shot(pg, 'inbox-more-failed')
+        check(len(ids(pg)) == 62 and failed(pg, '.msgunder'), 'more that can’t be read: it says so, and what’s there stays', len(ids(pg))); shot(pg, 'inbox-more-failed')
         pg.evaluate('window.__rpcFailIf = null'); pg.locator('.msgunder [role=alert] button').click(); pg.wait_for_timeout(300)
         check(len(ids(pg)) == 67 == len(set(ids(pg))) and more.count() == 0, 'Try again: the rest, each once', len(ids(pg))); ctx.close()
         ctx, pg = start(MANY(33) + [dict(x, done=True) for x in old]); check(len(ids(pg)) == 30, 'one they marked Done doesn’t come back to the top', len(ids(pg)))
@@ -274,7 +321,7 @@ with sync_playwright() as p:
 
         # ---- reads that fail, and the way back ----
         ctx, pg = start(all_kinds(), before="window.__rpcFailIf = n => /^inbox/.test(n);")
-        check(pg.locator('main h1').inner_text() == 'Inbox' and pg.locator('.msgunder [role=alert]').inner_text().startswith('Something went wrong') and 'All done' not in text(pg.locator('main')) and len(sent(pg, 'inbox_page')) == 3, 'a read that fails three times says so, never an empty inbox', text(pg.locator('main')))
+        check(pg.locator('main h1').inner_text() == 'Inbox' and pg.locator('.msgunder [role=alert]').inner_text().split('\n')[0] == FAILED[0] and failed(pg, '.msgunder') and 'All done' not in text(pg.locator('main')) and len(sent(pg, 'inbox_page')) == 3, 'a read that fails three times says so, never an empty inbox', text(pg.locator('main')))
         shot(pg, 'inbox-failed'); pg.evaluate('window.__rpcFailIf = null'); pg.locator('.msgunder [role=alert] button').click(); pg.wait_for_timeout(400)
         check(len(ids(pg)) == 7 and number(pg) == 5, 'Try again: the inbox', ids(pg)); ctx.close()
         ctx, pg = start(all_kinds(), before="window.__hold = { inbox_page: 1 };", wait=300, limit=4000); check('Loading' in text(pg.locator('main')), 'until it answers, it’s loading'); shot(pg, 'inbox-loading'); ctx.close()

@@ -9,7 +9,7 @@ import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, sho
 import { graph, cityHeat, rsvpChart } from './network.js?v=20270101090901';
 import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20270101090901';
 import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270101090901';
-import { initInbox, inboxView, inboxNumber, countInbox } from './inbox.js?v=20270101090901';
+import { initInbox, inboxView, inboxNumber, inboxAt, countInbox } from './inbox.js?v=20270101090901';
 import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270101090901';
 import { businessWireSection } from './wire_biz.js?v=20270101090901';
 import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270101090901';
@@ -7825,7 +7825,7 @@ const ROUTES = [
   { path: 'boards/:id/:post?', view: p => boardView(p.id, p.post) },
   { path: 'boards', view: () => boardsView() },
   { path: 'post/:id/:reply?', view: p => boardPostView(p.id, p.reply) },
-  { path: 'notes', view: () => inboxView() },
+  { path: 'notes/:id?', view: p => inboxView(p.id) },
   { path: 'wire/edit/:a?/:b?', view: p => wireEditView(p.a, p.b) },
   { path: 'wire/claim/:a?/:b?', view: p => wireClaimView(p.a, p.b) },
   { path: 'wire/p/:a?/:b?/:c?', view: p => wirePromoView(p.a, p.b, p.c) },
@@ -8033,6 +8033,7 @@ async function render() {
   let lastHash = location.hash;
   window.addEventListener('hashchange', e => {
     if (e.oldURL && !navNow.base) navNow.at = new URL(e.oldURL).hash || '#/profile';   // a page can have changed its own address
+    if (!navNow.base && inboxAt(location.hash)) { lastHash = location.hash; return; }   // a message opened or closed, the inbox still there
     const stays = !!beneath();   // a card opening over this page, or closing: nothing is left, so nothing is asked
     if (!stays && leaveGuard && leaveGuard() && !confirm(t('edit.leave'))) { history.replaceState(null, '', lastHash || '#/'); return; }
     const leftCard = lastHash.startsWith('#/scan/');   // no profile yet: from the card to the profile form, and back
