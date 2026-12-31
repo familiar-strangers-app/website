@@ -384,6 +384,9 @@ for fn in ('business_contacts_table', 'business_contact_remove', 'business_notes
            'connect_by_card'):   # new-look 120: only apps opened before a scan asked still call it, with these arguments
     calls.add((fn, None, False))
 calls.add(('connect_by_card', ('p_face', 'p_handle', 'p_tag', 'p_token'), False))
+# the inbox (new-look 106 part 1), by hand until its page calls it (part 2)
+for fn, names in (('inbox_page', 'p_before p_before_id p_for p_limit p_tab p_types'), ('inbox_count', ''), ('inbox_read', 'p_id'), ('inbox_done', 'p_id p_on'), ('inbox_welcome', '')):
+    calls.add((fn, tuple(names.split()), False))
 
 # the join form: one insert into signups, signed out. Its code is in docs/join.js since review-fixes 37 (the page's policy
 # runs no inline script); before that, inline in docs/join.html, which an older tree (--from, --diff, SMOKE_SRC) still has.
@@ -747,6 +750,33 @@ perform public.board_reply_create(cn, 'Zzsmoke @[Cal](m:' || c || ')');
 {BACK}
 if (select count(*) from public.board_replies where post_id = cn) = 2 then ok := ok + 1; else bad := bad || ' | board_reply_create: the replies of someone blocked are not kept'; end if;
 if not exists (select 1 from public.notifications where profile_id = c and post_id = cn) then ok := ok + 1; else bad := bad || ' | a notice of a reply by someone blocked'; end if;""")
+# the inbox (new-look 106 part 1): Cal's welcome, made once, read, Done and put back. Dov can't mark it, and doesn't see it
+step('the inbox', f"""{as_('cl_c')}
+if public.inbox_welcome() = '{{"made": true}}' and public.inbox_welcome() = '{{"made": false}}' then ok := ok + 1; else bad := bad || ' | inbox_welcome: not once'; end if;
+j := public.inbox_page(p_tab => 'priority', p_types => '{{other}}', p_for => c, p_before => null, p_before_id => null, p_limit => 5) -> 'rows' -> 0;
+if j ->> 'kind' = 'inbox_welcome' and not (j ->> 'read')::boolean and not (j ->> 'done')::boolean then ok := ok + 1; else bad := bad || ' | inbox_page: the welcome is not there'; end if;
+{as_('cl_d')}
+if public.inbox_read(p_id => (j ->> 'id')::bigint) ->> 'found' = 'false' and public.inbox_done(p_id => (j ->> 'id')::bigint, p_on => true) ->> 'found' = 'false'
+   and not exists (select 1 from jsonb_array_elements(public.inbox_page('everything', p_limit => 100) -> 'rows') x(v) where x.v ->> 'id' = j ->> 'id') then ok := ok + 1;
+else bad := bad || ' | can\'\'t: read or mark someone else\'\'s message'; end if;
+{as_('cl_c')}
+if (public.inbox_page('priority') -> 'rows' -> 0) = j then ok := ok + 1; else bad := bad || ' | someone else marked a message'; end if;
+n := (public.inbox_count() ->> 'unread')::int;
+if (public.inbox_read((j ->> 'id')::bigint) ->> 'unread')::int = n - 1 then ok := ok + 1; else bad := bad || ' | inbox_read: the number did not fall by one'; end if;
+perform public.inbox_done((j ->> 'id')::bigint, true);
+if public.inbox_page('done') -> 'rows' -> 0 ->> 'id' = j ->> 'id' then ok := ok + 1; else bad := bad || ' | inbox_done: not in Done'; end if;
+perform public.inbox_done((j ->> 'id')::bigint, false);
+if (public.inbox_page('priority') -> 'rows' -> 0) = j || '{{"read": true}}' and jsonb_array_length(public.inbox_page('done') -> 'rows') = 0 then ok := ok + 1; else bad := bad || ' | inbox_done: put back, not as it stood'; end if;""")
+for call in ('inbox_page()', 'inbox_count()', 'inbox_read(1)', 'inbox_done(1)', 'inbox_welcome()'):
+    cant(f"call {call.split('(')[0]} (a stranger)", 'anon', f"perform public.{call};\nn := 1;")
+for what, sql in (('read the messages', 'select count(*) into n from public.notifications;\nn := 1;'), ('change a message', "update public.notifications set seen_at = now();\nn := 1;"),
+                  ("read a business's inbox", 'select count(*) into n from public.business_inbox;\nn := 1;'), ('read the kinds of message', 'select count(*) into n from private.message_kinds;\nn := 1;'),
+                  ('make a message', "perform private.message_make('inbox_welcome', p_to => d);\nn := 1;"),
+                  ('settle a message', "perform private.message_settled('board_request', gen_random_uuid());\nn := 1;"),
+                  ('close a message', "perform private.message_gone('board_request', gen_random_uuid());\nn := 1;"),
+                  ("count someone's messages", 'n := private.inbox_unread(d) + 1;')):
+    for who, whom in (('anon', 'a stranger'), ('cl_c', 'a member')):
+        cant(f'{what} ({whom})', who, sql)
 w_insert('business_follows', 'cl_m', kind='upsert', conflict='business_id, profile_id',
          vals={'business_id': 'bb', 'profile_id': 'm', 'event_invites': 'true', 'news': 'false', 'jobs': 'false', 'creative': 'false'})
 w_update('business_follows', 'cl_m', 'business_id = bb and profile_id = m')
@@ -1487,6 +1517,32 @@ for fn, rows in SEARCHES:   # these also match every event of a business whose n
          f"select count(*) into n from {rows.format(q=q('Zzsmoke Bea Records'))} x where x ->> 'id' in (ev_h::text, hn1::text, hn2::text, hn3::text);")
 cant('learn from a search\'s counts that a hidden event matches', 'cl_c',
      "j := public.search_v2('Zzsmoke private dinner', 'all');\nn := (j -> 'counts' ->> 'events')::int + jsonb_array_length(j -> 'results' -> 'events');")
+# new-look 111 part 1: a search finds an open wire, under All and by itself, and never a limited one (Una is on its list), a draft,
+# or one taken down
+step('wires for a search to find', f"""{BACK}
+insert into public.wire_promos (business_id, state, title, audience, published_at) values (bb, 'published', 'Zzsmoke winterwire open', 'open', now()),
+  (bb, 'published', 'Zzsmoke winterwire limited', 'limited', now()), (bb, 'draft', 'Zzsmoke winterwire draft', 'open', null), (bb, 'taken_down', 'Zzsmoke winterwire down', 'open', now());
+with l as (insert into public.lists (business_id, name, created_by) values (bb, 'Zzsmoke wire list', b) returning id),
+     m as (insert into public.list_members (list_id, profile_id, added_by) select l.id, u, b from l)
+insert into public.wire_promo_lists (promo_id, list_id) select p.id, l.id from l, public.wire_promos p where p.business_id = bb and p.title = 'Zzsmoke winterwire limited';
+if (select count(*) from public.wire_promos p, lateral private.wire_route(p.id, u) x where p.business_id = bb and p.title like 'Zzsmoke winterwire%' and x.via is not null) = 2
+then ok := ok + 1; else bad := bad || ' | wires for a search to find: Una should have a way to two of them'; end if;""")
+step('search_v2 finds an open wire', f"""{as_('cl_u')}
+j := public.search_v2('Zzsmoke winterwire open', 'all');
+if j -> 'found' ->> 'wires' = '1' and j -> 'results' -> 'wires' -> 0 ->> 'title' = 'Zzsmoke winterwire open' and public.search_v2('Zzsmoke winterwire', 'wires') ->> 'total' = '1'
+then ok := ok + 1; else bad := bad || ' | search_v2 finds an open wire: it doesn''t, or not once'; end if;""")
+for who, whom in (('cl_u', 'on its list'), ('cl_c', 'not on it'), ('cl_b', 'its business\'s admin')):
+    cant(f'find or count a limited wire by search ({whom})', who, "j := public.search_v2('Zzsmoke winterwire limited', 'all', '{\"when\": \"month\"}');\n"
+         "n := (j -> 'counts' ->> 'wires')::int + (j -> 'found' ->> 'wires')::int + jsonb_array_length(j -> 'results' -> 'wires');")
+cant('find a draft wire, or one taken down, by search', 'cl_b', "n := (public.search_v2('Zzsmoke winterwire draft', 'wires') ->> 'total')::int + (public.search_v2('Zzsmoke winterwire down', 'wires') ->> 'total')::int;")
+cant('learn a limited wire\'s words from the near spellings', 'cl_u',
+     "j := public.search_v2('winterwirx limitad', 'all');\nif not j -> 'near' ? 'winterwire' then raise exception using errcode = '22000', message = 'the open wire gives no word'; end if;\n"
+     "n := case when j -> 'near' ? 'limited' then 1 else 0 end;")
+cant('ask for a search\'s wires past the call', 'cl_c', "select count(*) into n from private.sv_wires(u, '{}', '{}', null);\nn := 1;")
+cant('learn from a filtered search, its counts or its cities that a hidden event matches', 'cl_c',
+     "j := public.search_v2('Zzsmoke private dinner', 'all', '{\"when\": \"month\", \"city\": \"Lima\"}');\n"
+     "n := (j -> 'found' ->> 'events')::int + jsonb_array_length(j -> 'results' -> 'events') + case when j -> 'cities' ? 'Lima' then 1 else 0 end;")
+cant('search as a stranger', 'anon', "perform public.search_v2('Zzsmoke', 'wires');\nn := 1;")
 # a stranger: the rows and the calls (most are refused outright: no grant)
 for what, sql in (('events', "public.events where id in (ev_h, hn1, hn2, hn3)"), ('RSVPs', "public.rsvps where event_id in (ev_h, hn1, hn2)"),
                   ('invites', "public.event_invites where event_id in (ev_h, hn3)"), ('organizers', "public.event_organizers where event_id = ev_h"),
