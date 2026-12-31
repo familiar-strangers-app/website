@@ -129,7 +129,7 @@ with sync_playwright() as p:
     pg = open_page('#/person/' + OLI); check('not on the app: no menu', 'Olga Petrova' in text(pg, 'main h1') and pg.locator(MENU).count() == 0 and nowide(pg))
     pg = open_page('#/m/' + GONE); check('no longer on the app: no menu', 'Zed Former' in text(pg, 'main h1') and pg.locator(MENU).count() == 0)
     pg = open_page('#/m/' + NIA); main = text(pg, 'main'); shot(pg, '8-page-name-only'); pg.locator('#tab-notes').click(); notes = text(pg, 'main'); pg.locator('#tab-about').click()
-    check('someone you can’t look up, in your contacts: name and what you wrote', all(x in main for x in ('Nia Vale', 'In your contacts', 'At the record fair')) and all(x in notes for x in ('vinyl', 'Listening night')) and 'Lima' not in main, main)
+    check('someone you can’t look up, in your contacts: name and what you wrote', all(x in main for x in ('Nia Vale', 'In your contacts', 'At the record fair', 'Listening night')) and 'vinyl' in notes and 'Lima' not in main, main)
     check('your words are under How you might know each other', main.upper().index('HOW YOU MIGHT KNOW') < main.index('At the record fair'), main)
     menu(pg); check('and the same menu', rows(pg) == [['Change the Ext ID', 'Only you see it'], ['Remove from contacts'], BLOCK('Nia'), REPORT('Nia')], rows(pg)); pg.keyboard.press('Escape')
     pg.locator('main .actions').get_by_role('button', name='Ask to connect', exact=True).click(); pg.wait_for_timeout(900)
@@ -154,7 +154,7 @@ with sync_playwright() as p:
         pg.mouse.click(x, y); pg.wait_for_timeout(100); pg.mouse.click(x, y); pg.wait_for_timeout(500); check(f'a double tap {across} across: the question is open and nothing went', not rpcs(pg, 'connection_remove') and pg.locator(POP).count() == 1 and text(pg, POP + ' h2') == 'Disconnect from Ted?')
     # and where its first tap lands on the very place the question's button will be
     pg = open_page('#/m/ted'); menu(pg); press(pg, 'Disconnect', 300); box = pg.locator(POP + ' .btns button', has_text='Disconnect').bounding_box(); x, y = box['x'] + 20, box['y'] + 15; pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
-    pg.evaluate("addEventListener('click', e => { e.stopPropagation(); document.querySelector('main .sheetmenu [role=menuitem]').click(); }, { capture: true, once: true })"); pg.mouse.click(x, y); pg.wait_for_timeout(100); pg.mouse.click(x, y); pg.wait_for_timeout(450)
+    pg.evaluate("addEventListener('click', e => { e.stopPropagation(); [...document.querySelectorAll('main .sheetmenu [role=menuitem]')].find(b => b.textContent.includes('Disconnect')).click(); }, { capture: true, once: true })"); pg.mouse.click(x, y); pg.wait_for_timeout(100); pg.mouse.click(x, y); pg.wait_for_timeout(450)
     check('a double tap where its button is: the question is open and nothing went', not rpcs(pg, 'connection_remove') and pg.locator(POP).count() == 1); pg.mouse.click(x, y); pg.wait_for_timeout(600); check('and a press there a moment later works', len(rpcs(pg, 'connection_remove')) == 1)
     pg = open_page('#/m/ted'); menu(pg); pg.locator(MENU + ' [role=menuitem]', has_text='Disconnect').press('Enter'); pg.locator(POP + ' .btns button', has_text='Disconnect').press('Enter'); pg.wait_for_timeout(700); check('the keyboard works at once', len(rpcs(pg, 'connection_remove')) == 1)
 

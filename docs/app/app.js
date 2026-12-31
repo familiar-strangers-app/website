@@ -2984,7 +2984,7 @@ async function awayView(p, at, redraw) {
       h('p', { text: t('away.details', { name: who.name }) }), some ? h('p', { i18n: 'away.notes' }) : null,
       h('div', { class: 'btns actions' }, moreMenu([
         connected ? { label: t('member.disconnect'), hint: t('member.not_told', { name: who.name }), icon: 'unlink', onclick: () => disconnectFrom(who, at.conn.id, nav, redraw) } : at.saved ? unsaveItem(p.id, redraw) : null,
-        extItem(p.id, () => redraw(p.id)), blockItem(who, null, nav, redraw), reportItem(who, null, nav, redraw)], null, who.title)),
+        blockItem(who, null, nav, redraw), reportItem(who, null, nav, redraw)], null, who.title)),
       at.mine ? sentBox(p, at, redraw) : null,
       some ? h('div', {}, h('h2', { i18n: 'member.just_for_you' }), words, notes, h('p', { class: 'hint', i18n: 'member.just_for_you_hint' })) : null));
   return true;

@@ -517,7 +517,7 @@ with sync_playwright() as p:
     c, pg = member('samito', mock(conns=[conn(at=sent, source='app')])); m = text(pg)
     check('not from a scan: no “How you might know each other”', 'might know' not in m.lower() and 'how it started' not in m.lower() and 'Contact details will show once you’re connected.' in m, m); c.close()
     c, pg = member('samito', mock(conns=[conn(status='accepted', at=sent, accepted_at=sent, source='app')])); m = text(pg)
-    check('connected, not from a scan: since when, and nothing about how it started', f'connected since {short(sent)}'.lower() in m.lower() and 'how it started' not in m.lower() and 'scanned' not in m and pg.locator('.badge.link').count() == 1, m); c.close()
+    check('connected, not from a scan: since when, and nothing about how it started', f'connected since {short(sent)}'.lower() in m.lower() and 'how it started' not in m.lower() and 'scanned' not in m and pg.locator('.phead .badge.link').count() == 1, m); c.close()
     c, pg = member('samito', mock(conns=[conn(mine=False, status='accepted', at=sent, accepted_at=ago(days=1))])); m = text(pg)
     check('connected by their scan: said from your side', f'connected since {short(ago(days=1))}'.lower() in m.lower() and f'Sam scanned your code · {short(sent)}' in m, m); c.close()
     # Connect: the box takes the button's place; a note being typed is still there
