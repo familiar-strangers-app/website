@@ -348,8 +348,8 @@
   create or replace function pg_temp.ib_kinds(p jsonb) returns text language sql as $f$
     select coalesce(p ->> 'says', (select string_agg(v ->> 'kind', ' ' order by o) from jsonb_array_elements(p -> 'rows') with ordinality q(v, o)), '') $f$;
   begin
-    update public.profiles set find_level = 'anyone', avatar_path = id || '/a.jpg' where id = ord;
-    update public.profiles set find_level = 'exact', avatar_path = id || '/a.jpg' where id in (wri, hol, fmr);
+    update public.profiles set find_level = 'anyone', avatar_path = 'u/' || id || '/a.jpg' where id = ord;
+    update public.profiles set find_level = 'exact', avatar_path = 'u/' || id || '/a.jpg' where id in (wri, hol, fmr);
     update public.profiles set find_level = 'anyone' where id = del;
     insert into public.events (host_id, business_id, title, starts_at, timezone, venue, city, visibility) values
       (ord, biz2, 'Zz106 for its guests', now() + interval '6 days', 'America/Lima', 'Bar', 'Lima', 'hidden') returning id into evh;
@@ -391,17 +391,17 @@
     if j -> 'types' = '{"mentions": 0, "events": 0, "boards": 1, "connections": 0, "wires": 1, "other": 1}' and (j ->> 'total')::int = 3 then ok := ok + 1;
     else problems := problems || ('the numbers, just the member''s: ' || (j - 'rows')::text); end if;
 
-    -- in pages of three: each message once, in one order, whatever arrives between two pages
-    j := pg_temp.ib_page(red, '''everything'', p_limit => 3); k := pg_temp.ib_kinds(j); n := 1;
+    -- in pages of four, the first ending between two made at one moment: each message once, in one order, whatever arrives between two pages
+    j := pg_temp.ib_page(red, '''everything'', p_limit => 4'); k := pg_temp.ib_kinds(j); n := 1;
     perform private.message_make('board_mention', p_to => red, p_actor => wri, p_board => bd, p_post => post, p_at => now() + interval '1 second');
     select max(id) into nid from public.notifications where profile_id = red;
     while jsonb_typeof(j -> 'next') = 'object' and n < 9 loop
-      j := pg_temp.ib_page(red, format('''everything'', p_limit => 3, p_before => %L, p_before_id => %L', j -> 'next' ->> 'p_before', j -> 'next' ->> 'p_before_id'));
+      j := pg_temp.ib_page(red, format('''everything'', p_limit => 4, p_before => %L, p_before_id => %L', j -> 'next' ->> 'p_before', j -> 'next' ->> 'p_before_id'));
       k := k || ' / ' || pg_temp.ib_kinds(j); n := n + 1;
     end loop;
     delete from public.notifications where id = nid;
-    if k = 'team_invite board_reply board_mention / business_claim wire_cover_due holiday_over / board_approved board_answer' then ok := ok + 1; else problems := problems || ('in pages: ' || k); end if;
-    if jsonb_array_length(pg_temp.ib_page(red, '''everything'', p_limit => 0) -> 'rows') = 1 and pg_temp.ib_page(red, '''everything'', p_limit => 8) -> 'next' = 'null'
+    if k = 'team_invite board_reply board_mention business_claim / wire_cover_due holiday_over board_approved board_answer' then ok := ok + 1; else problems := problems || ('in pages: ' || k); end if;
+    if jsonb_array_length(pg_temp.ib_page(red, '''everything'', p_limit => 0') -> 'rows') = 1 and pg_temp.ib_page(red, '''everything'', p_limit => 8') -> 'next' = 'null'
     then ok := ok + 1; else problems := problems || 'the size of a page'::text; end if;
 
     -- who it is from: no more than their profile shows Red
@@ -409,11 +409,11 @@
     select string_agg((v ->> 'kind') || ' ' || coalesce(v ->> 'from', 'nobody'), E'\n' order by o) into k from jsonb_array_elements(j -> 'rows') with ordinality q(v, o);
     select string_agg(v.kd || ' ' || coalesce(v.fr::text, 'nobody'), E'\n' order by v.o) into x from (values
       (1, 'team_invite', jsonb_build_object('former', false, 'name', 'Hol Zzmember', 'handle', null, 'avatar_path', null)),   -- on hold: a name
-      (2, 'board_reply', jsonb_build_object('former', false, 'name', 'Wri Zzmember', 'handle', null, 'avatar_path', wri || '/a.jpg')),   -- not in the directory, not connected
+      (2, 'board_reply', jsonb_build_object('former', false, 'name', 'Wri Zzmember', 'handle', null, 'avatar_path', 'u/' || wri || '/a.jpg')),   -- not in the directory, not connected
       (3, 'board_mention', jsonb_build_object('former', false, 'name', null, 'handle', null, 'avatar_path', null)),   -- leaving
-      (4, 'business_claim', jsonb_build_object('former', false, 'name', 'Ord Zzmember', 'handle', (select handle from public.profiles where id = ord), 'avatar_path', ord || '/a.jpg')),
+      (4, 'business_claim', jsonb_build_object('former', false, 'name', 'Ord Zzmember', 'handle', (select handle from public.profiles where id = ord), 'avatar_path', 'u/' || ord || '/a.jpg')),
       (5, 'wire_cover_due', null), (6, 'holiday_over', null), (7, 'board_approved', '{"former": true}'),
-      (8, 'board_answer', jsonb_build_object('former', false, 'name', 'Wri Zzmember', 'handle', null, 'avatar_path', wri || '/a.jpg'))) v(o, kd, fr);
+      (8, 'board_answer', jsonb_build_object('former', false, 'name', 'Wri Zzmember', 'handle', null, 'avatar_path', 'u/' || wri || '/a.jpg'))) v(o, kd, fr);
     if k = x then ok := ok + 1; else problems := problems || ('who it is from: ' || k); end if;
     if position('gone_' in j::text) = 0 and position(evh::text in j::text) = 0 and position('for its guests' in j::text) = 0 and position('_at' in replace(replace(j::text, 'created_at', ''), 'starts_at', '')) = 0
     then ok := ok + 1; else problems := problems || 'a page has a former member''s handle, an event Red can''t open, or a time it shouldn''t'::text; end if;
@@ -482,9 +482,9 @@
   exception when others then perform pg_temp.ib_out(); problems := problems || ('marking: ' || sqlerrm); end;
 
   -- K. answered anywhere. Each time both copies (or the one) are Done, unread as they were, and nothing else moves
-  create or replace function pg_temp.ib_state(p_kind text, p_id uuid) returns text language sql as $f$
+  create or replace function pg_temp.ib_state(p_kind text, p_id uuid, out o text) language plpgsql as $f$ begin
     select count(*) || ' of them, ' || count(*) filter (where q.done_at is not null) || ' done, ' || count(*) filter (where q.seen_at is not null) || ' read, ' || count(*) filter (where q.gone_at is not null) || ' gone'
-    from public.notifications q where q.points_kind = p_kind and q.points_id = p_id $f$;
+    into o from public.notifications q where q.points_kind = p_kind and q.points_id = p_id; end $f$;
   foreach yes in array array[true, false] loop
     begin   -- asking to join a board: two moderators, one answers
       delete from public.board_members where board_id = bd and profile_id = red;
@@ -530,7 +530,7 @@
       end if;
       inv := (j ->> 'id')::uuid; x := pg_temp.ib_state('team_invite', inv);
       perform pg_temp.ib_as(case when yes then red else blo end); j := public.team_invite_answer(inv, yes); perform pg_temp.ib_out();
-      if x = '1 of them, 0 done, 0 read, 0 gone' and j ->> 'status' = case when yes then 'accepted' else 'declined' end and pg_temp.ib_state('team_invite', inv) = '1 of them, 1 done, 1 read, 0 gone'
+      if x = '1 of them, 0 done, 0 read, 0 gone' and j ->> 'status' = (case when yes then 'accepted' else 'declined' end) and pg_temp.ib_state('team_invite', inv) = '1 of them, 1 done, 1 read, 0 gone'
       then ok := ok + 1; else problems := problems || ('a place on a team: ' || x || ' / ' || pg_temp.ib_state('team_invite', inv)); end if;
     exception when others then perform pg_temp.ib_out(); problems := problems || ('a place on a team: ' || sqlerrm); end;
   end loop;
@@ -558,8 +558,8 @@
       end if;
       perform pg_temp.ib_out();
       k := pg_temp.ib_state('wire_claim', clm);
-      if x = '2 of them, 0 done, 0 read, 0 gone' and k = case when how = 'nobody' then x else '2 of them, 2 done, 0 read, 0 gone' end
-         and pg_temp.ib_state('wire_claim', clm2) = '1 of them, ' || case when how in ('the app owner says yes', 'another business''s wins', 'the sender says no') then 1 else 0 end || ' done, 0 read, 0 gone'
+      if x = '2 of them, 0 done, 0 read, 0 gone' and k = (case when how = 'nobody' then x else '2 of them, 2 done, 0 read, 0 gone' end)
+         and pg_temp.ib_state('wire_claim', clm2) = '1 of them, ' || (case when how in ('the app owner says yes', 'another business''s wins', 'the sender says no') then 1 else 0 end) || ' done, 0 read, 0 gone'
       then ok := ok + 1; else problems := problems || ('a claim, ' || how || ': ' || x || ' / ' || k || ' / the other: ' || pg_temp.ib_state('wire_claim', clm2)); end if;
     exception when others then perform pg_temp.ib_out(); problems := problems || ('a claim, ' || how || ': ' || sqlerrm); end;
   end loop;
