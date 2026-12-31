@@ -1,21 +1,25 @@
 // Our cities (new-look 65c): the list of main cities, how one is shown, and the one picker for them. The main city is
-// picked on the cities page (#/profile/cities), on the page for your name and on the first-time form.
+// picked on the cities page (#/profile/cities), on the page for your name and on the first-time form. Then a member's other
+// cities (new-look 103): the search for any city or town, and the list kept in step with the database.
 //
-//   await loadCities()   the main cities, A to Z, each { id, name, country_code }; null when they couldn't be read. Read
-//                        with retries, and once: the next call has the same list.
-//   cityLine(city)       "Auckland, New Zealand" from any { name, country_code }; the name alone where the country's says it
+//   await loadCities()   the main cities, A to Z, each { id, name, region, country_code }; null when they couldn't be read.
+//                        Read with retries, and once: the next call has the same list.
+//   cityLine(city)       "Auckland, New Zealand" from any { name, country_code }; the name alone where the country's says it.
+//                        With true after it, the region goes between them: "Portland, Maine, United States"
 //   countryName(code)    the browser's own name for a country, in the app's language; '' when it can't say
 //   foldPlace(words)     how typed words and places are compared: no capitals, accents or punctuation
 //   hasPlace(city, words) does the city's name, its country or any word in them start with these words
 //   cityPicker(...)      the box with the list under it, below
+//   cityFinder(...)      the box that finds any city or town, below
+//   otherCities()        the other cities of whoever is signed in, below
 import { sb, h, icon, fieldError } from './lib.js?v=20261231191820';
-import { read } from './db.js?v=20261231191820';
+import { read, sameMember } from './db.js?v=20261231191820';
 import { t, locale } from './i18n.js?v=20261231191820';
 
 let known = null;
 export async function loadCities() {
   if (known) return known;
-  const r = await read(s => sb.from('cities').select('id,name,country_code').eq('main', true).order('name').abortSignal(s));
+  const r = await read(s => sb.from('cities').select('id,name,region,country_code').eq('main', true).order('name').abortSignal(s));
   if (r.state !== 'answered' || !(r.data || []).length) { if (r.error) console.error(r.error); return null; }   // no main cities at all is no answer
   return known = r.data.slice().sort((a, b) => a.name.localeCompare(b.name, 'en'));
 }
@@ -25,9 +29,10 @@ export function countryName(code) {
 }
 export const foldPlace = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f.,'’]/g, '').toLowerCase().replace(/[\s-]+/g, ' ').trim();
 // Singapore and Hong Kong are their own country, in any language
-export function cityLine({ name, country_code: code }) {
+export function cityLine({ name, region, country_code: code }, withRegion) {
   const country = code ? countryName(code) : '';
-  return !country || code === 'SG' || code === 'HK' || foldPlace(country).includes(foldPlace(name)) ? name : name + ', ' + country;
+  const said = !country || code === 'SG' || code === 'HK' || foldPlace(country) === foldPlace(name);
+  return [name, withRegion && region, !said && country].filter(Boolean).join(', ');
 }
 export const hasPlace = (city, words) => (' ' + foldPlace(cityLine(city))).includes(' ' + foldPlace(words));
 
@@ -82,7 +87,7 @@ export function cityPicker({ value: start, onPick, onClose }) {
     const words = typing ? foldPlace(input.value) : '';
     const fits = (list || []).filter(c => !words || hasPlace(c, words)), none = !!list && !fits.length;
     note.hidden = !!list && !none;
-    note.replaceChildren(...none ? [page ? h('strong', { i18n: 'cities.not_ours' }) : h('span', { i18n: 'cities.not_ours_pick' })]
+    note.replaceChildren(...none ? page ? [h('strong', { i18n: 'cities.not_ours' }), h('p', { i18n: 'cities.not_ours_add' })] : [h('span', { i18n: 'cities.not_ours_pick' })]
       : list ? [] : [h('span', { class: 'hint', i18n: 'common.loading' })]);
     lines = (none ? list : fits).map((c, i) => {
       const line = cityLine(c), more = line === c.name ? null : line.slice(c.name.length + 2);
@@ -145,4 +150,188 @@ export function cityPicker({ value: start, onPick, onClose }) {
   if (page) { input.setAttribute('aria-expanded', 'true'); draw(); }
   loadCities().catch(() => null).then(got => { list = got; drawWas(); if (!list) shut(); if (!list && !page) panel.hidden = true; else if (shown()) draw(); });
   return el;
+}
+
+// ---------- finding any city or town (new-look 103) ----------
+// Our main cities come from our own list. Any other place comes from Photon, a map service, asked straight from the browser
+// with the words typed: no name, email or sign-in, no cookies, no address of the page. The privacy page says so.
+// The numbers, in one place: how long a pause in typing is, and how long an answer may take. A screen test shortens them.
+const LOOK = Object.assign({ typingMs: 350, tries: 2, limitMs: 4000, pauseMs: 500 }, globalThis.__lookTiming || {});
+const same = (a, b) => foldPlace(a) === foldPlace(b);
+const samePlace = (a, b) => same(a.name, b.name) && same(a.region, b.region) && a.country_code === b.country_code;
+// Everything Photon found for these words, or null when it couldn't be asked. `osm`: what it says about the place, as the
+// database takes it. A row with something missing or out of shape is left out.
+async function lookUp(words, still) {
+  const r = await read(async signal => {
+    const a = await fetch('https://photon.komoot.io/api/?lang=en&layer=city&q=' + encodeURIComponent(words), { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+    return a.ok ? { data: await a.json() } : { error: { message: 'the place search answered ' + a.status }, status: a.status };
+  }, LOOK, still);
+  if (r.state !== 'answered' || !r.data || !Array.isArray(r.data.features)) return null;
+  const short = s => typeof s === 'string' && !!s.trim() && s.length <= 120;
+  return r.data.features.map(f => (f && f.properties) || {})
+    .filter(p => p.osm_key === 'place' && short(p.name) && (p.state == null || short(p.state)) && /^[A-Z]{2}$/.test(p.countrycode) && /^[NWR]$/.test(p.osm_type) && Number.isSafeInteger(p.osm_id) && p.osm_id > 0)
+    .map(p => ({ name: p.name, region: p.state ?? null, country_code: p.countrycode, osm: { type: p.osm_type, id: p.osm_id, kind: p.osm_value } }));
+}
+// Is this found place one of our main cities? The map files Hong Kong under CN and San Juan under US, and may leave off the
+// last word of New York City or Washington DC (only when the regions agree). A region missing on one side says nothing.
+const FILED = { HK: 'CN', PR: 'US' }, stem = s => foldPlace(s).replace(/ (city|dc)$/, '');
+const isMain = (main, p) => [main.country_code, FILED[main.country_code]].includes(p.country_code) && (main.region && p.region
+  ? same(main.region, p.region) && stem(main.name) === stem(p.name) : same(main.name, p.name));
+
+// The box, open, with what fits under it: main cities at once, then other cities and towns as they're found, each place once.
+//   onPick   called with the city: a main one as loadCities() has it, or one that was found, with its `osm`
+//   onClose  the box's X, and Escape
+// Nothing shows or is asked for one letter. An answer for words no longer in the box is dropped.
+export function cityFinder({ onPick, onClose }) {
+  const id = 'cities-' + (++seq), asker = sameMember();
+  let mains = [], words = '', found = [], state = 'looking', turn = 0, timer = null, lines = [], active = null;   // state: 'looking', 'done' or 'down'
+  const input = h('input', { type: 'text', role: 'combobox', autocomplete: 'off', spellcheck: 'false', maxlength: 120, placeholder: t('cities.other_find'),
+    'aria-autocomplete': 'list', 'aria-controls': id, 'aria-expanded': 'false', 'aria-label': t('cities.other_add') });
+  const rows = h('div', { id, role: 'listbox', 'aria-label': t('cities.other_list') });
+  const note = h('div', { role: 'status' });
+  const panel = h('div', { class: 'citypanel', hidden: true }, rows, note);
+  const el = h('div', { class: 'citypick open' }, h('div', { class: 'citybox' }, icon('search', 16), input,
+    h('button', { type: 'button', class: 'cityx', 'aria-label': t('cities.close_list'), onclick: () => onClose() }, icon('x', 16))), panel);
+
+  const enough = () => [...foldPlace(words).normalize('NFC')].length > 1;
+  const highlight = line => {
+    if (active) active.setAttribute('aria-selected', 'false');
+    active = line || null;
+    if (!active) return input.removeAttribute('aria-activedescendant');
+    active.setAttribute('aria-selected', 'true'); input.setAttribute('aria-activedescendant', active.id); active.scrollIntoView({ block: 'nearest' });
+  };
+  const fits = () => {
+    const ours = mains.filter(c => hasPlace(c, words)), others = [];
+    for (const p of found) {
+      const main = mains.find(c => isMain(c, p));   // ours, whatever kind of place the map calls it (Tokyo is a province there)
+      if (main) { if (!ours.includes(main)) ours.push(main); }
+      else if (['city', 'town'].includes(p.osm.kind) && !others.some(o => samePlace(o, p))) others.push(p);
+    }
+    return [...ours, ...others];
+  };
+  const where = (c, all) => {   // a main city's region shows only beside another of its name in that country
+    const line = cityLine(c, c.osm || all.some(o => o !== c && same(o.name, c.name) && o.country_code === c.country_code));
+    return line.slice(c.name.length + 2);
+  };
+  const say = key => {   // what stands under the rows; said once, however often the rows are drawn
+    if (note.dataset.key === key) return;
+    note.dataset.key = key; note.hidden = !key; note.className = 'citynote under' + (key === 'down' ? '' : ' plain');
+    note.replaceChildren(...key === 'looking' ? [h('span', { class: 'hint', i18n: 'cities.looking' })]
+      : key ? [h('strong', { i18n: 'cities.' + key }), h('p', { i18n: `cities.${key}_text` })] : []);
+  };
+  const draw = () => {
+    const show = enough(), all = show ? fits() : [], at = lines.indexOf(active);
+    panel.hidden = !show; input.setAttribute('aria-expanded', String(show));
+    lines = all.map((c, i) => {
+      const more = where(c, all);
+      return h('div', { role: 'option', class: 'cityopt', id: id + '-' + i, 'aria-selected': 'false', onclick: () => onPick(c) }, h('strong', { text: c.name }), more ? h('span', { class: 'hint', text: more }) : null);
+    });
+    active = null; rows.replaceChildren(...lines); highlight(lines[at]);
+    say(!show ? '' : state !== 'done' ? state : all.length ? '' : 'nothing');
+  };
+  const look = async () => {
+    const my = turn, still = () => my === turn && el.isConnected && asker();
+    if (!still()) return;
+    const got = await lookUp(words, still);
+    if (!still()) return;
+    found = got || []; state = got ? 'done' : 'down'; draw();
+  };
+  input.addEventListener('input', () => {
+    const now = input.value.trim().replace(/\s+/g, ' ');
+    if (now === words) return;
+    words = now; turn++; found = []; state = 'looking'; clearTimeout(timer);
+    highlight(null); draw(); panel.scrollTop = 0;
+    if (enough()) timer = setTimeout(look, LOOK.typingMs);
+  });
+  input.addEventListener('keydown', e => {
+    if (e.isComposing) return;   // Enter and the arrows belong to the keyboard's own word list (Japanese)
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (panel.hidden || !lines.length) return;
+      const step = e.key === 'ArrowDown' ? 1 : -1, at = active ? lines.indexOf(active) + step : step === 1 ? 0 : -1;
+      highlight(lines[(at + lines.length) % lines.length]);
+    } else if (e.key === 'Enter') { e.preventDefault(); if (active) active.click(); }
+    else if (e.key === 'Escape') onClose();
+  });
+  panel.addEventListener('mousedown', e => e.preventDefault());   // the box keeps the focus
+  loadCities().catch(() => null).then(got => { mains = got || []; draw(); });
+  el.input = input;
+  return el;
+}
+
+// ---------- a member's other cities (new-look 103; the calls are new-look 104 part 4) ----------
+// otherCities() answers the list of whoever is signed in, one for as long as they are:
+//   .list          the cities as last read, less any being removed; null until they have been
+//   .failed        they couldn't be read
+//   .tag(city)     its words, with the region when that country has another city of the name
+//   .load()        reads the list again
+//   .add(city)     a city from cityFinder
+//   .remove(city)  gone from .list at once, and back if it didn't save
+//   .drawn         a function to call when any of that changes: the page showing it now
+// add and remove answer { state }: 'ok', 'limit' or 'full' as the database has it; 'failed', with { error }, when it isn't
+// saved; 'gone' when the member who asked has left, and nothing is to be said.
+// Reads and changes go one at a time, in the order they were pressed, whichever page they were pressed on. So a change is
+// only tried again before the next one has been sent, and the list ends as the member last asked: an add sent again after a
+// remove would put the city back. Every answer is the whole list. After a change that got no answer, the list is read, and
+// what's there says whether it was saved.
+let mine = null;
+export const otherCities = () => mine && mine.still() ? mine : mine = keep(sameMember());
+function keep(still) {
+  let all = null, last = Promise.resolve();
+  const going = new Set(), named = new Map();   // named: a name, and the cities of that name on the shared list
+  const me = { still, failed: false, drawn: () => {} };
+  Object.defineProperty(me, 'list', { get: () => all && all.filter(c => !going.has(c.id)) });
+  const next = job => { const p = last.then(job); last = p.catch(() => {}); return p; };
+  const call = (fn, args, own) => still() ? read(s => sb.rpc(fn, args).abortSignal(s), own, still) : { state: 'failed' };
+  const whole = r => r.state === 'answered' && !!r.data && Array.isArray(r.data.cities);
+  const nameless = cs => [...new Set(cs.filter(c => c.region && !named.has(c.name)).map(c => c.name))];
+  // Only the names on this list are asked about, and each once until the list is loaded again
+  const askNames = async names => {
+    const some = names.slice(0, 50);
+    if (!some.length) return;
+    const r = await read(s => sb.from('cities').select('id,name,country_code').in('name', some).abortSignal(s), { tries: 1, limitMs: 3000 }, still);
+    if (r.state !== 'answered') return;   // the tags say what they can without it
+    some.forEach(n => named.set(n, (r.data || []).filter(c => c.name === n)));
+    return askNames(names.slice(50));
+  };
+  const take = async r => {
+    await askNames(nameless(r.data.cities));
+    if (still()) { all = r.data.cities; me.failed = false; me.drawn(); }
+  };
+  const change = (fn, args, saved) => next(async () => {
+    const before = all, r = await call(fn, args);
+    if (!still()) return { state: 'gone' };
+    if (whole(r)) { await take(r); return { state: still() ? r.data.state : 'gone' }; }
+    if (r.state === 'failed') {
+      const now = await call('my_other_cities', {}, { tries: 1 });
+      if (whole(now)) await take(now);
+      if (!still()) return { state: 'gone' };
+      if (whole(now) && saved(now.data.cities, before)) return { state: 'ok' };
+    }
+    return { state: 'failed', error: r.error || new Error('the other cities were not saved') };
+  });
+  // One that isn't known to have a twin shows its region all the same, unless it's a main city
+  me.tag = c => cityLine(c, named.has(c.name) || c.main ? [...(named.get(c.name) || []), ...(all || [])].some(o => o.id !== c.id && same(o.name, c.name) && o.country_code === c.country_code) : true);
+  me.load = () => {
+    all = null; me.failed = false; me.drawn();
+    return next(async () => {
+      named.clear();
+      const r = await call('my_other_cities', {});
+      if (!still()) return;
+      if (whole(r)) return take(r);
+      console.error(r.error); me.failed = !all; me.drawn();
+    });
+  };
+  me.add = c => c.osm
+    ? change('other_city_add_searched', { p_name: c.name, p_region: c.region, p_country: c.country_code, p_osm_type: c.osm.type, p_osm_id: c.osm.id, p_kind: c.osm.kind },
+      (now, before) => now.some(x => samePlace(x, c) || (before && !before.some(b => b.id === x.id))))   // the row there can have other words than were sent
+    : change('other_city_add', { p_city: c.id }, now => now.some(x => x.id === c.id));
+  me.remove = async c => {
+    going.add(c.id); me.drawn();
+    const r = await change('other_city_remove', { p_city: c.id }, now => !now.some(x => x.id === c.id));
+    going.delete(c.id);
+    if (r.state !== 'gone') me.drawn();
+    return r;
+  };
+  return me;
 }

@@ -41,11 +41,11 @@ with sync_playwright() as p:
     def box(pg): return pg.locator('main input[name=city]')
     ALL = ['Adelaide', 'Auckland', 'Bogotá', 'Buenos Aires', 'Hong Kong', 'Lima', 'London', 'Los Angeles', 'Melbourne', 'Mexico City', 'New York City', 'Osaka', 'São Paulo', 'Seoul', 'Singapore', 'Tokyo', 'Washington DC', 'Wellington']
 
+    OTHERS = f" {EN['cities.other_heading']} {EN['cities.other_add']} {EN['cities.other_hint']}"   # none of those: othercities_check.py
     for W in widths:
         # 1. the section on the profile, and the cities page: opening the list, narrowing it, picking
         ctx, pg = start(); sec = pg.locator('#cities')
-        check(text(sec) == 'CITIES Change Auckland, New Zealand · ' + EN['cities.main_line'], 'the section', text(sec))
-        check('ther cities' not in text(pg.locator('main')), 'other cities are promised')
+        check(text(sec) == 'CITIES Change Auckland, New Zealand · ' + EN['cities.main_line'] + OTHERS, 'the section', text(sec))
         shot(pg, 'Profile-main'); btn = sec.get_by_role('button', name=EN['cities.change_label']); check(btn.count() == 1, 'Change has its name'); btn.click(); pg.wait_for_timeout(600)
         check(pg.url.endswith('#/profile/cities') and pg.locator('main h1').inner_text() == 'Cities', 'Change opens the cities page', pg.url)
         check(pg.locator('main .backlink').get_attribute('href') == '#/profile', 'the way back')
@@ -56,7 +56,7 @@ with sync_playwright() as p:
         shot(pg, 'Cityfind-open')
         for typed, want in [('sao', ['São Paulo']), ('BOGOTA', ['Bogotá']), ('los', ['Los Angeles']), ('new', ['Auckland', 'New York City', 'Wellington']), ('washington d.c.', ['Washington DC']), ('auckland, new z', ['Auckland'])]:
             box(pg).fill(typed); check(names(pg) == want, f'typing "{typed}"', names(pg))
-        box(pg).fill('nap'); check(names(pg) == ALL and text(pg.locator('.citynote')) == EN['cities.not_ours'], 'not one of ours', text(pg.locator('.citynote'))); shot(pg, 'Cityfind-notours')
+        box(pg).fill('nap'); check(names(pg) == ALL and text(pg.locator('.citynote')) == EN['cities.not_ours'] + ' ' + EN['cities.not_ours_add'], 'not one of ours', text(pg.locator('.citynote'))); shot(pg, 'Cityfind-notours')
         pg.keyboard.press('Enter'); check(not sent(pg), 'Enter on nothing saves nothing')
         pg.get_by_role('button', name=EN['cities.close_list']).click(); check(text(pg.locator('.maincity')) == 'Auckland, New Zealand Change' and not sent(pg), 'the X closes it and saves nothing')
         pg.locator('.maincity button').click(); box(pg).fill('welling'); pg.locator('.cityopt').click(); pg.wait_for_timeout(400)
@@ -69,11 +69,11 @@ with sync_playwright() as p:
 
         # 2. no main city; and one that was only ever typed
         ctx, pg = start(city=None); sec = pg.locator('#cities')
-        check(text(sec) == 'CITIES Add No main city yet', 'with none', text(sec)); shot(pg, 'Profile-none')
+        check(text(sec) == 'CITIES Add No main city yet' + OTHERS, 'with none', text(sec)); shot(pg, 'Profile-none')
         sec.get_by_role('button', name=EN['cities.add_label']).click(); pg.wait_for_timeout(600); check(names(pg) == ALL, 'Add opens the list'); shot(pg, 'Cityfind-none')
         pg.get_by_role('button', name=EN['cities.close_list']).click(); check(text(pg.locator('.maincity')) == 'No main city yet Add', 'closed again', text(pg.locator('.maincity'))); ctx.close()
         ctx, pg = start(city='Napier'); sec = pg.locator('#cities')
-        check(text(sec) == 'CITIES Change Napier · ' + EN['cities.not_ours_pick'], 'one that was typed', text(sec)); shot(pg, 'Profile-typed')
+        check(text(sec) == 'CITIES Change Napier · ' + EN['cities.not_ours_pick'] + OTHERS, 'one that was typed', text(sec)); shot(pg, 'Profile-typed')
         pg.goto(BASE + '/app/#/profile/cities'); pg.wait_for_timeout(600)
         check(names(pg) == ALL and box(pg).input_value() == '' and text(pg.locator('.citywas')) == 'Napier ' + EN['cities.not_ours_pick'], 'its words beside the open list', text(pg.locator('.citywas'))); shot(pg, 'Cityfind-typed'); ctx.close()
 

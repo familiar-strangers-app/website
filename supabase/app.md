@@ -473,8 +473,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     app uses them for a member's main city (`docs/app/cities.js`: the profile, `#/profile/cities`, the page for your name
     and the first-time form), not yet for events, series, search or filters. Deleting an account empties both with the city, on the profile
     (`private.make_former_member`) and the sign-up (`private.former_member_signup`).
-- Other cities (new-look 104 part 4, migration `other_cities`): a member's cities besides the main one, links to `cities`. No
-  screen uses them yet (103 part 1). Only the member reads or changes them, through the calls; no business and no app owner does.
+- Other cities (new-look 104 part 4, migration `other_cities`): a member's cities besides the main one, links to `cities`.
+  Tags on the profile and on `#/profile/cities` (new-look 103 part 1, `docs/app/cities.js`: `cityFinder`, `otherCities`). Only the member reads or changes them, through the calls; no business and no app owner does.
   - `private.member_other_cities`: `profile_id`, `city_id`, `place` (the order added). At most 200 each. A main city can be
     one, the member's own main city included.
   - `private.member_city_adds`: when a member put a new city on the shared list, for the day's limit only, not which city.
