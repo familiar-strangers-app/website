@@ -338,6 +338,17 @@
       execute 'insert into private.role_offers_answered (profile_id, words_key, role_id, used) select $1, ''zzfm'', i.id, false from public.industry_roles i limit 1' using x;
     exception when others then problems := problems || ('setup member_other_roles: ' || sqlerrm); end;
   end if;
+  -- new-look 104 part 4: Xan's and Yan's other cities, and when each put a new one on the shared list, through the app's calls
+  if to_regprocedure('public.my_other_cities()') is not null then
+    begin
+      foreach q in array array[cl_x, cl_y] loop
+        perform set_config('request.jwt.claims', q, true); set local role authenticated;
+        execute 'select public.other_city_add_searched($1, null, ''NZ'', ''R'', $2, ''town'')' using 'Zzfm Harbor ' || case when q = cl_x then 'X' else 'Y' end, case when q = cl_x then 990104921 else 990104922 end;
+        reset role;
+      end loop;
+    exception when others then reset role; problems := problems || ('setup member_other_cities: ' || sqlerrm); end;
+    perform set_config('request.jwt.claims', '{}', true);
+  end if;
   -- a report Xan sent, in the hold kept from an account deleted earlier (new-look 58 part 4): it stays, by id
   if to_regclass('private.kept_hold_reports') is not null then
     begin
@@ -583,6 +594,13 @@
     if miss is null then ok := ok + 1; else problems := problems || ('rows of Xan''s own left: ' || miss); end if;
 
     -- 3a. the plan he was given is gone; the one he set for Yan is as it was, still saying he set it (new-look 81)
+    if to_regclass('private.member_other_cities') is null then skipped := skipped || 'other cities (no new-look 104 part 4 here)'::text;
+    else
+      execute 'select (select count(*) from private.member_other_cities where profile_id = $2) = 1 and (select count(*) from private.member_city_adds where profile_id = $2) = 1
+          and not exists (select 1 from private.member_other_cities where profile_id = $1) and not exists (select 1 from private.member_city_adds where profile_id = $1)
+          and (select count(*) from public.cities where name like ''Zzfm Harbor _'') = 2' into has using x, y;
+      if has then ok := ok + 1; else problems := problems || 'other cities: Xan''s stayed, or Yan''s or the shared list''s went'::text; end if;
+    end if;
     if to_regclass('private.member_plans') is null then skipped := skipped || 'plans (no new-look 81 here)'::text;
     else
       execute 'select not exists (select 1 from private.member_plans where profile_id = $1)

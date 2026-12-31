@@ -411,7 +411,7 @@ const joinedNow = id => (S.kept || []).find(x => x.kind === 'joined' && x.about_
 const reportRow = x => ({ ...(S.noHolds ? {} : { kind: 'report' }), id: x.id, about: x.about, reason: x.reason, from: x.from, sent_at: x.sent_at, status: x.done ? 'done' : 'open', new: !x.opened && !x.done, ...(S.noHolds ? {} : { on_hold: !!holdOn(x.about_id), hold_message: (holdOn(x.about_id) || {}).message || null }) });
 const holdOn = id => (S.holds || {})[id] || null;
 // Paged functions, worked out from the fake tables when a test doesn't give them directly.
-// Other cities (new-look 104 part 4), as 20261231110002_other_cities.sql answers. S.otherCities = { member id: [city ids] };
+// Other cities (new-look 104 part 4), as 20261231093459_other_cities.sql answers. S.otherCities = { member id: [city ids] };
 // S.cityAdds = { member id: how many of theirs were new to the shared list today }, ten at most.
 const otherIds = () => { const u = S.session && S.session.user.id; return u && (S.otherCities = S.otherCities || {})[u] || (u ? S.otherCities[u] = [] : null); };
 const otherAnswer = state => ({ state, cities: otherIds().map(id => S.tables.cities.find(c => c.id === id)).map(c => ({ id: c.id, name: c.name, region: c.region, country_code: c.country_code, main: c.main === true })) });

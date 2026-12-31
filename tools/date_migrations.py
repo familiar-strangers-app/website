@@ -140,7 +140,7 @@ LATER = {
     'sounds': '20261231040257',
     'roles_store': '20261231064424',
     'cities_read_columns': '20261231110001',   # a placeholder until production has it
-    'other_cities': '20261231110002',
+    'other_cities': '20261231093459',
 }
 
 MIG = 'supabase/migrations'
