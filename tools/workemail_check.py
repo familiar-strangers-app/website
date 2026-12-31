@@ -289,6 +289,70 @@ with sync_playwright() as p:
         check(W, row(pg, 'tim@half.com').inner_text().split('\n')[-3:] == ['tim@half.com', 'Half', 'Edit'], 'a name after the link was opened: not shown')
         ctx.close()
 
+        # 6b. When the address went but its name didn't, Cancel shows it waiting: added, and changed
+        ctx, pg, dialogs = open_ctx(W, two()); go(pg); pg.evaluate("window.__rpcFailIf = n => n === 'work_email_name_set'")
+        add('tim@half.com', 'Half'); pg.wait_for_timeout(700)
+        pg.evaluate("window.__hold = { work_emails: true, work_email_requests: true }")   # said at once, not only when the page has read it again
+        pg.locator('#work-add button', has_text='Cancel').click(); pg.wait_for_timeout(300)
+        check(W, 'tim@half.com Waiting for you to confirm Check that inbox. We’ve sent a link to tim@half.com.' in text(pg), f'added, its name failed, then Cancel: {text(pg)!r}')
+        pg.evaluate("window.__release('work_emails'); window.__release('work_email_requests')"); pg.wait_for_timeout(400)
+        edit(pg, 'tim@old.com'); pg.locator('.workmove button').click(); pg.locator('input[name=work_email]').fill('tim@moved.com'); save(pg); pg.wait_for_timeout(300)
+        check(W, pg.locator('.worklist form .notsaved').is_visible(), 'changed, its name failed: nothing said')
+        pg.locator('.worklist form button', has_text='Cancel').click(); pg.wait_for_timeout(300)
+        check(W, 'tim@moved.com Old Label · Head of sync Waiting for you to confirm' in text(pg) and 'It takes the place of tim@old.com' in text(pg), f'changed, its name failed, then Cancel: {text(pg)!r}')
+        check(W, not dialogs, f'Cancel asked something: {dialogs}'); ctx.close()
+
+        # 6c. An address that's already confirmed is refused, and nothing on it changes: known here, or confirmed since on another page
+        ctx, pg, dialogs = open_ctx(W, two()); go(pg)
+        def refused(what):
+            check(W, pg.locator('#work-add .fielderr').all_inner_texts() == ['That’s already one of your work emails.'], f'{what}: not refused')
+            made = [(w['table'], w['op']) for w in pg.evaluate('window.__writes || []') if w['table'].startswith('work_email')]
+            check(W, not made and not rpcs(pg, 'work_email_name_set'), f'{what}: wrote {made}')
+        add('Tim@Old.com', 'Typed Co'); pg.wait_for_timeout(500); refused('adding one already there')
+        pg.evaluate("window.__MOCK.tables.work_emails.push({ id: 'w9', profile_id: 'u1', email: 'tim@else.com', title: 'Kept', business_id: 'b2', business_typed: null, position: 4 })")
+        pg.locator('input[name=work_email]').fill('tim@else.com'); pg.locator('input[name=role]').fill('Other'); pg.locator('#work-add button[type=submit]').click(); pg.wait_for_timeout(500)
+        refused('adding one confirmed on another page')
+        pg.locator('#work-add button', has_text='Cancel').click(); pg.wait_for_timeout(500)
+        check(W, 'tim@else.com Harbour Sound Studios · Kept' in text(pg), f'and Cancel shows it: {text(pg)!r}'); ctx.close()
+
+        # 6d. The same business typed again is no change: the page stays linked. Picking "Just the name" is one
+        ctx, pg, dialogs = open_ctx(W, two()); go(pg); edit(pg, 'tim@old.com')
+        biz_box = pg.locator('input[name=business]'); biz_box.press('End'); biz_box.type('x'); biz_box.press('Backspace')
+        pg.locator('input[name=role]').fill('Director'); save(pg)
+        check(W, writes(pg, 'work_emails', 'update') == [{'title': 'Director'}] and row(pg, 'tim@old.com').locator('.logo svg').count() == 0, f"a letter typed and taken away: {writes(pg, 'work_emails', 'update')}")
+        edit(pg, 'tim@old.com'); biz_box.press('End'); biz_box.type('x'); biz_box.press('Backspace'); pg.locator('.bizopt').last.click(); save(pg)
+        check(W, writes(pg, 'work_emails', 'update')[1:] == [{'business_id': None, 'business_typed': 'Old Label'}], f"just the name, picked: {writes(pg, 'work_emails', 'update')}"); ctx.close()
+
+        # 6e. Another member signs in here while a save has no answer: nothing is sent as them, tried again, or said to them
+        INTO = "window.__MOCK.session = { user: { id: 'u9', email: 'ann@post.example' } }; window.__authCb('SIGNED_IN', window.__MOCK.session);"
+        OUT = "window.__MOCK.session = null; window.__authCb('SIGNED_OUT', null);"
+        def ready_add(pg):
+            pg.locator('#work-add-btn').click(); pg.wait_for_timeout(200); pg.locator('input[name=work_email]').fill('tim@lost.com'); pg.locator('input[name=business]').fill('Lost')
+        def ready_edit(pg): edit(pg, 'tim@old.com'); pg.locator('input[name=role]').fill('Boss'); pg.locator('.workmove button').click(); pg.locator('input[name=work_email]').fill('tim@moved.com')
+        def ready_gone(pg): edit(pg, 'tim@old.com'); pg.locator('button', has_text='Remove this email').click(); pg.wait_for_timeout(300)
+        submit = lambda pg: pg.locator('.worklist form button[type=submit]').click()
+        button = lambda words: lambda pg: pg.locator('.worklist button', has_text=words).first.click()
+        sent = lambda pg: [c['fn'] for c in pg.evaluate('window.__rpcs || []') if c['fn'].startswith('work_email')] + [w['op'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'work_emails']
+        for what, hold, ready, press, once in (
+                ('adding', 'work_email_add', ready_add, submit, ['work_email_add']),
+                ('the name of an added one', 'work_email_name_set', ready_add, submit, ['work_email_add', 'work_email_name_set']),
+                ('changing a role and an address', 'work_emails', ready_edit, submit, ['update']),
+                ('removing', 'work_emails', ready_gone, lambda pg: pg.locator('dialog[open] .danger').click(), ['delete']),
+                ('undo', 'work_email_withdraw', None, button('Undo'), ['work_email_withdraw']),
+                ('send it again', 'work_email_send', None, button('Send it again'), ['work_email_send']),
+                ('linking a page', 'work_emails', None, button('Yes, link it'), ['update']),
+                ('saying no to a page', 'work_emails', None, button('No, it’s'), [])):
+            for how, js in (('another member', INTO), ('signed out, then another member', OUT + INTO)):
+                m = mock(); m['tables']['work_emails'][0].update(business_typed='Harbour Sound Studios')
+                if ready is None: m['tables']['work_emails'][0].update(business_id=None)
+                ctx, pg, dialogs = open_ctx(W, m); go(pg)
+                if ready: ready(pg)
+                pg.evaluate("n => { window.__hold = { [n]: true }; }", hold); press(pg); pg.wait_for_timeout(120)
+                pg.evaluate(js + "window.__hold = {};"); pg.wait_for_timeout(1500)
+                check(W, sent(pg) == once, f'{what}, {how}: sent {sent(pg)}')
+                check(W, not pg.locator('.flash, dialog[open]').count() and not pg.locator('.notsaved:visible').count(), f'{what}, {how}: something was said')
+                ctx.close()
+
         # 7. Nobody has one yet: the box to add the first is open. In Japanese and Spanish nothing runs off the side
         m = mock(); m['tables'].update(work_emails=[], work_email_requests=[])
         ctx, pg, dialogs = open_ctx(W, m); go(pg)
@@ -320,6 +384,22 @@ with sync_playwright() as p:
         pg.locator('main form button[type=submit]').last.click(); pg.wait_for_timeout(1000)
         check(W, [a['p_email'] for a in rpcs(pg, 'work_email_add')] == ['tim@night.com'] and rpcs(pg, 'work_email_name_set')[0]['p_name'] == 'Night Shift' and not writes(pg, 'businesses', 'insert')
               and not pg.locator('dialog[open]').count() and pg.locator('a', has_text='See my card').count() == 1, f'first time: {rpcs(pg, "work_email_add")} {text(pg)[:200]!r}')
+        ctx.close()
+
+        # 9b. Another member signs in while the first-time form is saving: nothing of the first one's is saved as them
+        m = mock(); m['tables'].update(profiles=[], work_emails=[], work_email_requests=[])
+        ctx, pg, dialogs = open_ctx(W, m); pg.goto(BASE + '/app/#/'); pg.wait_for_timeout(900)
+        pg.locator('input[name=first_name]').fill('Tim'); pg.locator('input[name=handle]').fill('timbern')
+        pg.locator('button', has_text='Add a work email').click(); pg.locator('.workrow input[type=email]').fill('tim@night.com')
+        pg.evaluate("window.__hold = { work_email_add: true }"); pg.locator('main form button[type=submit]').last.click(); pg.wait_for_timeout(300)
+        pg.evaluate(INTO + "window.__hold = {};"); pg.wait_for_timeout(1500)
+        check(W, len(rpcs(pg, 'work_email_add')) == 1 and not writes(pg, 'profile_private', 'upsert') and not pg.locator('.flash').count(), f"first time, another member: {rpcs(pg, 'work_email_add')} {writes(pg, 'profile_private', 'upsert')}")
+        ctx.close()
+        # and between two tries of a confirmation link: it isn't opened as them
+        ctx, pg, dialogs = open_ctx(W, mock()); pg.add_init_script("window.__rpcFailIf = f => f === 'work_email_confirm'")
+        pg.goto(BASE + '/app/#/work-email/' + TOKEN); pg.wait_for_function("(window.__rpcs || []).some(c => c.fn === 'work_email_confirm')")
+        pg.evaluate(INTO); pg.wait_for_timeout(3000)
+        check(W, len(rpcs(pg, 'work_email_confirm')) == 1, f"a link, another member: {len(rpcs(pg, 'work_email_confirm'))}")
         ctx.close()
 
         # 10. The link, signed in: confirmed

@@ -1020,10 +1020,12 @@ function editInPlace(nav) {
           e.preventDefault();
           if (busy) return;
           if (!ours()) return fail(new Error('another member is signed in'));
+          const still = sameMember();
           busy = true; said.hidden = true;
           let r = check ? await answer(check) : true;
           if (r === true) { saving = true; r = await answer(() => whileLocked(panel, save)); saving = false; }
           busy = false;
+          if (!still()) return;   // the member who pressed has gone: nothing is said to whoever is here now
           if (r === true || r === 'saved') { dirty = false; if (!quiet) flash(t('common.saved')); if (nav.live()) { close(); if (saved) saved(); } return; }
           if (r && r.error) {
             if (!panel.isConnected) return fail(r.error);   // they left before the answer: the section's own line is gone with it
@@ -1096,49 +1098,52 @@ function workLogo(b, list) {
   const main = !b.logo_path && b.parent_id && (list || []).find(x => x.id === b.parent_id);
   return logoBox(b.logo_path || (main && main.logo_path), b.name);
 }
+// Every save here is sent as whoever is signed in, so none is sent, or tried again, once the member it's for has gone.
+// still: db.js's sameMember(), taken when their page was drawn.
+const GONE = 'another member is signed in';
+const sendAs = async (still, ask) => still() ? read(ask, null, still) : { state: 'failed', data: null, error: new Error(GONE) };
 // The member's own update of one confirmed work email. Answers null, or the error.
-async function saveWork(id, patch) {
-  const r = await sendSame(s => sb.from('work_emails').update(patch).eq('id', id).select('id').abortSignal(s));
+async function saveWork(still, id, patch) {
+  const r = await sendAs(still, s => sb.from('work_emails').update(patch).eq('id', id).select('id').abortSignal(s));
   return r.state !== 'answered' ? r.error : r.data && r.data.length ? null : new Error('that work email is gone');
 }
 // A new address waits for the link sent to it (ticket 51): work_email_add, then the business's name as typed goes on the
 // waiting request (new-look 93). A picked page's name is saved as the typed one too, so there are words if the page goes.
 // replaces: the confirmed work email whose address this changes. Its card, link and code stay, and it keeps its address until
 // the new one is confirmed; nothing else on it is written here.
-// Answers { status: 'sent' | 'limit' | 'waiting' (nobody knows if an email went) | 'confirmed', id }, or { error, got }: hand
-// `got` back when the same is sent again, and no second email goes out.
+// Answers { status: 'sent' | 'limit' | 'waiting' (nobody knows if an email went) | 'confirmed' (its link was just opened), id },
+// { status: 'already' } when it's one of their confirmed work emails, where nothing is changed, or { error, got }: hand `got`
+// back when the same is sent again, and no second email goes out. `waits` beside them: it's there, waiting.
 const linkSent = new Set();   // waiting addresses an email went to since the app was opened: the database doesn't say it later
-async function addWorkEmail({ email, business, name, title, position, replaces = null, got }) {
+async function addWorkEmail({ still, email, business, name, title, position, replaces = null, got }) {
   const mine = w => sameAddress(w.email, email), had = myWaiting.find(mine);
   let error = null;
+  const gone = () => ({ error: new Error(GONE) });
   for (let i = 0; i < 3 && !got; i++) {
+    if (!still()) return gone();
     const r = await read(s => sb.rpc('work_email_add', { p_email: email, p_business: business, p_title: title, p_position: position, p_replaces: replaces }).abortSignal(s), { tries: 1 });
     if (r.state === 'answered') got = r.data || {};
     else if (r.state === 'refused') return { error: r.error };
     else {   // no answer: it may have gone through, so look before another email is sent
       error = r.error;
-      const there = !had && await loadMyWork() && myWaiting.find(mine);
+      if (!still()) return gone();
+      const there = !had && await loadMyWork() && still() && myWaiting.find(mine);
       if (there) got = { id: there.id, status: 'waiting' };
     }
   }
+  if (!still()) return gone();
   if (!got) return { error };
   if (got.status === 'sent') { linkSent.add(got.id); track('work_email_add'); }
-  let late = null;   // confirmed already: what was typed goes on the work email itself
-  if (!got.id && replaces) return { status: 'confirmed' };   // one of theirs already, so nothing was typed for that one
-  if (!got.id) late = Object.assign({}, name ? { business_id: business, business_typed: name } : null, title ? { title } : null);
-  else if (name || (had && had.business_typed)) {
-    const r = await sendSame(s => sb.rpc('work_email_name_set', { p_request: got.id, p_name: name }).abortSignal(s));
-    if (r.state !== 'answered') return { error: r.error, got };
-    if ((r.data || {}).status === 'gone') {   // its link was opened first
+  if (!got.id) return { status: 'already' };
+  if (name || (had && had.business_typed)) {
+    const r = await sendAs(still, s => sb.rpc('work_email_name_set', { p_request: got.id, p_name: name }).abortSignal(s));
+    if (r.state !== 'answered') return { error: r.error, got, waits: { status: got.status, id: got.id } };
+    if ((r.data || {}).status === 'gone') {   // its link was opened first, so a new one's name goes on the work email itself
       if (replaces) return { status: 'confirmed' };
-      late = { business_typed: name };
+      if (!(await loadMyWork())) return { error: new Error('work emails not loaded'), got };
+      const w = still() && myWork.find(mine), failed = w && await saveWork(still, w.id, { business_typed: name });
+      return failed ? { error: failed, got } : { status: 'confirmed', id: w && w.id };
     }
-  }
-  if (late) {
-    if (!(await loadMyWork())) return { error: new Error('work emails not loaded'), got };
-    const w = myWork.find(mine), failed = w && Object.keys(late).length ? await saveWork(w.id, late) : null;
-    if (failed) return { error: failed, got };
-    return { status: 'confirmed', id: w && w.id };
   }
   return { status: got.status, id: got.id };
 }
@@ -1146,7 +1151,7 @@ async function addWorkEmail({ email, business, name, title, position, replaces =
 // The Business box (new-look 93, 04): what's typed is kept as it is, and no page is made. Under it, while typing, the
 // listed businesses with a close name and, last, the name as typed; only picking a listed one links its page, and changing
 // the words after that drops it. list() answers the businesses, or none. was: { id, name }, what's saved.
-// value() answers { id, name }, or null when nobody touched the box.
+// value() answers { id, name }, or null when it stands as it was: not touched, or the same words typed again and no row picked.
 const plainName = v => String(v || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 function closeNames(list, typed) {
   const q = plainName(typed), words = q.split(/\s+/);
@@ -1163,7 +1168,7 @@ let pressing = false, bizBoxes = 0;   // pressing: a finger or a mouse button is
 addEventListener('pointerdown', () => { pressing = true; }, true);
 ['pointerup', 'pointercancel'].forEach(on => addEventListener(on, () => { pressing = false; }, true));
 function businessBox(list, was = {}) {
-  let picked = was.id || null, touched = false, at = -1, shown = [];
+  let picked = was.id || null, touched = false, chose = false, at = -1, shown = [];
   const id = 'bizbox' + (++bizBoxes);
   const box = h('input', { name: 'business', maxlength: 120, autocomplete: 'off', role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': id,
     value: was.name || '', placeholder: t('work.business_ph') });
@@ -1175,7 +1180,7 @@ function businessBox(list, was = {}) {
     if (i < 0) box.removeAttribute('aria-activedescendant'); else { box.setAttribute('aria-activedescendant', menu.children[i].id); menu.children[i].scrollIntoView({ block: 'nearest' }); }
   };
   const pick = b => {
-    picked = b ? b.id : null; touched = true;
+    picked = b ? b.id : null; touched = chose = true;
     box.value = b ? b.name : box.value.trim(); open(false);
     box.dispatchEvent(new Event('change', { bubbles: true }));
   };
@@ -1183,7 +1188,7 @@ function businessBox(list, was = {}) {
     h('span', {}, h('b', { text: b ? b.name : t('work.use_name', { name: box.value.trim() }) }), h('span', { class: 'hint', text: b ? b.city || '@' + b.handle : t('work.just_name') })));
   menu.addEventListener('mousedown', e => e.preventDefault());   // the box keeps the focus
   box.addEventListener('input', () => {
-    picked = null; touched = true;
+    picked = null; touched = true; chose = false;
     if (!box.value.trim()) return open(false);
     shown = [...closeNames(list(), box.value), null];
     menu.replaceChildren(...shown.map(option)); open(true);
@@ -1200,12 +1205,12 @@ function businessBox(list, was = {}) {
     const shut = () => setTimeout(() => { if (document.activeElement !== box) open(false); }, 50);
     if (pressing) addEventListener('pointerup', shut, { once: true }); else shut();
   });
-  el.value = () => { const name = box.value.trim(); return touched ? { id: name ? picked : null, name: name || null } : null; };
+  el.value = () => { const name = box.value.trim(); return touched && (chose || name !== String(was.name || '').trim()) ? { id: name ? picked : null, name: name || null } : null; };
   return el;
 }
 
 async function profileWorkView() {
-  const nav = here(), { page } = nav, uid = me.id;
+  const nav = here(), { page } = nav, uid = me.id, still = sameMember();
   const card = (...kids) => page(backLink('#/profile', t('nav.profile')), h('section', { class: 'card pinned readpage' }, h('h1', { i18n: 'work.heading' }), kids));
   card(h('p', { class: 'hint', role: 'status', i18n: 'common.loading' }));
   const [ok, got] = await Promise.all([loadMyWork(), allBusinesses()]);
@@ -1223,7 +1228,8 @@ async function profileWorkView() {
     list = all.data || [];
     return r;
   };
-  let edit;
+  let edit, undrawn = false;   // undrawn: a form that's still open has saved something the rows don't show yet, so they're drawn again when it closes
+  const closing = id => () => { if (undrawn) queueMicrotask(() => { if (undrawn && edit.ours()) redraw(id); }); return []; };
   const top = (w, key, more) => h('div', { class: 'worktop' }, workLogo(w.biz, list),
     h('div', {}, h('b', { id: key + '-addr', text: w.email }), workName(w) || w.title ? h('span', { class: 'hint', text: [workName(w), w.title].filter(Boolean).join(' · ') }) : null, more));
   const said = () => h('p', { class: 'notsaved', role: 'alert', hidden: true });
@@ -1231,7 +1237,7 @@ async function profileWorkView() {
 
   // drawn from what this page knows at once, then again from the database, unless something is open by then
   const redraw = focus => {
-    draw(); myCards = null;
+    undrawn = false; draw(); myCards = null;
     const el = focus && document.getElementById(focus); if (el) el.focus();
     loadMyWork().then(fresh => {
       if (!fresh || !edit.ours() || !rows.isConnected || rows.querySelector('form') || document.querySelector('dialog[open]')) return;
@@ -1246,10 +1252,10 @@ async function profileWorkView() {
     opened: ({ ok: yes }) => yes.previousElementSibling.focus(),   // Keep it, the safe one
     submit: async () => {
       if (!edit.ours()) return 'common.error';
-      const r = await sendSame(s => sb.from('work_emails').delete().eq('id', w.id).abortSignal(s));
+      const r = await sendAs(still, s => sb.from('work_emails').delete().eq('id', w.id).abortSignal(s));
       return r.state === 'answered' ? true : dialogError(r.error);
     } }).then(yes => {
-    if (!yes) return;
+    if (!yes || !still()) return;
     track('work_email_remove');
     myWork = myWork.filter(x => x.id !== w.id); myCards = null;
     myWaiting.forEach(x => { if (x.replaces === w.id) x.replaces = null; });   // as in the database: it gets its own card now
@@ -1264,13 +1270,14 @@ async function profileWorkView() {
     if (r.status === 'limit') noEmail.add(r.id); else noEmail.delete(r.id);
     const old = myWaiting.find(w => w.id === r.id);
     if (old) Object.assign(old, row); else myWaiting = [...myWaiting, { id: r.id, ...row }];
+    undrawn = true;
     return `work-${r.id}-wait`;
   };
   const rowOf = w => {
     const key = 'work-' + w.id;
-    let focus = null, half = null, partly = false;   // half: as in addSection. partly: the business or role was saved, the address wasn't
+    let focus = null, half = null;   // half: as in addSection
     const row = edit.section({ id: key, title: top(w, key), saved: () => redraw(focus || key + '-edit'),
-      view: () => { if (partly) { partly = false; queueMicrotask(() => { if (edit.ours()) redraw(key + '-edit'); }); } return []; },
+      view: closing(key + '-edit'),
       button: h('button', { type: 'button', class: 'btn small ghost', id: key + '-edit', 'aria-labelledby': `${key}-edit ${key}-addr`, i18n: 'common.edit' }),
       read: async () => {
         const r = await withList(() => read(s => sb.from('work_emails').select('id,email,title,business_id,business_typed').eq('id', w.id).maybeSingle().abortSignal(s)));
@@ -1307,21 +1314,24 @@ async function profileWorkView() {
             if (at && (at.id !== (now.business_id || null) || (!at.id && at.name !== (now.business_typed || null)))) { patch.business_id = at.id; patch.business_typed = at.name; }
             if (title !== (now.title || null)) patch.title = title;
             if (Object.keys(patch).length) {
-              const error = await saveWork(w.id, patch);
-              if (error) return { error };
-              Object.assign(now, patch); know(w.id, patch); partly = true;
+              const error = await saveWork(still, w.id, patch);
+              if (error || !still()) return { error };
+              Object.assign(now, patch); know(w.id, patch); undrawn = true;
             }
             const address = moved();
-            if (address === null) { partly = false; return true; }
+            if (address === null) return true;
             const own = { business_id: now.business_id || null, title: now.title || null, position: w.position || 0 }, name = b && now.business_id === b.id ? b.name.trim() : now.business_typed || null;
-            const r = await addWorkEmail({ email: address, business: own.business_id, title: own.title, position: own.position, name, replaces: w.id, got: half && half.address === address ? half.got : null });
+            const r = await addWorkEmail({ still, email: address, business: own.business_id, title: own.title, position: own.position, name, replaces: w.id, got: half && half.address === address ? half.got : null });
             half = r.got ? { address, got: r.got } : null;
-            if (r.error) return { error: r.error };
-            if (r.status !== 'confirmed') { focus = waits(r, { email: address, ...own, business_typed: name, replaces: w.id, biz: pageOf(own.business_id) }); partly = false; return true; }
+            if (!still()) return { error: r.error };
+            const waiting = named => ({ email: address, ...own, business_typed: named, replaces: w.id, biz: pageOf(own.business_id) });
+            if (r.waits) waits(r.waits, waiting(null));   // there, without its name
+            if (r.error) { undrawn = true; return { error: r.error }; }   // it may have gone through all the same
+            if (r.id) { focus = waits(r, waiting(name)); return true; }
             // Confirmed already: this work email's own new address if its link was just pressed, else another of theirs
             if (!(await loadMyWork())) return { error: new Error('work emails not loaded') };
-            if (!myWork.some(x => x.id === w.id && sameAddress(x.email, address))) return taken;
-            partly = false; return true;
+            undrawn = true;
+            return myWork.some(x => x.id === w.id && sameAddress(x.email, address)) || taken;
           } };
       } });
     row.el.classList.add('workitem');
@@ -1342,20 +1352,21 @@ async function profileWorkView() {
       if (!edit.ours()) return fail(new Error('another member is signed in'));
       yes.disabled = nope.disabled = true; line.hidden = true;
       const error = await save();
+      if (!still()) return;
       if (!nav.live()) return error && fail(error);
       yes.disabled = nope.disabled = false;
       if (error) return say(line, error);
       flash(t('common.saved')); if (!rows.querySelector('form')) redraw(key + '-edit');
     };
     yes.onclick = answer(async () => {
-      const patch = { business_id: b.id, business_typed: b.name.trim() }, error = await saveWork(w.id, patch);
+      const patch = { business_id: b.id, business_typed: b.name.trim() }, error = await saveWork(still, w.id, patch);
       if (!error) { know(w.id, patch); track('work_email_link'); }
       return error;
     });
     nope.onclick = answer(async () => {   // read again first, so a no said in another tab stays; 50 are kept
       const r = await read(s => sb.from('work_emails').select('said_no_to').eq('id', w.id).maybeSingle().abortSignal(s));
       if (r.state !== 'answered') return r.error;
-      const patch = { said_no_to: [...((r.data || {}).said_no_to || []).filter(x => x !== b.id), b.id].slice(-50) }, error = await saveWork(w.id, patch);
+      const patch = { said_no_to: [...((r.data || {}).said_no_to || []).filter(x => x !== b.id), b.id].slice(-50) }, error = await saveWork(still, w.id, patch);
       if (!error) know(w.id, patch);
       return error;
     });
@@ -1378,20 +1389,21 @@ async function profileWorkView() {
       if (!edit.ours()) return fail(new Error('another member is signed in'));
       b.disabled = true; line.hidden = true; note.textContent = '';
       const error = await run();
+      if (!still()) return;
       b.disabled = !!rows.querySelector('form');
       if (error) { if (nav.live()) say(line, error); else fail(error); }
     } })); return b; };
     const again = press('work.send_again', async () => {   // sent again without an answer could be two emails: pressed again instead
       const { data, error } = await sb.rpc('work_email_send', { p_request: w.id });
-      if (error) return error;
+      if (error || !still()) return error;
       track('work_email_resend');
       if (data && data.status === 'gone') { redraw(); return; }   // confirmed or undone from somewhere else
       if (data && data.status === 'limit') { noEmail.add(w.id); note.textContent = t('work.limit'); }
       else { noEmail.delete(w.id); linkSent.add(w.id); tell(); note.textContent = t('work.sent_again'); }
     });
     const undo = press('block.undo', async () => {
-      const r = await sendSame(s => sb.rpc('work_email_withdraw', { p_request: w.id }).abortSignal(s));
-      if (r.state !== 'answered') return r.error;
+      const r = await sendAs(still, s => sb.rpc('work_email_withdraw', { p_request: w.id }).abortSignal(s));
+      if (r.state !== 'answered' || !still()) return r.error;
       myWaiting = myWaiting.filter(x => x.id !== w.id);
       if (nav.live() && !rows.querySelector('form')) redraw('work-add-btn');
     });
@@ -1401,26 +1413,29 @@ async function profileWorkView() {
 
   const addSection = () => {
     let after = null, half = null;   // half: the address went, but the business's name didn't, so only that is sent again
-    return edit.section({ id: 'work-add', title: null, saved: () => { if (after.said) flash(t('common.saved')); redraw(after.focus); },
+    return edit.section({ id: 'work-add', title: null, saved: () => { if (after.said) flash(t('common.saved')); redraw(after.focus); }, view: closing('work-add-btn'),
       button: h('button', { type: 'button', class: 'btn small ghost workadd', id: 'work-add-btn' }, h('span', { 'aria-hidden': 'true', text: '+ ' }), h('span', { i18n: 'work.add' })),
       read: () => withList(),
       form: () => {
         const email = h('input', { type: 'email', name: 'work_email', maxlength: 200, autocomplete: 'off' }), biz = businessBox(() => list), role = h('input', { name: 'role', maxlength: 120, placeholder: t('work.title_ph') });
+        const taken = { show: () => { fieldError(email, t('work.already')); email.focus(); } };
         return { ok: 'work.add_it', quiet: true, kids: [h('b', { id: 'work-add-h', i18n: 'work.add' }), field('work.email', email), biz, field('work.title', role)],
           check: () => {
             fieldError(email);
-            return isEmail(email.value.trim()) || { show: () => { fieldError(email, t('work.bad_email')); email.focus(); } };
+            if (!isEmail(email.value.trim())) return { show: () => { fieldError(email, t('work.bad_email')); email.focus(); } };
+            return myWork.some(w => sameAddress(w.email, email.value)) ? taken : true;
           },
           save: async () => {
             const at = biz.value() || { id: null, name: null }, title = role.value.trim() || null, address = email.value.trim().toLowerCase();
             const what = JSON.stringify([address, at.id, title]);
-            const r = await addWorkEmail({ email: address, business: at.id, name: at.name, title, position: 1 + Math.max(-1, ...[...myWork, ...myWaiting].map(w => w.position || 0)), got: half && half.what === what ? half.got : null });
+            const r = await addWorkEmail({ still, email: address, business: at.id, name: at.name, title, position: 1 + Math.max(-1, ...[...myWork, ...myWaiting].map(w => w.position || 0)), got: half && half.what === what ? half.got : null });
             half = r.got ? { what, got: r.got } : null;
-            if (r.error) return { error: r.error };
-            if (r.status === 'confirmed') after = { said: true, focus: r.id ? `work-${r.id}-edit` : 'work-add-btn' };
-            else {
-              after = { focus: waits(r, { email: address, title, business_id: at.id, business_typed: at.name, biz: pageOf(at.id) }) };
-            }
+            if (!still()) return { error: r.error };
+            const waiting = named => ({ email: address, title, business_id: at.id, business_typed: named, biz: pageOf(at.id) });
+            if (r.waits) waits(r.waits, waiting(null));   // there, without its name: shown as soon as this closes
+            if (r.error) { undrawn = true; return { error: r.error }; }   // it may have gone through all the same
+            if (r.status === 'already') { undrawn = true; return taken; }   // confirmed since this page was drawn
+            after = r.status === 'confirmed' ? { said: true, focus: r.id ? `work-${r.id}-edit` : 'work-add-btn' } : { focus: waits(r, waiting(at.name)) };
             return true;
           } };
       } });
@@ -1606,25 +1621,31 @@ function profileView() {
       company: f.company.value.trim() || null, linkedin: linkedin || null,
       locale: locale()
     };
-    const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
-    if (!(await privReady())) { btn.disabled = false; return fail(new Error('private details not loaded')); }   // never over details we couldn't read
-    if (photo.changed()) { try { row.avatar_path = await photo.commit('u', session.user.id); } catch (x) { btn.disabled = false; return fail(x); } }
+    const btn = form.querySelector('button[type=submit]'), still = sameMember(); btn.disabled = true;   // still: nothing more is saved or said once the member who pressed has gone
+    const ready = await privReady(); if (!still()) return;
+    if (!ready) { btn.disabled = false; return fail(new Error('private details not loaded')); }   // never over details we couldn't read
+    if (photo.changed()) { try { row.avatar_path = await photo.commit('u', session.user.id); } catch (x) { btn.disabled = false; return still() && fail(x); } }
     Object.assign(row, findCtl.value()); row.card_photo = cardPhoto.checked; row.auto_accept = auto.checked;   // after setup these switch in Settings, and who can find you there and on the profile
     try { row.onboard_started_at = localStorage.getItem('fs_onboard_started') || null; } catch (e) {}
+    if (!still()) return;
     const { error } = await sb.from('profiles').insert(row);
+    if (!still()) return;
     if (error) {
       btn.disabled = false;
       if (error.code === '23505') { wrong(f.handle, 'profile.handle_taken'); return; }
       return fail(error);
     }
-    try { const w = await workReady; await w.save(session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
+    try { const w = await workReady; await w.save(still); } catch (x) { btn.disabled = false; return still() && fail(x); }
+    if (!still()) return;
     // what is there now, with only these three changed: another tab may have saved others since
     const at = await read(s => sb.from('profile_private').select('card_shows').eq('id', session.user.id).maybeSingle().abortSignal(s));
+    if (!still()) return;
     const kept = at.state === 'answered' ? at.data : priv;
     const cardShows = Object.assign({}, kept && kept.card_shows, { email: shows.email.checked, work_email: shows.work_email.checked, channels: shows.channels.checked });
     const bd = bDay.value && bMonth.value ? Number(bDay.value) : null, bm = bDay.value && bMonth.value ? Number(bMonth.value) : null;
     // the row is written out here, not built first, so the smoke test can read which columns the app sends
     const { error: e2 } = await sb.from('profile_private').upsert({ id: session.user.id, channels, card_shows: cardShows, birth_day: bd, birth_month: bm });
+    if (!still()) return;
     if (e2) { btn.disabled = false; return fail(e2); }
     priv = Object.assign(priv || {}, { id: session.user.id, channels, card_shows: cardShows, birth_day: bd, birth_month: bm });   // the same for the private details
     form.dispatchEvent(new Event('saved'));
@@ -2003,9 +2024,9 @@ async function workEmailsEditor() {
   const el = h('div', { class: 'workedit' }, h('h2', { i18n: 'work.heading' }), h('p', { class: 'hint', i18n: 'work.hint' }), wrap,
     h('button', { type: 'button', class: 'btn small ghost', i18n: 'work.add', onclick: () => addRow() }));
   el.prefill = email => { if (!wrap.children.length) addRow(email); };
-  el.save = async () => {
+  el.save = async still => {
     for (const [position, w] of [...wrap.children].map(r => r.read()).filter(x => x.email).entries()) {
-      const { error } = await addWorkEmail({ email: w.email, business: w.id, name: w.name, title: w.title, position });
+      const { error } = await addWorkEmail({ still, email: w.email, business: w.id, name: w.name, title: w.title, position });
       if (error) throw error;
     }
   };
@@ -6756,12 +6777,14 @@ async function yourFeedbackView(justSent) {
 // Opened signed in (signed out, the sign-in comes first and brings you back here). Confirms at once; a link that
 // doesn't work for any reason says only that. A connection that fails is tried again and never looks like a dead link.
 async function workEmailConfirmView(token) {
-  const nav = here(), { page } = nav;
+  const nav = here(), { page } = nav, still = sameMember();   // still: opened as this member, never tried again as another
   page(h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'work_confirm.checking' })));
   let res = null;
   for (let i = 0; i < 3 && !res; i++) {
     const { data, error } = /^[0-9a-f-]{36}$/i.test(token || '') ? await sb.rpc('work_email_confirm', { p_token: token }) : { data: { status: 'dead' }, error: null };
+    if (!still()) return;
     if (!error && data) res = data; else await new Promise(r => setTimeout(r, 700 * (i + 1)));
+    if (!still()) return;
   }
   if (!res) return page(h('section', { class: 'card pinned', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
     h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => workEmailConfirmView(token)) }))));
