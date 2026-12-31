@@ -1968,6 +1968,6 @@ dialog.rolepick .btn[aria-disabled=true]{opacity:.45;cursor:default}
   .wrap:has(>.iconspage){max-width:1180px;padding:28px 32px 48px}
   .iconspage>.card{margin:0;padding:28px 32px 32px}
   .iconcols{display:grid;grid-template-columns:1fr 1fr;gap:44px;margin-top:24px}
-  .iconspage h2{margin:30px 0 8px;padding-bottom:7px;font-size:var(--text-note)}
+  .iconspage h2{display:flex;align-items:center;min-height:36px;margin:30px 0 8px;padding-bottom:7px;font-size:var(--text-note)}
   .iconcols>div>h2:first-child{margin-top:0}
 }
