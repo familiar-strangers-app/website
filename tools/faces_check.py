@@ -1,4 +1,4 @@
-# Work emails and card faces: switch faces, QR link carries the face, add a work email with a new business
+# Work emails and card faces: switch faces, QR link carries the face
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json
@@ -24,14 +24,6 @@ with sync_playwright() as p:
     if not ('k=00000000-0000-4000-8000-000000000100' in qr and '&t=' in qr): errs.append('work card QR missing its own code or tag: ' + qr)
     if pg.locator('.showcard .mycard-id .hint').inner_text() != 'Partner at Koze Music · Auckland': errs.append('work card line: ' + pg.locator('.showcard').inner_text())
     pg.screenshot(path='/tmp/k/f_card.png', full_page=True)
-    pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
-    pg.get_by_text('Add a work email').click(); pg.wait_for_timeout(200)
-    rows = pg.locator('.workrow'); last = rows.last
-    last.locator('input[type=email]').fill('tim@familiarstrangers.org')
-    last.locator('input[list]').fill('Brand New Co')
-    pg.locator('form button[type=submit]').last.click(); pg.wait_for_timeout(1200)
-    w = [x for x in pg.evaluate('window.__writes || []') if x['table'] in ('businesses', 'work_emails')]
-    print('writes:', [(x['table'], x['op']) for x in w])
     pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(800)
     pg.screenshot(path='/tmp/k/f_profile.png', full_page=True)
     print('errors:', errs)

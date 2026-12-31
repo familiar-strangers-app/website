@@ -312,7 +312,6 @@ li.office{position:relative;padding:6px 0 6px 18px;border-left:var(--line) solid
 .face.on{background:var(--ink);color:var(--white)}
 .faceline{display:inline-flex;align-items:center;gap:8px;margin:6px 0}
 .workrow{border:var(--line) solid var(--ink);padding:10px 12px;margin:8px 0}
-.bizoffer{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 8px}.bizoffer[hidden]{display:none}.bizoffer .hint{margin:0;flex:1 1 220px}
 .kv.work .label .withpic{align-items:center;gap:8px}
 .kv.work .logo{width:28px;height:28px}
 .face .logo{color:var(--ink)}
@@ -1469,6 +1468,111 @@ dialog.setdlg .warn{margin-top:10px}
   .storybox textarea{font-size:var(--text-field)}   /* smaller, and an iPhone zooms in */
 }
 
+/* ==== Your profile, and editing a section in place (new-look 04) ==== */
+.wrap:has(>.mypage){max-width:1180px;padding:16px 16px 48px}
+.wrap:has(>.readpage){max-width:824px;padding:12px 16px 48px}
+.card.mypage,.card.readpage{margin:0;padding:20px}
+.wrap>.backlink:has(+.readpage){margin:0 0 12px}
+.mypage .photospot{margin-bottom:20px}
+.mypage-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.mypage .avatar.lg{width:84px;height:84px;font-size:var(--text-name)}
+.mypage .profname{margin:12px 0 0;font-size:30px;line-height:1.08}
+.mypage .aka,.mypage .handle{margin:2px 0 0}
+.mypage-role{margin:6px 0 0;overflow-wrap:anywhere}
+.mypage .hint{font-size:var(--text-small)}
+.mypage-city{display:flex;align-items:center;gap:4px;margin:0;overflow-wrap:anywhere}.mypage-city .icon{display:none;flex:none}
+.mypage .btn.block{display:flex;justify-content:center;margin:16px 0 0;font-size:var(--text-note)}
+.sechead{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:var(--line) solid var(--ink);padding-bottom:6px;margin:24px 0 10px}
+.sechead h2,.mypage .story h2{margin:0;font:700 var(--text-small)/1.5 var(--head);letter-spacing:.1em;text-transform:uppercase}
+.mypage .sechead h2{border:0;padding:0}
+.sechead .btn{flex:none}
+.mypage .editsec>.hint{margin:10px 0 0}
+.mypage .story h2{border-bottom:var(--line) solid var(--ink);padding-bottom:6px;margin:24px 0 10px}
+.mypage .btn:disabled{opacity:.45;cursor:default}
+.edittag{flex:none;display:inline-flex;align-items:center;gap:6px;border:var(--line-small) solid var(--ink);background:var(--ink);color:var(--white);font-weight:700;font-size:var(--text-small);line-height:18px;padding:3px 10px}
+.edittag:not(:has(.icon)){padding-left:12px;padding-right:12px}
+.editp{background:var(--pale);border:var(--line) solid var(--ink);padding:14px 12px}
+.editp:focus{outline:none}
+.titled>.editp{margin:24px -12px 0}
+.titled+.titled>.editp+*{margin-top:24px}
+.editp .sechead{margin:0}
+.editp .f{margin:14px 0 0}
+.editp .f>span:first-child,.editp .label,.wayline .label{font-size:var(--text-label);font-weight:400}
+.editp .f input,.editp .f select{background-color:var(--white);padding:8px 6px}
+.editp .hint{display:block;margin:10px 0 0;font-size:var(--text-small)}
+.editp .f .hint{margin-top:1px}
+.editp>.btns,.editbody>.btns{justify-content:flex-end;gap:10px;margin:28px 0 0;padding-top:14px;border-top:var(--line-thin) solid var(--ink)}
+.editp .btns .btn:not(.small){font-size:var(--text-note);padding:9px 14px}
+.editp .notsaved{margin:14px 0 0}
+.editp .stay{position:sticky;top:62px;z-index:2;background:var(--pale);margin:-14px -12px 0;padding:14px 12px 6px}
+.editp .stay .label{margin:8px 0 0;text-align:right;font-size:10px}
+.wayline{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:var(--line-thin) solid var(--grey-line)}
+.wayline>div,.wayfix{min-width:0;flex:1}
+.wayval{font-size:var(--text-note);overflow-wrap:anywhere}
+.waybiz-wide{display:none}
+.cardmark{flex:none;display:inline-flex;align-items:center;gap:4px;font-size:var(--text-small);color:var(--muted);white-space:nowrap}
+.cardmark.on{color:var(--pink-deep)}
+.wayline .pill,.wayrow .pill{flex:none;max-width:50%;margin:0}
+#ways .editbody>.hint:first-child{margin:4px 0 8px}#ways .editbody>.hint+.hint{margin:0 0 8px}
+.wayrow{display:flex;align-items:center;gap:12px;padding:4px 0}.wayrow[hidden]{display:none}
+.wayrow .f{flex:1;min-width:0;margin:0;gap:0}
+.wayfix .wayval{margin-top:4px;font-size:var(--text)}.wayfix .hint{margin:2px 0 0}
+.wayswitch{flex:none;width:44px;margin-top:14px;padding:0;border:0}
+a.waywork{color:inherit;text-decoration:none}.waybox{display:block;height:41px;background:var(--white);border-bottom:var(--line) solid var(--ink)}
+#ways .editbody>.btn{margin-top:14px}
+.birthline{margin:0}
+.editp .birthline{margin-top:14px;font-size:15px}
+.birth3{display:grid;grid-template-columns:64px minmax(0,1fr) 84px;gap:12px}
+.birth3+.fielderr:not(:empty){margin:8px 0 0}
+.editp .f [aria-invalid=true]{outline:none;border-color:var(--red)}
+dialog.setdlg.persondlg.birthask .saybox{margin-top:12px;padding:12px 14px}
+dialog.setdlg.persondlg.cancelask.birthask .btns{grid-template-columns:1fr 1fr}
+dialog.setdlg.persondlg.birthask .saybox p{margin:2px 0 0}
+#found .label{margin:6px 0 2px;font-size:var(--text-label);font-weight:400}
+#found .findctl .ch{align-items:flex-start;gap:12px;padding:8px 0}#found .findctl .ch input{margin-top:2px}
+#found .findctl .switchrow{align-items:flex-start}
+#found .findctl .switchrow{border-top:var(--line-thin) solid var(--grey-line);border-bottom:0;padding-bottom:0}
+.mypage-foot{margin:18px 0 0}.mypage-foot .icon{vertical-align:-2px}
+.storyopen>span{flex:1;text-align:center}
+#privacy,#emails{scroll-margin-top:76px}
+.readpage .editp{margin-top:18px;padding:16px 20px 18px}
+.name2{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+.namephoto .imgfield{display:grid;grid-template-columns:96px minmax(0,1fr);column-gap:18px;margin:0}
+.namephoto .imgprev{grid-row:1/span 5;align-self:center;width:96px;height:96px;margin:0}
+.namephoto .imgfield>:not(.imgprev){grid-column:2}
+.namephoto .imgfield .btns{gap:12px;margin:0}
+.namephoto .hint{margin-top:4px}.namephoto .error{margin:4px 0 0;font-size:var(--text-small);font-weight:400}.namephoto .error:empty{display:none}
+@media (min-width:900px){
+  .wrap:has(>.mypage){padding:28px 32px 48px}
+  .wrap:has(>.readpage){padding:28px 32px 48px}
+  .card.mypage,.card.readpage{padding:28px 32px 32px}
+  .mypage-cols{display:grid;grid-template-columns:300px minmax(0,1fr);gap:0 44px;align-items:start}
+  .mypage .avatar.lg{width:120px;height:120px}
+  .mypage .profname{margin-top:16px;font-size:32px}
+  .mypage-role{margin-top:8px}.mypage-city .icon{display:block}
+  .mypage .btn.block{margin-top:20px;font-size:var(--text)}
+  .sechead{min-height:36px;margin:30px 0 8px;padding-bottom:7px}
+  .sechead h2,.mypage .story h2{font-size:var(--text-note)}
+  .mypage-main{display:flex;flex-direction:column}
+  .mypage-main #ways{order:-1}
+  #ways>.sechead{margin-top:0}#ways>.editp{margin-top:0}
+  .wayval{font-size:var(--text)}
+  .waybiz-wide{display:inline}.waybiz{display:none}
+  .mypage .editp,.mypage .storybox{padding:16px 20px 18px}
+  .titled>.editp{margin:30px 0 0}
+  .editp .stay{top:0;margin:-16px -20px 0;padding:16px 20px 6px}
+  .editp .stay .label{width:72px;margin-left:auto;text-align:center;white-space:nowrap;text-transform:none;letter-spacing:0;font-size:11px}
+  .wayrow{align-items:flex-end;gap:10px;padding:0;margin-top:14px}
+  .hint+.wayrow{margin-top:8px}
+  .wayswitch{width:72px;justify-content:center;margin:0;padding-bottom:4px}
+  .switchrow.wayswitch input{right:14px}
+  #ways .editbody>.btn{margin-top:18px}
+  .birth3{grid-template-columns:48px minmax(0,1fr) 60px}   /* the column is narrow: "septiembre" fits */
+  .editp .f input,.editp .f select{font-size:var(--text)}
+  .editp .btns .btn:not(.small){font-size:var(--text);padding:10px 16px}
+}
+/* ==== end of your profile ==== */
+
 /* Motion stops for anyone who has it turned off on their phone or computer */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
@@ -1675,3 +1779,43 @@ body:has(>dialog.showdlg){overflow:hidden}
   dialog.showdlg{position:static;max-height:none;margin:0 auto;padding:0;border:0;box-shadow:none;overflow:visible}
   dialog.showdlg::backdrop{display:none}
 }
+
+/* ==== Your work emails, and the Business box (new-look 04) ==== */
+.worklist{margin-top:2px}
+.card.readpage>h1+.hint:has(+.worklist){margin:8px 0 0;font-size:var(--text-small)}
+.workitem{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 12px;border-bottom:var(--line-thin) solid var(--grey-line)}
+.workitem:has(>.editp){display:block;border-bottom:0}
+.workitem:has(>.editp)>.worktop{border-bottom:var(--line-thin) solid var(--grey-line)}
+.worktop{display:flex;align-items:center;gap:10px;min-width:0;padding:11px 0}
+.worktop>div{min-width:0}
+.worktop b,.worklist .editbody>b,.workbox>b{display:block;overflow-wrap:anywhere}
+.worktop .hint{display:block;font-size:var(--text-small);overflow-wrap:anywhere}
+.worktop .pill{margin-top:6px;font-size:var(--text-label)}
+.worklist .logo,.bizmenu .logo{width:32px;height:32px;padding:0;font-size:var(--text-label);line-height:1}
+.worklist .btn.small{font-size:var(--text-small);padding:5px 10px}
+.worklist .workitem>.editp{margin-top:12px}
+.worklist #work-add>.editp{margin-top:16px}
+.worklist .editbody>.btns{margin-top:18px}
+.worklist:has(.workitem>.editp) #work-add,.workitem:has(>.editp)+.workask{display:none}
+.worklist .workadd{display:inline-flex;align-items:center;white-space:pre;min-height:44px;margin-top:16px}
+dialog.setdlg.persondlg.holddlg.workgone{margin-top:120px}@media (max-width:699px){dialog.setdlg.persondlg.holddlg.workgone{margin-top:150px}}
+.workmove .link{font-size:var(--text-small);padding:4px 0;color:var(--muted)}
+.workoff{border-top:var(--line-thin) solid var(--grey-line);margin-top:16px;padding-top:14px}
+.editp .workoff .hint{margin-top:8px}
+.workbox{border:var(--line) solid var(--ink);background:var(--pale);padding:14px 16px;margin-top:16px}
+.workbox:focus{outline:none}
+.workbox p{margin:4px 0 0;overflow-wrap:anywhere}.workbox .hint{font-size:var(--text-small)}.workbox .hint:empty{display:none}
+.workbox .btns{gap:10px;margin:12px 0 0}
+.workbox.workask{padding:12px 14px;margin-top:10px}
+.workask .btns{margin-top:10px}.workask .btn{min-height:44px}
+/* the Business box: the list hangs from the box itself, and the line under the box waits until it closes */
+.bizbox .f{margin-bottom:0}
+.workrow .bizbox{margin-bottom:18px}
+.bizbox.open .f .hint{display:none}
+.bizmenu{border:var(--line) solid var(--ink);border-top:0;background:var(--white)}
+.bizopt{display:flex;align-items:center;gap:10px;min-height:44px;padding:9px 10px;cursor:pointer}
+.bizopt+.bizopt{border-top:var(--line-thin) solid var(--grey-line)}
+.bizopt>span:last-child{min-width:0;overflow-wrap:anywhere}
+.bizopt b{display:block}.bizmenu .bizopt .hint{display:block;margin:0;font-size:var(--text-small)}
+.bizopt:hover,.bizopt[aria-selected=true]{background:var(--pale)}
+/* ==== end of work emails ==== */

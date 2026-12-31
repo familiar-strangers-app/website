@@ -118,9 +118,9 @@ with sync_playwright() as p:
     pg.evaluate("localStorage.removeItem('fs_face')")
     c.close()
 
-    # 3. edit profile: no new-code button, no privacy switches, and saving doesn't touch them
+    # 3. the name and photo page: no new-code button, no privacy switches, and saving doesn't touch them
     c, pg = ctx_for(mock())
-    pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(1000)
+    pg.goto(BASE + '/app/#/profile/name'); pg.wait_for_timeout(1000)
     txt = pg.locator('main').inner_text()
     check('Make a new code is gone from Edit profile', 'Make a new code' not in txt)
     check('privacy switches moved out of Edit profile', 'Let other members find me' not in txt)
@@ -192,9 +192,7 @@ with sync_playwright() as p:
     check('the account was closed: its own page, and no message about the save as well', pgg.locator('main .settwo').count() == 0 and pgg.locator('.flash').count() == 0 and ERR not in pgg.locator('body').inner_text(), pgg.locator('body').inner_text()[:300]); cg.close()
     pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(1000)
     ptxt = pg.locator('main').inner_text()
-    check('none of the three switches is on the profile', not any(n in ptxt for n in THREE) and 'Show my photo on my card' not in ptxt and 'Who sees what' not in ptxt, ptxt[-500:])
-    pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(1000)
-    check('the edit form says what still switches on the profile', 'Your ways to reach you switch on your profile.' in pg.locator('main').inner_text() and 'Who sees what' not in pg.locator('main').inner_text())
+    check('none of the three switches is on the profile', not any(n in ptxt for n in THREE) and 'Show my photo on my card' not in ptxt and pg.locator('main a[href="#/settings/privacy"]', has_text='Settings › Privacy').count() == 1, ptxt[-500:])
     pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(1000)
     dlg = lambda cls: pg.locator(f'dialog.{cls}[open]')
     wide = lambda: pg.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth')
@@ -592,7 +590,7 @@ with sync_playwright() as p:
             bs.click(position={'x': 5, 'y': 12}); pg.wait_for_timeout(500)
             check('no birthday saved: the switch works', bs.locator('input').is_checked() and bsaves(pg) == [('upsert', {'id': 'u1', 'birthday_shown': True})], bsaves(pg))
             bs.locator('a', has_text='add your birthday').click(); pg.wait_for_timeout(900)
-            check('no birthday saved: the link opens where it is added, and leaves the switch alone', pg.evaluate('location.hash') == '#/profile/edit' and pg.get_by_label('Month').count() == 1 and len(bsaves(pg)) == 1, pg.evaluate('location.hash'))
+            check('no birthday saved: the link opens where it is added, and leaves the switch alone', pg.evaluate('location.hash') == '#/profile/birthday' and pg.locator('#birthday').get_by_label('Month').count() == 1 and len(bsaves(pg)) == 1, pg.evaluate('location.hash'))
         c.close()
     for lang in ('ja', 'es-419'):
         c, pg, bs = bday_page([], lang)
@@ -625,13 +623,13 @@ with sync_playwright() as p:
     check('birthday switch: each change that saved is logged, a failed one isn\'t', [k for k in logged if k.startswith('setting_birthday')] == ['setting_birthday_shown_on', 'setting_birthday_shown_off', 'setting_birthday_shown_on'], logged)
     check('birthday switch: fits the screen', not pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1'))
     c.close()
-    HINT = {'en': 'Optional. Just the day and month.', 'ja': '任意。月と日だけ。', 'es-419': 'Opcional. Solo día y mes.'}
     for lang, (head, lab, hint) in BDAY.items():
         c, pg, bs = bday_page([dict(PV)], lang)
         check(f'birthday switch in {lang}: heading, label and hint', pg.locator('main h3.label', has_text=head).count() == 1 and bs.count() == 1 and bs.locator('.hint').inner_text() == hint, pg.locator('main').inner_text()[:400])
-        pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(1000)
-        said = pg.evaluate("[...document.querySelectorAll('main form p.hint')].map(e => e.textContent)")
-        check(f'the hint under the birthday boxes in {lang} says only what is true', HINT[lang] in said, said)
+        pg.goto(BASE + '/app/#/profile/birthday'); pg.wait_for_timeout(1000)
+        words = json.load(open(f'docs/app/i18n/{lang}.json')); want = words['profile.birthday_check'] + ' ' + words['profile.birthday_note'].replace('{link}', words['nav.settings'])
+        said = pg.locator('#birthday .hint').all_inner_texts()
+        check(f'the hint under the birthday boxes in {lang}', want in said, said)
         c.close()
 
     # 7b. the new-codes button names the cards picked, as a list in the member's language (new-look 87)
