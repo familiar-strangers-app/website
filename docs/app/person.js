@@ -27,8 +27,8 @@ const get = async ask => {
   return r.state === 'refused' && lacks(r.error) ? { state: 'answered', data: null, error: null } : r;
 };
 const answered = data => ({ state: 'answered', data });
-const rows = (table, cols, where) => get(s => where(ctx.sb().from(table).select(cols)).abortSignal(s));
-const call = (fn, args) => get(s => ctx.sb().rpc(fn, args).abortSignal(s));
+// ask(sb): one read. Its table or function is named where it's asked, so tools/smoke.py can try it on the real database
+const from = ask => get(s => ask(ctx.sb()).abortSignal(s));
 // Several reads as one: { name: answer } once all have answered, or the first that didn't
 async function all(asks) {
   const names = Object.keys(asks), got = await Promise.all(names.map(n => asks[n]));
@@ -44,7 +44,7 @@ async function peopleById(ids) {
   ids = [...new Set(ids)];
   if (!ids.length) return answered({});
   const out = {}, left = () => ids.filter(id => !out[id]);
-  const asks = [() => rows('profiles', 'id,handle,first_name,last_name', q => q.in('id', ids)), () => call('member_names', { p_ids: left() }), () => call('former_members', { p_ids: left() })];
+  const asks = [() => from(sb => sb.from('profiles').select('id,handle,first_name,last_name').in('id', ids)), () => from(sb => sb.rpc('member_names', { p_ids: left() })), () => from(sb => sb.rpc('former_members', { p_ids: left() }))];
   for (const [i, ask] of asks.entries()) {
     if (!left().length) break;
     const r = await ask();
@@ -120,7 +120,7 @@ export function reveal(node) {
 const EXT_MAX = 100;
 // As it's saved: a tab or a line break pasted with it goes, and so do spaces around it
 export const extTyped = v => v.replace(/[\t\r\n]+/g, ' ').trim();
-const ownNotes = id => rows('contact_notes', '*', q => q.eq('owner', ctx.me()).eq('contact', id));
+const ownNotes = id => from(sb => sb.from('contact_notes').select('*').eq('owner', ctx.me()).eq('contact', id));
 export const extRow = id => id ? detail(t('person.ext'), [id, h('p', { class: 'hint', i18n: 'person.ext_what' })]) : null;
 // The menu's row, for the first one and for a change. It reads what's there as it opens, and sends only a change.
 export const extItem = (id, changed) => ({ label: t('person.ext_change'), hint: t('person.ext_hint'), icon: 'hash', onclick: () => changeExt(id, changed) });
@@ -155,10 +155,10 @@ async function changeExt(id, changed) {
 // both on" before the boards (while a request is out, after a block, and beside a late yes). Each read is sent when a part first asks for it.
 export function personParts(p, { connected, named, name, both }) {
   const me = ctx.me(), one = found => (found || [])[0] || {}, href = ctx.memberHref(p);
-  const emails = shared(() => call('contact_emails'));
+  const emails = shared(() => from(sb => sb.rpc('contact_emails')));
   const notes = shared(() => ownNotes(p.id));
   const intros = shared(async () => {
-    const r = await rows('introductions', '*', q => q);
+    const r = await from(sb => sb.from('introductions').select('*'));
     if (r.state !== 'answered') return r;
     const here = (r.data || []).filter(i => [i.introducer, i.person_a, i.person_b].includes(p.id));
     return all({ here: answered(here), who: await peopleById(here.flatMap(i => [i.introducer, i.person_a, i.person_b]).filter(id => id !== me)) });
@@ -166,11 +166,11 @@ export function personParts(p, { connected, named, name, both }) {
   // Where they work: { id, name, handle, title }, from their work emails and the teams they're on, one line a business
   const works = shared(async () => {
     if (named) return answered({ cards: [], places: [] });
-    const r = await all({ cards: call('member_work', { p_profile: p.id }), teams: rows('business_members', 'business_id,title', q => q.eq('profile_id', p.id)) });
+    const r = await all({ cards: from(sb => sb.rpc('member_work', { p_profile: p.id })), teams: from(sb => sb.from('business_members').select('business_id,title').eq('profile_id', p.id)) });
     if (r.state !== 'answered') return r;
     const cards = r.data.cards || [], on = r.data.teams || [], has = id => cards.some(w => w.business_id === id);
     const more = on.filter(w => !has(w.business_id)).map(w => w.business_id);
-    const b = more.length ? await rows('businesses', 'id,name,handle', q => q.in('id', more)) : answered([]);
+    const b = more.length ? await from(sb => sb.from('businesses').select('id,name,handle').in('id', more)) : answered([]);
     if (b.state !== 'answered') return b;
     const places = [...cards.filter(w => w.name), ...(b.data || []).map(x => ({ ...x, business_id: x.id, title: (on.find(w => w.business_id === x.id) || {}).title }))];
     return answered({ cards, places: places.filter((w, i) => places.findIndex(x => (x.business_id || x.name) === (w.business_id || w.name)) === i) });
@@ -188,10 +188,10 @@ export function personParts(p, { connected, named, name, both }) {
       words.length ? h('p', { class: 'hint palso', text: t('myroles.also', { roles: words.join(locale() === 'ja' ? '、' : ', ') }) }) : null,
       places.filter(w => w !== main).map(w => h('p', { class: 'prole' }, roleAt(w.title, place(w))))];
   };
-  const under = named ? null : part(() => Promise.all([works(), call('other_roles_of', { p_other: p.id })]).then(([w, o]) => all({ works: w, others: o })), lines, { first: () => lines(null) });
+  const under = named ? null : part(() => Promise.all([works(), from(sb => sb.rpc('other_roles_of', { p_other: p.id }))]).then(([w, o]) => all({ works: w, others: o })), lines, { first: () => lines(null) });
 
   // ---------- About ----------
-  const birthday = () => section(t('dates.birthday'), [part(() => call('my_contact_dates'), d => {
+  const birthday = () => section(t('dates.birthday'), [part(() => from(sb => sb.rpc('my_contact_dates')), d => {
     const x = (d || []).find(r => r.id === p.id);
     return x && x.birth_day && x.birth_month ? h('p', { class: 'pbirth', text: ctx.birthday(x.birth_day, x.birth_month) }) : null; })], { quiet: true });
   const theirs = r => { const m = (r.data || []).find(e => e.id === p.id); return m && { ...m, work_emails: [...(m.work_emails || []), ...(m.work_email && !(m.work_emails || []).some(w => same(w.email, m.work_email)) ? [{ email: m.work_email }] : [])] }; };
@@ -219,7 +219,7 @@ export function personParts(p, { connected, named, name, both }) {
   const since = conn => h('div', { class: 'detail psince linked', tabindex: '-1' }, h('span', { class: 'badge link', 'aria-hidden': 'true' }, icon('link', 16)),
     h('div', {}, h('strong', { text: sinceWords(conn.accepted_at || conn.created_at) }), started(conn)));
   const started = conn => part(async () => {
-    const [a, b] = [me, p.id].sort(), r = await rows('first_links', '*', q => q.eq('member_a', a).eq('member_b', b));
+    const [a, b] = [me, p.id].sort(), r = await from(sb => sb.from('first_links').select('*').eq('member_a', a).eq('member_b', b));
     if (r.state !== 'answered') return r;
     const first = one(r.data);
     return answered(await startedWords(first.source && first.connection_id !== conn.id ? { ...first, on: first.created_at } : { ...conn, source: first.source || conn.source, on: conn.created_at }));
@@ -265,28 +265,28 @@ export function personParts(p, { connected, named, name, both }) {
   }, { label: t('contacts.how_met') });
   // Where you noted that you met
   const metAt = () => part(async () => {
-    const r = await rows('met_at', 'event_id,log_event_id', q => q.eq('member_id', p.id)), ids = k => (r.data || []).map(m => m[k]).filter(Boolean);
+    const r = await from(sb => sb.from('met_at').select('event_id,log_event_id').eq('member_id', p.id)), ids = k => (r.data || []).map(m => m[k]).filter(Boolean);
     if (r.state !== 'answered') return r;
-    return all({ evs: ids('event_id').length ? rows('events', 'id,title,translations', q => q.in('id', ids('event_id'))) : answered([]), logs: ids('log_event_id').length ? rows('my_log_events', 'id,name', q => q.in('id', ids('log_event_id'))) : answered([]) });
+    return all({ evs: ids('event_id').length ? from(sb => sb.from('events').select('id,title,translations').in('id', ids('event_id'))) : answered([]), logs: ids('log_event_id').length ? from(sb => sb.from('my_log_events').select('id,name').in('id', ids('log_event_id'))) : answered([]) });
   }, d => {
     const x = [...(d.evs || []).map(event), ...(d.logs || []).map(l => h('a', { href: '#/log/' + l.id, text: l.name }))];
     return x.length ? detail(t('contacts.met_at'), list(x)) : null; }, { label: t('contacts.met_at') });
   const event = e => h('a', { href: '#/event/' + e.id, text: ctx.titleOf(e) });
-  const together = () => part(() => call('events_together', { p_other: p.id }), d => (d || []).length ? detail(t('contacts.together'), list(d.map(event))) : null, { label: t('contacts.together') });
+  const together = () => part(() => from(sb => sb.rpc('events_together', { p_other: p.id })), d => (d || []).length ? detail(t('contacts.together'), list(d.map(event))) : null, { label: t('contacts.together') });
   // Coming up, and both going: theirs only where they've put their name on the guest list (rule 10)
   const bothGoing = () => part(async () => {
-    const going = (who, more) => rows('rsvps', 'event_id', q => more(q.eq('profile_id', who).eq('status', 'going')));
+    const going = (who, more) => from(sb => more(sb.from('rsvps').select('event_id').eq('profile_id', who).eq('status', 'going')));
     const r = await all({ mine: going(me, q => q), theirs: going(p.id, q => q.eq('visibility', 'public')) });
     if (r.state !== 'answered') return r;
     const ids = (r.data.mine || []).map(x => x.event_id).filter(id => (r.data.theirs || []).some(x => x.event_id === id));
-    return ids.length ? rows('events', 'id,title,starts_at,translations', q => q.in('id', ids)) : answered([]);
+    return ids.length ? from(sb => sb.from('events').select('id,title,starts_at,translations').in('id', ids)) : answered([]);
   }, d => {
     const x = (d || []).filter(e => new Date(e.starts_at) > Date.now()).sort((a, b) => String(a.starts_at).localeCompare(String(b.starts_at)));
     return x.length ? detail(t('person.events'), withNode('person.both_going', 'event', h('span', {}, list(x.map(event))))) : null; }, { label: t('person.events') });
-  const boards = () => part(() => call('boards_together', { p_other: p.id }), d => {
+  const boards = () => part(() => from(sb => sb.rpc('boards_together', { p_other: p.id })), d => {
     const x = list((d || []).map(b => h('a', { href: '#/boards/' + encodeURIComponent(b.slug || b.id), text: b.name })));
     return x.length ? detail(t('person.boards'), both ? withNode('person.on_boards', 'boards', h('span', {}, x)) : x) : null; }, { label: t('person.boards') });
-  const bothKnow = () => part(() => call('common_connections', { p_other: p.id, p_lim: 5 }), d => {
+  const bothKnow = () => part(() => from(sb => sb.rpc('common_connections', { p_other: p.id, p_lim: 5 })), d => {
     const who = (d && d.people) || [];
     if (!d || !d.count || !who.length) return null;
     return h('a', { class: 'detail common', href: href + '/common' }, h('span', {}, h('span', { class: 'label' }, icon('network', 16), h('span', { i18n: 'person.both_know' })),
@@ -298,9 +298,9 @@ export function personParts(p, { connected, named, name, both }) {
   const lists = () => {
     let on = [];
     const el = part(async () => {
-      const r = await rows('list_members', 'list_id', q => q.eq('profile_id', p.id));
+      const r = await from(sb => sb.from('list_members').select('list_id').eq('profile_id', p.id));
       if (r.state !== 'answered' || !(r.data || []).length) return r;
-      return rows('lists', 'id,name,business_id', q => q.in('id', r.data.map(x => x.list_id)));
+      return from(sb => sb.from('lists').select('id,name,business_id').in('id', r.data.map(x => x.list_id)));
     }, d => { on = d || []; return on.filter(g => g.name && !g.business_id).map(g => h('a', { class: 'chip', href: ctx.listHref(g), text: g.name })); });
     const add = h('button', { type: 'button', class: 'chip', onclick: async () => {
       const mine = sameMember();

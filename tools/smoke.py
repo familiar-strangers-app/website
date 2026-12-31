@@ -685,7 +685,7 @@ j := public.connection_accept(cn);
 {BACK}
 if j ->> 'state' = 'connected' and exists (select 1 from public.first_links where member_a = least(m, c) and member_b = greatest(m, c))
 then ok := ok + 1; else bad := bad || ' | connection_accept: not connected, or no first link'; end if;""")
-w_insert('contact_notes', 'cl_m', kind='upsert', conflict='owner, contact', vals={'owner': 'm', 'contact': 'c', 'how_met': "'Smoke test'", 'note': 'null'})
+w_insert('contact_notes', 'cl_m', kind='upsert', conflict='owner, contact', vals={'owner': 'm', 'contact': 'c', 'how_met': "'Smoke test'", 'note': 'null', 'ext_id': "'Zzsmoke 0416'"})
 step('Ext ID of a member', f"""{as_('cl_m')}
 insert into public.contact_notes (owner, contact, ext_id) values (m, c, 'Zzsmoke 0417') on conflict (owner, contact) do update set owner = excluded.owner, contact = excluded.contact, ext_id = excluded.ext_id;
 if exists (select 1 from public.contact_notes where owner = m and contact = c and ext_id = 'Zzsmoke 0417' and how_met = 'Smoke test') then ok := ok + 1; else bad := bad || ' | Ext ID of a member: not saved, or the line beside it went'; end if;""")
