@@ -24,7 +24,7 @@ ev = {'id': uid('e1'), 'host_id': 'u1', 'business_id': box['id'], 'title': 'Nort
 A = work('a1', 'tim@boxbrats.co.nz', 'Biz builder', box); B = work('a2', 'bookings@boxbrats.co.nz', None, box)
 C = work('a3', 'tim@harboursounds.co.nz', 'Head of sync', None, 'Harbour Sounds'); D = work('a4', 'tim@kozemusic.com', None, koze); E = work('a5', 'tim@nowhere.example')
 def mock(works=(), bizs=(box, koze)):
-    return {'session': {'user': {'id': 'u1', 'email': 'tim@example.com'}}, 'tables': {'profiles': [me, leo], 'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {'email': True, 'work_email': True}}],
+    return {'session': {'user': {'id': 'u1', 'email': 'tim@example.com'}}, 'tables': {'profiles': [me, leo], 'profile_private': [{'id': 'u1', 'channels': {'instagram': 'tb'}, 'card_shows': {'email': True, 'work_email': True}}],
         'work_emails': list(works), 'businesses': list(bizs), 'business_members': [], 'business_follows': [], 'events': [ev], 'rsvps': [], 'event_organizers': [], 'event_series': [], 'series_regulars': [], 'my_log_events': [], 'met_at': [],
         'connections': [{'id': 'c1', 'requester': 'u1', 'addressee': leo['id'], 'status': 'accepted', 'created_at': '2026-12-01T00:00:00Z'}]},
         'rpc': {'am_i_admin': False, 'my_signup': None, 'can_i_manage_event': True, 'events_together': [], 'pass_on_card': {'card_id': 'card-leo', 'code': uid('99'), 'handle': 'leo'}}}
@@ -58,7 +58,7 @@ with sync_playwright() as p:
     check('the line: Personal card · Auckland, and nothing else about you', line(pg) == 'Personal card · Auckland' and not any(x in show(pg) for x in ('aka', 'DISCO', 'tim@example.com', 'Elsewhere')), show(pg))
     check('the drawn words under the code', 'Scan to connect. You both say yes.' in show(pg))
     check('a pop-up on a computer, the whole screen on a phone', wide_open(pg) == WIDE and pg.locator('.shell').count() == (1 if WIDE else 0))
-    if WIDE: check('from its own address, your profile is behind it', pg.locator('main .mycard .profname').count() == 1 and pg.url.endswith('#/card'))
+    if WIDE: check('from its own address, your profile is behind it', pg.locator('main .mypage .profname').count() == 1 and pg.url.endswith('#/card'))
     check('the code is the size drawn', pg.evaluate("() => { const r = document.querySelector('.showcard .qr.onscreen').getBoundingClientRect(); return [r.width, r.height]; }") == ([260, 260] if WIDE else [230, 230]))
     check('one "show" share', [s['p_method'] for s in shares(pg)] == ['show'], shares(pg))
     url = pg.locator('.linkbox .url').inner_text()
@@ -84,7 +84,7 @@ with sync_playwright() as p:
     code = pg.evaluate('window.__MOCK.cards.find(x => x.kind === "work").code')
     check('and its own link', 'k=' + code in pg.locator('.linkbox .url').inner_text())
     check('the focus stays on the tab', pg.evaluate("document.activeElement.textContent") == 'Box Brats')
-    if WIDE: check('still one pop-up, the page behind untouched', pg.locator('dialog').count() == 1 and pg.locator('main .mycard').count() == 1)
+    if WIDE: check('still one pop-up, the page behind untouched', pg.locator('dialog').count() == 1 and pg.locator('main .mypage').count() == 1)
     shot(pg, 'Showcard-work')
     n = len(shares(pg)); pg.locator('.facetabs .on').click(); pg.wait_for_timeout(300)
     check('pressing the tab that’s showing does nothing', len(shares(pg)) == n)
@@ -162,7 +162,7 @@ with sync_playwright() as p:
         if WIDE: check(f'{name}: the button that opened it has the focus', pg.evaluate("document.activeElement.getAttribute('href')") == page + '/card')
         c.close()
         c, pg = open_at(mock([A]), page + '/card')
-        check(f'{name}: opened from its own address', says in show(pg) and wide_open(pg) == WIDE and (not WIDE or pg.locator('main .mycard').count() == 1), show(pg))
+        check(f'{name}: opened from its own address', says in show(pg) and wide_open(pg) == WIDE and (not WIDE or pg.locator('main .mypage').count() == 1), show(pg))
         if name != 'passed-on': shot(pg, f'Showcard-{name}-ownaddress')
         pg.locator('.showtop a.iconbtn').click(); pg.wait_for_timeout(900)
         check(f'{name}: and closed', pg.url.endswith('#/profile' if WIDE else page) and pg.locator('.showmode').count() == 0, pg.url); c.close()
@@ -171,7 +171,7 @@ with sync_playwright() as p:
         # ---- your own card over another page, Back, and a page that opens instead ----
         c, pg = open_at(mock([A]), '#/contacts')
         pg.evaluate("location.hash = '#/card'"); pg.wait_for_timeout(700)
-        check('your card opens over Contacts', wide_open(pg) and pg.locator('main .mycard').count() == 0 and pg.locator('.showtop a').get_attribute('href') == '#/contacts')
+        check('your card opens over Contacts', wide_open(pg) and pg.locator('main .mypage').count() == 0 and pg.locator('.showtop a').get_attribute('href') == '#/contacts')
         pg.go_back(); pg.wait_for_timeout(700)
         check('the browser’s Back closes it', pg.url.endswith('#/contacts') and pg.locator('dialog').count() == 0)
         pg.evaluate("location.hash = '#/card'"); pg.wait_for_timeout(700); pg.evaluate("location.hash = '#/settings'"); pg.wait_for_timeout(900)
@@ -191,7 +191,8 @@ with sync_playwright() as p:
         event = '#/event/' + ev['id']
         PAGES = (('the introduce box', '#/m/leo', 'main textarea[placeholder]', '#/m/leo/card', lambda pg: pg.locator('main button', has_text='Introduce').first.click()),
             ('the tag box', '#/m/leo', 'main input[maxlength="40"]', '#/m/leo/card', None), ('the add-organizer box', event, 'main input[placeholder="@handle"]', event + '/card', None),
-            ('feedback', '#/feedback', 'main textarea', '#/card', None), ('your profile form', '#/profile/edit', 'main form[data-guard] input[type=text], main form[data-guard] input:not([type])', '#/card', None))
+            ('feedback', '#/feedback', 'main textarea', '#/card', None), ('your name and photo', '#/profile/name', 'main input[name=aka]', '#/card', None),
+            ('an open section of your profile', '#/profile', '#ways input[name=instagram]', '#/card', lambda pg: pg.locator('#ways-edit').click()))
         for name, page, box_sel, card, first in PAGES:
             for how in ('x', 'Escape', 'Back'):
                 c, pg = open_at(mock([A]), page); said = asked(pg, [False]); pg.set_viewport_size({'width': 1280, 'height': 420})
@@ -209,14 +210,14 @@ with sync_playwright() as p:
                 check(f'{name}, closed with {how}: the page is as it was', got == [True, True, typed, True, True, True, [], True, 0] and 'half typed' in typed, got); c.close()
 
         # ---- leaving still asks, from the card and after it ----
-        c, pg = open_at(mock([A]), '#/profile/edit'); say = [False]; said = asked(pg, say)
+        c, pg = open_at(mock([A]), '#/profile/name'); say = [False]; said = asked(pg, say)
         field = pg.locator(PAGES[4][2]).first; field.click(); pg.keyboard.type('half typed'); pg.evaluate("location.hash = '#/card'"); pg.wait_for_timeout(900)
         leave = lambda: (pg.evaluate("() => { const a = Object.assign(document.createElement('a'), { href: '#/events', textContent: 'x' }); document.querySelector('.showmode').append(a); a.click(); a.remove(); }"), pg.wait_for_timeout(900))
         leave(); check('a link in the card asks before the page beneath is left; No keeps both', len(said) == 1 and wide_open(pg) and pg.url.endswith('#/card') and 'half typed' in field.input_value() and pg.evaluate("document.body.classList.contains('showing')"), said)
         pg.keyboard.press('Escape'); pg.wait_for_timeout(700); check('then the card closes over the page, asking nothing', len(said) == 1 and 'half typed' in field.input_value())
-        pg.evaluate("location.hash = '#/events'"); pg.wait_for_timeout(700); check('and the page itself still asks', len(said) == 2 and pg.url.endswith('#/profile/edit'), said)
+        pg.evaluate("location.hash = '#/events'"); pg.wait_for_timeout(700); check('and the page itself still asks', len(said) == 2 and pg.url.endswith('#/profile/name'), said)
         pg.evaluate("location.hash = '#/card'"); pg.wait_for_timeout(900); say[0] = True; leave()
-        check('Yes leaves both', len(said) == 3 and pg.url.endswith('#/events') and pg.locator('dialog').count() == 0 and pg.locator('main form[data-guard]').count() == 0, said); c.close()
+        check('Yes leaves both', len(said) == 3 and pg.url.endswith('#/events') and pg.locator('dialog').count() == 0 and pg.locator('main input[name=aka]').count() == 0, said); c.close()
 
         # ---- what the page beneath was reading or doing still arrives, and its menu and address stay its own ----
         c, pg = open_at(mock([A]), '#/contacts', "window.__hold = { rsvps: true };"); pg.evaluate("a => { location.hash = a; }", event); pg.wait_for_timeout(600)
@@ -232,12 +233,29 @@ with sync_playwright() as p:
         check('an action’s own redraw goes beneath the card too', wide_open(pg) and not same(pg) and pg.locator('main', has_text='Zed Ng').count() == 1); pg.keyboard.press('Escape'); pg.wait_for_timeout(700)
         check('and the page works once the card is closed', pg.locator('main', has_text='Zed Ng').count() == 1 and pg.url.endswith(event)); c.close()
 
+        # ---- what was just saved on the page is on the card opened over it, with nothing read again when it closes ----
+        c, pg = open_at(mock([A]), '#/profile/work', "localStorage.setItem('fs_face', '%s');" % A['id'])
+        pg.locator('#work-%s-edit' % A['id']).click(); pg.wait_for_timeout(500)
+        pg.locator('main input[name=role]').fill('Head of everything'); pg.locator('main input[name=business]').fill('Night Shift'); pg.locator('main .bizopt').last.click()
+        pg.locator('main form button[type=submit]').click(); pg.wait_for_timeout(900)
+        pg.evaluate("location.hash = '#/card'"); pg.wait_for_timeout(900)
+        check('a role and business saved on the page are on the card', wide_open(pg) and line(pg) == 'Head of everything at Night Shift · Auckland' and pg.locator('.facetabs .on').inner_text() == 'Night Shift', show(pg))
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(700)
+        check('and on the page beneath', all(x in pg.locator('main .worklist').inner_text() for x in ('Night Shift', 'Head of everything')))
+        pg.evaluate("location.hash = '#/profile/name'"); pg.wait_for_timeout(700); pg.locator('main input[name=first_name]').fill('Timothy'); pg.locator('main input[name=city]').fill('Seoul'); pg.locator('main form button[type=submit]').click(); pg.wait_for_timeout(1200)
+        pg.locator('main a[href="#/card"]').first.click(); pg.wait_for_timeout(900)
+        check('so are a name and a city', wide_open(pg) and 'Timothy Bern' in show(pg) and line(pg).endswith('Seoul'), show(pg)); pg.keyboard.press('Escape'); pg.wait_for_timeout(700)
+        check('the profile beneath says the same', all(x in pg.locator('main .mypage').text_content() for x in ('Timothy Bern', 'Seoul', 'Night Shift')), pg.locator('main').inner_text()[:600])
+        pg.evaluate("location.hash = '#/profile/work'"); pg.wait_for_timeout(700); pg.locator('#work-%s-edit' % A['id']).click(); pg.wait_for_timeout(500); pg.locator('.workoff button').click(); pg.wait_for_timeout(300); pg.locator('dialog .btn', has_text='Remove').last.click(); pg.wait_for_timeout(900)
+        pg.evaluate("location.hash = '#/card'"); pg.wait_for_timeout(900)
+        check('a work email removed has no card any more', wide_open(pg) and 'Personal card' in line(pg) and pg.locator('.facetabs').count() == 0, show(pg)); c.close()
+
         # ---- too narrow for a pop-up meanwhile: the page is drawn again, and asks first when there's something to lose ----
         c, pg = open_at(mock([A]), '#/contacts'); mark_page(pg); pg.evaluate("location.hash = '#/card'"); pg.wait_for_timeout(700)
         pg.set_viewport_size({'width': 700, 'height': 900}); pg.wait_for_timeout(300); pg.locator('.showtop a.iconbtn').click(); pg.wait_for_timeout(900)
         check('narrower than 900 since: the page is drawn again', not same(pg) and pg.url.endswith('#/contacts') and pg.locator('dialog, .showmode').count() == 0 and pg.locator('main h1').count() >= 1); c.close()
 
-        c, pg = open_at(mock([A]), '#/profile/edit'); said = asked(pg, [False]); field = pg.locator(PAGES[4][2]).first; field.click(); pg.keyboard.type('half typed')
+        c, pg = open_at(mock([A]), '#/profile/name'); said = asked(pg, [False]); field = pg.locator(PAGES[4][2]).first; field.click(); pg.keyboard.type('half typed')
         pg.evaluate("location.hash = '#/card'"); pg.wait_for_timeout(700); pg.set_viewport_size({'width': 700, 'height': 900}); pg.wait_for_timeout(300); pg.locator('.showtop a.iconbtn').click(); pg.wait_for_timeout(700)
         check('with words not saved it asks first; No keeps them', len(said) == 1 and wide_open(pg) and 'half typed' in field.input_value(), said); c.close()
 
