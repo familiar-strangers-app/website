@@ -1878,7 +1878,7 @@ dialog.setdlg.persondlg.holddlg.workgone{margin-top:120px}@media (max-width:699p
 .citywas .hint{margin:4px 0 0;font-size:var(--text-small)}
 /* other cities (new-look 103): the tags, on the profile and the cities page, and what stands under the search's rows */
 .citynote p{margin:4px 0 0;font-size:var(--text-note)}
-.citynote.under{border-bottom:0}.citynote.plain{background:var(--white)}
+.citynote.under{border-bottom:0}.citynote.under .hint{font-size:var(--text-small)}.citynote.plain{background:var(--white)}
 [role=listbox]:not(:empty)+.citynote.under{border-top:var(--line-thin) solid var(--grey-line)}
 .citytags{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.citytags:focus{outline:0}
 .citytags .citytag{max-width:100%}.citytags .citytag>span{min-width:0}
