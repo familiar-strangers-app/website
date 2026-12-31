@@ -1891,6 +1891,6 @@ dialog.setdlg.persondlg.holddlg.workgone{margin-top:120px}@media (max-width:699p
 .othercity{margin-top:10px}.othercity:empty{display:none}.othercity .citypick.open .citybox{margin-top:0}
 .citysec+.citysec{margin-top:28px}.citysec>h2.label{border:0;padding:0;font:400 var(--text-label)/1.5 var(--mono);letter-spacing:.08em}
 .mypage .cityothers{margin:14px 0 0;font:700 var(--text) var(--mono)}
-.mypage .citytags{margin-top:8px}.mypage .citytags .citytag{min-height:32px}.mypage .citytags .cityx{width:32px;height:32px}.mypage .citytags>.btn{min-height:36px}
+.mypage .citytags{margin-top:8px}.mypage .citytags .citytag{min-height:32px}.mypage .citytags .cityx{width:32px;height:32px}.mypage .citytags .cityx .icon{width:12px;height:12px}.mypage .citytags>.btn{min-height:36px}
 .mypage #cities .notsaved{margin:10px 0 0}
 /* ==== end of cities ==== */

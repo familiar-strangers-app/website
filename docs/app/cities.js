@@ -174,7 +174,7 @@ export function cityPicker({ value: start, onPick, onClose }) {
 const LOOK = Object.assign({ typingMs: 350, tries: 2, limitMs: 4000, pauseMs: 500 }, globalThis.__lookTiming || {});
 const same = (a, b) => foldPlace(a) === foldPlace(b);
 const samePlace = (a, b) => same(a.name, b.name) && same(a.region, b.region) && a.country_code === b.country_code;
-// Everything Photon found for these words, or null when it couldn't be asked. `osm`: what it says about the place, as the
+// What Photon found for these words, its first 50 rows at most, or null when it couldn't be asked. `osm`: what it says about the place, as the
 // database takes it. A row with something missing or out of shape is left out.
 async function lookUp(words, still) {
   const r = await read(async signal => {
@@ -183,15 +183,16 @@ async function lookUp(words, still) {
   }, LOOK, still);
   if (r.state !== 'answered' || !r.data || !Array.isArray(r.data.features)) return null;
   const short = s => typeof s === 'string' && !!s.trim() && s.length <= 120;
-  return r.data.features.map(f => (f && f.properties) || {})
+  return r.data.features.slice(0, 50).map(f => (f && f.properties) || {})
     .filter(p => p.osm_key === 'place' && short(p.name) && (p.state == null || short(p.state)) && /^[A-Z]{2}$/.test(p.countrycode) && /^[NWR]$/.test(p.osm_type) && Number.isSafeInteger(p.osm_id) && p.osm_id > 0)
     .map(p => ({ name: p.name, region: p.state ?? null, country_code: p.countrycode, osm: { type: p.osm_type, id: p.osm_id, kind: p.osm_value } }));
 }
-// Is this found place one of our main cities? The map files Hong Kong under CN and San Juan under US, and may leave off the
-// last word of New York City or Washington DC (only when the regions agree). A region missing on one side says nothing.
-const FILED = { HK: 'CN', PR: 'US' }, stem = s => foldPlace(s).replace(/ (city|dc)$/, '');
+// Is this found place one of our main cities? The map files Hong Kong under CN and San Juan under US. MAPPED: the main cities
+// the map has another English name for, beyond capitals, accents and punctuation; that name counts only when the regions
+// agree. A region missing on one side says nothing. A new main city the map names differently goes here too.
+const FILED = { HK: 'CN', PR: 'US' }, MAPPED = { 'New York City': 'New York', 'Washington DC': 'Washington', Hannover: 'Hanover' };
 const isMain = (main, p) => [main.country_code, FILED[main.country_code]].includes(p.country_code) && (main.region && p.region
-  ? same(main.region, p.region) && stem(main.name) === stem(p.name) : same(main.name, p.name));
+  ? same(main.region, p.region) && (same(main.name, p.name) || same(MAPPED[main.name], p.name)) : same(main.name, p.name));
 
 // The box, open, with what fits under it: main cities at once, then other cities and towns as they're found, each place once.
 //   onPick   called with the city: a main one as loadCities() has it, or one that was found, with its `osm`
@@ -285,10 +286,10 @@ export function cityFinder({ onPick, onClose }) {
 //   .drawn         a function to call when any of that changes: the page showing it now
 // add and remove answer { state }: 'ok', 'limit' or 'full' as the database has it; 'failed', with { error }, when it isn't
 // saved; 'gone' when the member who asked has left, and nothing is to be said.
-// Reads and changes go one at a time, in the order they were pressed, whichever page they were pressed on. So a change is
-// only tried again before the next one has been sent, and the list ends as the member last asked: an add sent again after a
-// remove would put the city back. Every answer is the whole list. After a change that got no answer, the list is read, and
-// what's there says whether it was saved.
+// Reads and changes go one at a time, in the order they were pressed, whichever page they were pressed on. A change is sent
+// once, never again by itself: an add sent again after a remove, here or in another tab, would put the city back. Every
+// answer is the whole list. After a change that got no answer the list is read, with the usual retries, and what's there says
+// whether it was saved; if it wasn't, or the list can't be read, the member presses again.
 let mine = null;
 export const otherCities = () => mine && mine.still() ? mine : mine = keep(sameMember());
 function keep(still) {
@@ -314,14 +315,14 @@ function keep(still) {
     if (still()) { all = r.data.cities; me.failed = false; me.drawn(); }
   };
   const change = (fn, args, saved) => next(async () => {
-    const before = all, r = await call(fn, args);
+    const r = await call(fn, args, { tries: 1 });
     if (!still()) return { state: 'gone' };
     if (whole(r)) { await take(r); return { state: still() ? r.data.state : 'gone' }; }
     if (r.state === 'failed') {
-      const now = await call('my_other_cities', {}, { tries: 1 });
+      const now = await call('my_other_cities', {});
       if (whole(now)) await take(now);
       if (!still()) return { state: 'gone' };
-      if (whole(now) && saved(now.data.cities, before)) return { state: 'ok' };
+      if (whole(now) && saved(now.data.cities)) return { state: 'ok' };
     }
     return { state: 'failed', error: r.error || new Error('the other cities were not saved') };
   });
@@ -339,7 +340,7 @@ function keep(still) {
   };
   me.add = c => c.osm
     ? change('other_city_add_searched', { p_name: c.name, p_region: c.region, p_country: c.country_code, p_osm_type: c.osm.type, p_osm_id: c.osm.id, p_kind: c.osm.kind },
-      (now, before) => now.some(x => samePlace(x, c) || (before && !before.some(b => b.id === x.id))))   // the row there can have other words than were sent
+      now => now.some(x => samePlace(x, c)))
     : change('other_city_add', { p_city: c.id }, now => now.some(x => x.id === c.id));
   me.remove = async c => {
     going.add(c.id); me.drawn();
