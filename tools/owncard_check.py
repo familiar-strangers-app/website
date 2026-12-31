@@ -242,7 +242,7 @@ with sync_playwright() as p:
         check('a role and business saved on the page are on the card', wide_open(pg) and line(pg) == 'Head of everything at Night Shift · Auckland' and pg.locator('.facetabs .on').inner_text() == 'Night Shift', show(pg))
         pg.keyboard.press('Escape'); pg.wait_for_timeout(700)
         check('and on the page beneath', all(x in pg.locator('main .worklist').inner_text() for x in ('Night Shift', 'Head of everything')))
-        pg.evaluate("location.hash = '#/profile/name'"); pg.wait_for_timeout(700); pg.locator('main input[name=first_name]').fill('Timothy'); pg.locator('main input[name=city]').fill('Seoul'); pg.locator('main form button[type=submit]').click(); pg.wait_for_timeout(1200)
+        pg.evaluate("location.hash = '#/profile/name'"); pg.wait_for_timeout(700); pg.locator('main input[name=first_name]').fill('Timothy'); pg.locator('main input[name=city]').fill('Seoul'); pg.keyboard.press('Escape'); pg.locator('main form button[type=submit]').click(); pg.wait_for_timeout(1200)
         pg.locator('main a[href="#/card"]').first.click(); pg.wait_for_timeout(900)
         check('so are a name and a city', wide_open(pg) and 'Timothy Bern' in show(pg) and line(pg).endswith('Seoul'), show(pg)); pg.keyboard.press('Escape'); pg.wait_for_timeout(700)
         check('the profile beneath says the same', all(x in pg.locator('main .mypage').text_content() for x in ('Timothy Bern', 'Seoul', 'Night Shift')), pg.locator('main').inner_text()[:600])

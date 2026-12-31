@@ -194,12 +194,12 @@ with sync_playwright() as p:
         text = pg.locator('main').inner_text().lower()
         check(W, pg.locator('.story').count() == 0 and 'your story' not in text, 'the story is on the edit form')
         check(W, pg.locator('main form textarea').count() == 0 and pg.locator('main form input[type=radio]').count() == 0, 'old questions on the edit form')
-        pg.locator('input[name=city]').fill('Tokyo'); pg.locator('main form button[type=submit]').last.click(); pg.wait_for_timeout(600)
+        pg.locator('input[name=city]').fill('Tokyo'); pg.keyboard.press('Escape'); pg.locator('main form button[type=submit]').last.click(); pg.wait_for_timeout(600)
         ups = sent(pg, 'profiles', 'update')
         check(W, len(ups) == 1 and ups[0]['city'] == 'Tokyo' and not set(ups[0]) & set(OLD), 'what a profile save sends', ups)
         ctx.close()
         # first-time setup: still filled from the join form, and the insert sends none of the four
-        ctx, pg = open_page(W, profile=False, path='#/', signup={'first_name': 'Tim', 'last_name': 'Bern', 'city': 'Auckland', 'roles': 'Producer', 'company': 'Box Brats',
+        ctx, pg = open_page(W, profile=False, path='#/', signup={'first_name': 'Tim', 'last_name': 'Bern', 'city': 'Auckland', 'city_id': 'city-Auckland', 'roles': 'Producer', 'company': 'Box Brats',
                                                              'linkedin': 'https://linkedin.com/in/timbern', 'interests': ['sync'], 'host_interest': 'yes', 'share_interest': 'paid'})
         check(W, [pg.locator(f'input[name={k}]').input_value() for k in ('first_name', 'city', 'roles', 'company', 'handle')] == ['Tim', 'Auckland', 'Producer', 'Box Brats', 'timbern'], 'first time: not filled from the join form')
         check(W, pg.locator('main form textarea').count() == 0 and 'your story' not in pg.locator('main').inner_text().lower(), 'first time: asks for a story')

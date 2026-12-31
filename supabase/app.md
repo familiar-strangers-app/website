@@ -468,8 +468,9 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     link gets one the next time its form is saved; its nights are linked by name until then.
     `private.fill_series` and `private.series_changed` give nights the series' link and country.
   - Members read both columns (not on signups) and may write `city_id` on their profile, events and series, not on
-    businesses; strangers may send it on a sign-up. Nobody writes `country_code`. `my_signup()` returns `city_id`. No
-    screen, search or filter uses them yet. Deleting an account empties both with the city, on the profile
+    businesses; strangers may send it on a sign-up. Nobody writes `country_code`. `my_signup()` returns `city_id`. The
+    app uses them for a member's main city (`docs/app/cities.js`: the profile, `#/profile/cities`, the page for your name
+    and the first-time form), not yet for events, series, search or filters. Deleting an account empties both with the city, on the profile
     (`private.make_former_member`) and the sign-up (`private.former_member_signup`).
 
 ## Letting someone in

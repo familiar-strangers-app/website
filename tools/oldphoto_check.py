@@ -94,7 +94,7 @@ with sync_playwright() as p:
     check('removed: saved as none, the file removed', saved(pg)[0].get('avatar_path', 'missing') is None and removes(pg) == [[OLD]] and note(pg).count() == 0, (saved(pg), removes(pg)))
     ctx.close()
 
-    ctx, pg = edit(change=lambda pg: pg.locator('input[name=city]').fill('Lima'))
+    ctx, pg = edit(change=lambda pg: (pg.locator('input[name=city]').fill('Lima'), pg.keyboard.press('Escape')))
     check('the picture left alone: not sent, nothing removed', len(saved(pg)) == 1 and 'avatar_path' not in saved(pg)[0] and removes(pg) == [], (saved(pg), removes(pg)))
     ctx.close()
 
@@ -279,7 +279,7 @@ with sync_playwright() as p:
     check('two tabs: changed between the two reads, both files stay', removes(pg) == [[LEFT2]], removes(pg)); ctx.close()
 
     ctx, pg = start('profile/name', files=some, before=held, limit=8000)
-    pg.locator('input[name=city]').fill('Lima'); save(pg)
+    pg.locator('input[name=city]').fill('Lima'); pg.keyboard.press('Escape'); save(pg)
     check('a slow list: Save works meanwhile', len(saved(pg)) == 1 and pg.url.endswith('#/profile') and removes(pg) == [], pg.url)
     pg.evaluate("window.__release('storage list')"); pg.wait_for_timeout(500)
     check('a slow list: the files go when it answers, without a word', removes(pg) == [[LEFT, LEFT2]] and note(pg).count() == 0, removes(pg)); ctx.close()

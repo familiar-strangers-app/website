@@ -130,8 +130,8 @@ function q(table) {
   const PK = { rsvps: ['event_id', 'profile_id'] };
   const api = Object.assign(Object.create(Builder), { _hold: table,
     // select(cols, { count: 'exact', head: true }) answers with a count and no rows; window.__countFail makes it fail
-    // window.__readFail = { table: true } makes only reads (select) of that table fail; a write still goes through
-    select(c, o) { if (hangs(window.__readFail, table)) err = err || { message: 'network' };
+    // window.__readFail = { table: true } makes only reads (select) of that table fail; a write still goes through, an update that asks for its row back too
+    select(c, o) { if (!pending && hangs(window.__readFail, table)) err = err || { message: 'network' };
       if (table === 'cities' && !String(c || '*').split(',').every(k => CITY_READS.includes(k.trim()))) err = err || { code: '42501', message: 'permission denied for table cities' }; if (o && o.head) { head = true; if (window.__countFail) err = { message: 'network' }; } return api; }, eq(k, v) { if (del) del.where[k] = v; rows = rows.filter(r => r[k] === v); return api; },
     in(k, vs) { rows = rows.filter(r => vs.includes(r[k])); return api; }, is(k, v) { rows = rows.filter(r => (r[k] ?? null) === v); return api; }, gte() { return api; },
     order() { return api; }, lt() { return api; }, ilike(k, v) { rows = rows.filter(r => String(r[k]).toLowerCase() === v.toLowerCase()); return api; },
