@@ -113,7 +113,7 @@ with sync_playwright() as p:
     pg.wait_for_timeout(500); btn(pg, 'Done').click(); pg.wait_for_timeout(300); check('Done: their page, with the block', closed(pg) and 'You’ve blocked Sam' in text(pg), text(pg)); c.close()
     c, pg = member(mock(blocks=[BLOCK])); menu(pg); check('someone you’ve blocked can be reported', [x[0] for x in items(pg)][-2:] == ['Unblock Sam', 'Report Sam'], items(pg)); shot(pg, 'Personmenu_blocked')
     pg.keyboard.press('Escape'); pg.reload(); pg.wait_for_selector('main .sheetmenu'); form(pg); btn(pg, 'Send').click(); says(pg, 'and blocking isn’t offered', 'Thanks for telling us', no=['block', 'Block']); c.close()
-    c, pg = member(mock(), who=KIT); menu(pg); check('a page that shows only a name has it too', [x[0] for x in items(pg)] == ['Block Kit', 'Report Kit'], items(pg)); shot(pg, 'Personmenu_nameonly')
+    c, pg = member(mock(), who=KIT); menu(pg); check('a page that shows only a name has it too', [x[0] for x in items(pg)] == ['Change the Ext ID', 'Block Kit', 'Report Kit'], items(pg)); shot(pg, 'Personmenu_nameonly')
     pg.keyboard.press('Escape'); pg.reload(); pg.wait_for_selector('main .sheetmenu'); form(pg, 'Kit'); btn(pg, 'Send').click(); says(pg, 'and sends it', 'Thanks for telling us'); check('about them', calls(pg)[-1]['p_member'] == KIT); c.close()
 
     # ---------- a send that doesn't go ----------

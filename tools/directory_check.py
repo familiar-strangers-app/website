@@ -211,7 +211,7 @@ with sync_playwright() as p:
     # 5. Every other Connect button: a member's page, an introduction and the old search turn FS429 into the same words
     m = mock(requests={'used': 20, 'resets_at': RESETS})
     ctx, pg = open_page(b, m, '#/m/ana')
-    pg.locator('main button', has_text='Connect').first.click(); pg.wait_for_timeout(700)
+    pg.locator('main button', has_text='Ask to connect').first.click(); pg.wait_for_timeout(700)
     d = pg.locator('dialog.reqlimitdlg')
     check('member page: the plain explanation in an app dialog', d.count() == 1 and LIMIT in d.inner_text(), d.all_inner_texts())
     check('member page: not the generic error', not pg.locator('p.flash.bad').count(), lastflash(pg))
@@ -258,12 +258,12 @@ with sync_playwright() as p:
     # 6b. The member page shows the message with Accept (as text)
     m = mock(); m['tables']['connections'][2]['message'] = '<b>hi</b> ' + NOTE
     ctx, pg = open_page(b, m, '#/m/rae')
-    note = pg.locator('main .memberreq')
+    note = pg.locator('main .askbox .reqmsg')
     check('member page: their message with the request', note.count() == 1 and NOTE in note.inner_text() and pg.locator('main button', has_text='Accept').count() == 1, pg.locator('main').inner_text()[:400])
-    check('member page: the message is text, never markup', '<b>hi</b>' in note.inner_text() and pg.locator('main .memberreq b').count() == 0, note.inner_html())
+    check('member page: the message is text, never markup', '<b>hi</b>' in note.inner_text() and pg.locator('main .reqmsg b').count() == 0, note.inner_html())
     ctx.close()
     ctx, pg = open_page(b, mock(), '#/m/ana')
-    check('member page: no message line without a request from them', pg.locator('main .memberreq').count() == 0 and rpcs(pg, 'my_requests') == [])
+    check('member page: no message line without a request from them', pg.locator('main .reqmsg').count() == 0 and rpcs(pg, 'my_requests') == [])
     ctx.close()
 
     # 6c. A slow directory load that lands after you've left leaves the page and the address alone

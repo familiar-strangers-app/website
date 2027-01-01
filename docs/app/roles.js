@@ -5,10 +5,10 @@
 //
 // The member sees a role from the list in their own language, and a typed one as they typed it (say() and own()). Where someone
 // else's role shows, the words that are kept show, as they always have.
-import { h, icon, backLink, loadFailedCard, appDialog } from './lib.js?v=20270101170525';
-import { t, locale } from './i18n.js?v=20270101170525';
-import { read, sendTurn, sameMember } from './db.js?v=20270101170525';
-import { track } from './activity.js?v=20270101170525';
+import { h, icon, backLink, loadFailedCard, appDialog } from './lib.js?v=20270101171601';
+import { t, locale } from './i18n.js?v=20270101171601';
+import { read, sendTurn, sameMember } from './db.js?v=20270101171601';
+import { track } from './activity.js?v=20270101171601';
 
 // ctx, from app.js: here(); member() the signed-in member's id, or null; sb(); main() { id, words } as their profile has it;
 // got(state, business) puts an answer in the app's own copies (business: the one whose role was just set); flash(); failed(error)
@@ -54,7 +54,7 @@ export function own(id, words, open) {
 export const mainRole = () => { const m = ctx.main(); return own(m.id, m.words); };
 export const roleOf = p => { const id = p.profile_id || p.id; return id && id === ctx.member() ? mainRole() : p.roles; };
 // a listed role in the middle of a line starts small, unless its first word is all capitals ("DSP pitcher")
-const midLine = r => { const w = say(r); return r.names && /^\p{Lu}\p{Ll}/u.test(w) ? w[0].toLowerCase() + w.slice(1) : w; };
+export const midLine = r => { const w = say(r); return r.names && /^\p{Lu}\p{Ll}/u.test(w) ? w[0].toLowerCase() + w.slice(1) : w; };
 
 // Anything on screen that shows one of the member's roles: drawn again when a role changes or the list arrives
 export function roleSpot(tag, attrs, draw) {

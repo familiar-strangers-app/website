@@ -265,11 +265,11 @@ with sync_playwright() as p:
     m['tables']['conversations'] = [{'id': 'cv1', 'owner': 'p1', 'body': 'Jo’s own note about Sam', 'happened_on': '2026-11-02', 'created_at': '2026-11-02T00:00:00Z',
                                      'event_id': None, 'log_event_id': None}]
     m['tables']['conversation_links'] = [{'conversation_id': 'cv1', 'owner': 'p1', 'kind': 'member', 'target': SAM['id'], 'pinned_at': None}]
-    ctx, pg = open_page(b, m, '#/m/sam', wait='main h1')
+    ctx, pg = open_page(b, m, '#/m/sam/notes', wait='main h1')
     pg.wait_for_timeout(600)
     check('Jo\'s own notes screen renders their note', 'Jo’s own note about Sam' in pg.locator('main').inner_text(), pg.locator('main').inner_text()[:300])
     seen = []
-    for hsh in ('#/m/sam', '#/profile', '#/contacts', '#/notes', '#/b/northside', '#/b/northside/contacts', '#/b/northside/manage'):
+    for hsh in ('#/m/sam', '#/m/sam/notes', '#/profile', '#/contacts', '#/notes', '#/b/northside', '#/b/northside/contacts', '#/b/northside/manage'):
         pg.evaluate('h => { location.hash = h; }', hsh); pg.wait_for_timeout(1300)
         seen.append(pg.locator('body').inner_text())
     allseen = '\n'.join(seen)

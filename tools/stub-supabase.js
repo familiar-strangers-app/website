@@ -134,7 +134,8 @@ function q(table) {
     select(c, o) { if (!pending && hangs(window.__readFail, table)) err = err || { message: 'network' };
       if (table === 'cities' && !String(c || '*').split(',').every(k => CITY_READS.includes(k.trim()))) err = err || { code: '42501', message: 'permission denied for table cities' }; if (o && o.head) { head = true; if (window.__countFail) err = { message: 'network' }; } return api; }, eq(k, v) { if (del) del.where[k] = v; rows = rows.filter(r => r[k] === v); return api; },
     in(k, vs) { rows = rows.filter(r => vs.includes(r[k])); return api; }, is(k, v) { rows = rows.filter(r => (r[k] ?? null) === v); return api; }, gte() { return api; },
-    order() { return api; }, lt() { return api; }, ilike(k, v) { rows = rows.filter(r => String(r[k]).toLowerCase() === v.toLowerCase()); return api; },
+    order() { return api; }, lt() { return api; }, // as the database reads it: % (or *) is any letters, _ is any one, and a backslash makes the next one itself
+    ilike(k, v) { const like = new RegExp('^' + v.replace(/\*/g, '%').replace(/\\[^]|[^]/g, c => c === '%' ? '[^]*' : c === '_' ? '[^]' : c.slice(-1).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) + '$', 'i'); rows = rows.filter(r => like.test(String(r[k]))); return api; },
     limit() { return api; }, range(a, b) { rows = rows.slice(a, b + 1); return api; },
     maybeSingle() { if (hung) return answer(never()); if (err) return answer(Promise.resolve({ data: null, error: err }), table); return answer(Promise.resolve({ data: rows[0] ? JSON.parse(JSON.stringify(rows[0])) : null, error: null }), table); },   // a copy, as the real client gives
     // window.__slow = { table: ms } holds that table's single() reply back, like a slow connection
@@ -161,10 +162,11 @@ function q(table) {
       (window.__writes = window.__writes || []).push({ table, op: 'update', r }); if (hangs(window.__refuse, table)) { err = { code: '08006', message: 'network' }; return api; } pending = r; if (r && Object.prototype.hasOwnProperty.call(r, 'id')) { window.__badUpdate = table; console.error('update sends id on ' + table); } return api; }, upsert(r) {
       if (table === 'profile_story') return answer(Promise.resolve({ error: storySave(r) }), 'save profile_story');
       // window.__upsertFail = { table: true } (or a number: the next n) refuses the save: it was sent, and nothing is stored
-      if (hangs(window.__upsertFail, table)) { (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: { message: 'network' } }); }
+      if (hangs(window.__upsertFail, table)) { (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return answer(Promise.resolve({ error: { message: 'network' } })); }
       const a = Array.isArray(r) ? r : [r], T = (S.tables[table] = S.tables[table] || []);
-      a.forEach(x => { const old = x && x.id != null && T.find(y => y.id === x.id); if (old) Object.assign(old, x, table === 'profile_private' && old.birth_year ? { birth_day: old.birth_day, birth_month: old.birth_month, birth_year: old.birth_year } : null); else T.push(x); });   // by id, as the database does; a date of birth with its year stays (birth_date_lock)
-      (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: null }); }, delete() { del = { table, op: 'delete', where: {} }; del.r = del.where; (window.__writes = window.__writes || []).push(del);
+      // contact_notes has one row for each owner and contact
+      a.forEach(x => { const old = table === 'contact_notes' ? T.find(y => y.contact === x.contact && (y.owner ?? x.owner) === x.owner) : x && x.id != null && T.find(y => y.id === x.id); if (old) Object.assign(old, x, table === 'profile_private' && old.birth_year ? { birth_day: old.birth_day, birth_month: old.birth_month, birth_year: old.birth_year } : null); else T.push(x); });   // by id, as the database does; a date of birth with its year stays (birth_date_lock)
+      (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return answer(Promise.resolve({ error: null }), 'save ' + table); }, delete() { del = { table, op: 'delete', where: {} }; del.r = del.where; (window.__writes = window.__writes || []).push(del);
       if (window.__failNextDelete) { window.__failNextDelete = false; err = { message: 'network' }; }   // the next delete fails, once
       return api; },
     _go() { if (hung) return never();
@@ -398,8 +400,8 @@ const KNOWN = new Set([
   'common_connections', 'connect_by_card', 'contact_emails', 'contact_tag_set', 'email_choice_set', 'email_choices', 'email_confirm', 'email_stop',
   'event_insights', 'event_invite_people', 'event_invite_stats', 'events_together', 'feedback_notices', 'feedback_notices_seen', 'former_members',
   'guest_invite_view', 'guest_rsvp', 'help_anon_read', 'help_missed', 'introduce', 'invite_clicked', 'invite_opened_in_app', 'invite_to_event', 'log_activity',
-  'member_work', 'my_admin_businesses', 'my_boards', 'my_contact_dates', 'my_email_prefs', 'my_feedback', 'my_invites', 'my_network', 'my_signup',
-  'my_wire_following', 'pass_on_card', 'public_business', 'public_event', 'search_all', 'search_v2', 'send_feedback', 'series_regular_count',
+  'boards_together', 'member_work', 'my_admin_businesses', 'my_boards', 'my_contact_dates', 'my_email_prefs', 'my_feedback', 'my_invites', 'my_network', 'my_signup',
+  'my_wire_following', 'other_roles_of', 'pass_on_card', 'public_business', 'public_event', 'search_all', 'search_v2', 'send_feedback', 'series_regular_count',
   'set_email_kind', 'set_email_snooze', 'set_my_timezone', 'wire_audience_count', 'wire_business_promos', 'wire_claim_answer', 'wire_claim_confirm',
   'wire_claim_not_us', 'wire_claim_page', 'wire_claim_preview', 'wire_claim_start', 'wire_claim_withdraw', 'wire_cover_now', 'wire_disco_answer',
   'wire_event', 'wire_feed', 'wire_follow_set', 'wire_issue', 'wire_my_promos', 'wire_prefs_get', 'wire_prefs_set', 'wire_promo', 'wire_promo_edit',
@@ -1501,6 +1503,7 @@ const derived = {
     if (!i) return { __error: { code: 'P0002', message: 'not found' } };
     if (i.answer) return { status: i.answer };
     i.answer = a.p_accept ? 'accepted' : 'declined';
+    inbox().forEach(m => { if (m.points && m.points.id === i.id) m.done = true; });   // message_settled
     if (a.p_accept) (S.tables.business_members = S.tables.business_members || []).push({ business_id: i.business_id, profile_id: uid, role: 'team', title: i.title });
     return { status: i.answer }; },
   team_remove(a) { if (bizRole(a.p_business) !== 'admin') return { __error: { code: '42501', message: 'not allowed' } };
@@ -1532,10 +1535,36 @@ const derived = {
     const mine = ms.find(m => m.business_id === a.p_business && m.profile_id === uid); if (!mine) return { status: 'not_on_team' };
     if (mine.role === 'admin' && !ms.some(m => m.business_id === a.p_business && m.role === 'admin' && m.profile_id !== uid)) return { status: 'last_admin' };
     T.business_members = ms.filter(m => m !== mine); clearTicks(a.p_business, uid); return { status: 'left' }; },
+  // The inbox (20261231211721_inbox_store.sql). S.inbox: the member's messages as inbox_page gives them, newest first, plus
+  // done_at's place in `done`. A test that has S.notes (or my_notifications) in the old shape gets them turned into messages.
+  inbox_page(a) { const tab = a.p_tab || 'priority', picked = (a.p_types || []).length ? a.p_types : INBOX_TYPES, before = m => !a.p_before || m.created_at < a.p_before || (m.created_at === a.p_before && m.id < a.p_before_id);
+    if (!['priority', 'everything', 'done'].includes(tab)) return { __error: { code: '22023', message: 'no such tab' } };
+    if (!picked.every(x => INBOX_TYPES.includes(x))) return { __error: { code: '22023', message: 'no such type' } };
+    if ((a.p_before == null) !== (a.p_before_id == null)) return { __error: { code: '22023', message: 'half a place to start from' } };
+    const all = inbox().filter(m => tab === 'done' ? m.done : !m.done && (tab === 'everything' || m.place === 'priority')).sort((x, y) => x.created_at < y.created_at ? 1 : x.created_at > y.created_at ? -1 : y.id - x.id);
+    const fit = all.filter(m => picked.includes(m.type)), rest = fit.filter(before), lim = Math.min(Math.max(a.p_limit || 30, 1), 100), rows = rest.slice(0, lim), end = rows[rows.length - 1];
+    return { rows, next: rest.length > lim ? { p_before: end.created_at, p_before_id: end.id } : null, total: fit.length, types: Object.fromEntries(INBOX_TYPES.map(x => [x, all.filter(m => m.type === x).length])), unread: inboxUnread() }; },
+  inbox_count() { return { unread: inboxUnread() }; },
+  inbox_read(a) { const m = inbox().find(x => x.id === a.p_id); if (m) m.read = true; return { found: !!m, unread: inboxUnread() }; },
+  inbox_done(a) { const m = inbox().find(x => x.id === a.p_id); if (m) m.done = a.p_on !== false; return { found: !!m, unread: inboxUnread() }; },
   my_notifications(a) { if (S.oldDb && 'p_all' in a) return noFn('my_notifications'); return (S.notes || []).filter(n => a.p_all || n.kind !== 'holiday_over').slice(0, a.lim || 40); },
   my_notification_count(a) { if (S.oldDb && 'p_all' in a) return noFn('my_notification_count'); return (S.notes || []).filter(n => !n.seen && (a.p_all || n.kind !== 'holiday_over')).length; },
   notifications_seen(a) { if (S.oldDb && 'p_all' in a) return noFn('notifications_seen'); (S.notes || []).forEach(n => { if (a.p_all || n.kind !== 'holiday_over') n.seen = true; }); return null; }
 };
+const INBOX_TYPES = ['mentions', 'events', 'boards', 'connections', 'wires', 'other'];
+const INBOX_KINDS = { team_invite: ['priority', 'other'], board_request: ['priority', 'boards'], board_report: ['priority', 'boards'], board_reply: ['priority', 'boards'], board_approved: ['priority', 'boards'],
+  wire_cover_due: ['priority', 'wires'], business_claim: ['priority', 'wires'], board_mention: ['everything', 'mentions'], business_mention: ['everything', 'mentions'], board_invite: ['everything', 'boards'],
+  board_answer: ['everything', 'boards'], holiday_over: ['everything', 'other'] };
+function inbox() {
+  if (S.inbox) return S.inbox;
+  return S.inbox = (S.notes || S.rpc.my_notifications || []).map(n => { const [place, type] = INBOX_KINDS[n.kind] || ['everything', 'other'], gone = /^gone_/.test(n.actor_handle || '');
+    return { id: n.id, kind: n.kind, type, place, created_at: n.created_at, read: !!n.seen, done: false, gone: false, count: n.count || 1, others: n.others || 0,
+      from: gone ? { former: true } : n.actor ? { former: false, name: n.actor, handle: n.actor_handle || null, avatar_path: null } : null,
+      business: n.business ? { id: n.business_id, name: n.business, handle: n.business_handle || null, logo_path: null } : null, event: null,
+      board: n.board_id ? { id: n.board_id, name: n.board } : null, post: n.post_id ? { id: n.post_id, title: n.post } : null, reply_id: n.reply_id || null,
+      points: n.kind === 'team_invite' && n.detail ? { kind: 'team_invite', id: n.detail.invite } : null, detail: n.detail || {} }; });
+}
+const inboxUnread = () => inbox().filter(m => m.place === 'priority' && !m.read && !m.done).length;
 // new-look 120: an ask lasts six weeks from the day it was made, and holds the next one that long after its asker took it back
 const againFrom = c => new Date((c.created_at ? Date.parse(c.created_at) : Date.now()) + 42 * 864e5).toISOString();
 const askLive = c => Date.parse(againFrom(c)) > Date.now();

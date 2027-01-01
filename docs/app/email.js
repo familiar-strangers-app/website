@@ -6,9 +6,9 @@
 //                     (emails get forwarded). Off is at once; back on sends a confirm email first.
 //   ?confirm=<token>  the link in that confirm email
 // Every load retries, so a slow connection never looks like a dead link.
-import { sb, h } from './lib.js?v=20270101170525';
-import { t, setLocale, pickLocale, locale } from './i18n.js?v=20270101170525';
-import { pubHeader, withNode } from './pubhead.js?v=20270101170525';
+import { sb, h } from './lib.js?v=20270101171601';
+import { t, setLocale, pickLocale, locale } from './i18n.js?v=20270101171601';
+import { pubHeader, withNode } from './pubhead.js?v=20270101171601';
 
 const root = document.getElementById('app');
 const q = new URLSearchParams(location.search);

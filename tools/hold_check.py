@@ -39,6 +39,7 @@ def mock(held=False, deleting=None, lang='en', rpc=None, **kw):
     return m
 FAST = 'window.__dbTiming = { tries: 2, limitMs: 500, pauseMs: 50 };'
 HOLD = 'main .holdcard'
+GONE13 = '00000000-0000-4000-8000-0000000000ee'   # nobody's id
 def open_page(b, m, hsh='#/profile', init='', wait=HOLD, page=None, settle=250):
     ctx = b.new_context(viewport={'width': W, 'height': 844 if PHONE else 900})
     ctx.add_init_script('window.__MOCK=' + json.dumps(m) + ';' + init)
@@ -232,7 +233,7 @@ with sync_playwright() as p:
     pg.evaluate("window.__MOCK.heldMembers = ['" + KIT + "']"); pg.locator('.reqrow button', has_text='Accept').click(); pg.locator('.reqrow', has_text=AWAY).wait_for() if pg.locator('.reqrow').count() else None; pg.wait_for_timeout(200)
     check('Accept on a page left open: the line, and nobody’s connected', AWAY in words(pg, 'main') and pg.evaluate("window.__MOCK.tables.connections.find(c => c.id === 'c9').status") == 'pending' and pg.locator('dialog[open]').count() == 0, words(pg, 'main')[:300]); shot(pg, f'Request_{SIZE}_left_open'); closes(pg, 'request row', pe, ctx)
     ctx, pg, pe = open_page(b, mock(), '#/m/kit', wait='main .actions .btn', settle=300)
-    pg.evaluate("window.__MOCK.heldMembers = ['" + KIT + "']; window.__MOCK.names = [{ id: '" + KIT + "', first_name: 'Kit', last_name: 'Marlow' }]"); pg.locator('main .actions .btn', has_text='Connect').click(); pg.locator('main', has_text='Kit isn’t available to connect.').wait_for()
+    pg.evaluate("window.__MOCK.heldMembers = ['" + KIT + "']; window.__MOCK.names = [{ id: '" + KIT + "', first_name: 'Kit', last_name: 'Marlow' }]"); pg.locator('main .actions .btn', has_text='Ask to connect').click(); pg.locator('main', has_text='Kit isn’t available to connect.').wait_for()
     check('Connect on a page left open: the words, no request', 'hold' not in words(pg, 'main') and pg.evaluate("(window.__MOCK.tables.connections || []).filter(c => [c.requester, c.addressee].includes('" + KIT + "')).length") == 0, words(pg, 'main')); shot(pg, f'Person_{SIZE}_connect_left_open'); closes(pg, 'connect', pe, ctx)
     # it's never read into a failure, and never asked about where a page can be read
     for why, init in (('no answer', FAST + "window.__rpcHang = { member_away: true };"), ('refused', "window.__rpcError = { member_away: { code: 'P0001', message: 'no', status: 400 } };")):
@@ -356,10 +357,12 @@ with sync_playwright() as p:
     pg.evaluate("window.__MOCK.session = null; window.__authCb('SIGNED_OUT', null);"); pg.wait_for_timeout(400)
     check('signed out: the title is the app’s again', pg.title() == was, pg.title()); closes(pg, 'turned', pe, ctx)
 
-    # 13. A page that isn't there, while whether it's on hold isn't answered: one try, then what it said before
-    ctx, pg, pe = open_page(b, mock(), '#/profile', wait='main section'); pg.evaluate("window.__rpcHang = { member_away: true }; window.__t0 = performance.now(); location.hash = '#/m/nobody-here'")
-    pg.locator('main', has_text=en['member.not_found']).wait_for(); took = pg.evaluate('performance.now() - window.__t0')
-    check('no answer about a hold: not found within 3 seconds or so, asked once', took < 4000 and len(rpcs(pg, 'member_away')) == 1, [took, len(rpcs(pg, 'member_away'))]); closes(pg, 'not found', pe, ctx)
+    # 13. A page whose member may be on hold: no answer, or a refusal, never says they don't exist
+    for why, init in (('no answer', FAST + "window.__rpcHang = { member_away: true };"), ('refused', FAST + "window.__rpcError = { member_away: { code: 'P0001', message: 'no', status: 400 } };"), ('who has left, no answer', FAST + "window.__rpcHang = { former_members: true };")):
+        for at in ('#/m/' + GONE13, '#/m/nobody-here')[:1 if 'left' in why else 2]:
+            ctx, pg, pe = open_page(b, mock(), at, init=init, wait='main [role=alert], main .card', settle=300); pg.locator('main .btn', has_text='Try again').wait_for(timeout=6000)
+            check(f'{why}, {at[:6]}: it couldn’t connect, with Try again, after the usual tries', en['member.not_found'] not in words(pg, 'main') and ('left' in why or why == 'refused' or len(rpcs(pg, 'member_away')) == 2), [words(pg, 'main'), rpcs(pg, 'member_away')])
+            pg.evaluate("window.__rpcHang = {}; window.__rpcError = {}"); pg.locator('main .btn', has_text='Try again').click(); pg.locator('main', has_text=en['member.not_found']).wait_for(); closes(pg, 'not found', pe, ctx)
 
     # 14. The sizes drawn
     ctx, pg, pe = open_page(b, mock(held=True))

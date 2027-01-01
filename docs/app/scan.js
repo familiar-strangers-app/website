@@ -3,11 +3,11 @@
 // Two pages draw a card with scanCard(): card.js (signed out, under the public header) and app.js (signed in, inside
 // the app's frame, at #/scan/<handle>/<code>/<face or ->/<share tag or ->). Both people say yes: a press asks, and
 // nobody is asked by opening a card.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog, land, noSuchFn } from './lib.js?v=20270101170525';
-import { t, locale } from './i18n.js?v=20270101170525';
-import { avatar } from './media.js?v=20270101170525';
-import { read, sendSame, sameMember } from './db.js?v=20270101170525';
-import { dayMonth } from './pubhead.js?v=20270101170525';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog, land, noSuchFn } from './lib.js?v=20270101171601';
+import { t, locale } from './i18n.js?v=20270101171601';
+import { avatar } from './media.js?v=20270101171601';
+import { read, sendSame, sameMember } from './db.js?v=20270101171601';
+import { dayMonth } from './pubhead.js?v=20270101171601';
 
 ICONS.asked = 'M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2';
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -222,7 +222,7 @@ function details(card, inApp) {
 //   draw(node)   puts the page on screen; live() is false once the person has moved on
 //   signIn(), joinHref(card), keep()   signed out (keep: before leaving to join);   addName()   no profile yet
 //   shown(card)  the card is on screen;   gone()  the link has no card any more;   held()  the card is on hold: the link works again after
-//   asked()      a press asked, or connected;   limited()  the day's limit was reached;   note(person), introduce(person)   what Scandone's two buttons open under it (without them, they open the person's page)
+//   asked()      a press asked, or connected;   limited()  the day's limit was reached;
 export async function scanCard(o) {
   const { p, draw, live, who } = o, inApp = !!o.inApp, app = inApp ? '#/' : './#/';
   const line = (key, retry) => draw(h('section', { class: 'card pinned centred scancard' }, h('p', { class: 'typed', role: retry ? 'alert' : null, i18n: key }),
@@ -334,31 +334,14 @@ export async function scanCard(o) {
     const c = (s.state === 'answered' && s.data && s.data.state === 'connected' && s.data) || {}, person = c.person || null;
     const met = startedBy({ source: c.source, you_asked: c.you_asked, card: c.card, name, on: c.asked_at || c.since });
     const email = (person && person.email) || card.email, work = c.work_email;
-    // Each button's box is made once and kept, shown or hidden, so what's typed in one is there when you come back to it.
-    // It's made afresh only once it has no form left (saved, sent or cancelled).
-    const under = h('div', { class: 'cardunder' }), boxes = {};
-    let latest = null;   // the last of the two pressed: a slower one is made and kept, and shown when it's pressed again
-    const open = (key, run) => person && run ? h('button', { type: 'button', class: 'btn ghost', i18n: key, onclick: async e => {
-      const b = e.currentTarget, box = boxes[key] = boxes[key] || h('div', { hidden: true });
-      latest = key;
-      if (b.hasAttribute('aria-busy')) return;
-      if (!box.querySelector('form')) {
-        b.setAttribute('aria-busy', 'true');
-        const panel = await run(person); b.removeAttribute('aria-busy');
-        if (!live() || !panel) return;
-        box.replaceChildren(panel);
-      }
-      if (!box.isConnected) under.append(box);
-      if (latest !== key) return;
-      Object.values(boxes).forEach(x => { x.hidden = x !== box; });
-      land(box.querySelector('form :is(textarea,select,[contenteditable],input)'), b);
-    } }) : h('a', { class: 'btn ghost', href: personHref(person), i18n: key });
+    // Their page, on its Notes tab with a new note open, or with the introduce panel open
+    const open = (key, what) => h('a', { class: 'btn ghost', href: personHref(person) + '/' + what, i18n: key });
     put(h('p', { class: 'cardyes', role: 'status', tabindex: '-1' }, icon('sax', 18), h('span', { text: t('scan.done', { name }) })),
       head(card, 'link'),
       h('div', { class: 'cardrows' }, email ? detail(t('signin.email'), mail(email)) : null,
         work && work.email ? detail(work.business ? t('scan.work_email', { name: work.business }) : t('profile.work_email'), mail(work.email)) : null,
         met ? detail(t('scan.how_met'), met) : null),
-      h('div', { class: 'half' }, open('notes.add', o.note), open('net.introduce', o.introduce)), save(), under);
+      h('div', { class: 'half' }, open('notes.add', 'note'), open('net.introduce', 'introduce')), save());
     focus();
   };
   function show(s, pressed, was) {

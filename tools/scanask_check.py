@@ -286,23 +286,20 @@ with sync_playwright() as p:
     check('pressing it connects you both', 'You and Sam are connected' in m and 'Email' in m.replace('EMAIL', 'Email') and 'sam@post.example' in m, m)
     check('how you met: they scanned yours', f'Sam scanned your code · {short(back)}' in m, m)
     shot(pg, 'Scandone'); fits(pg, 'done')
-    btn(pg, 'Add a note').click(); pg.wait_for_selector('.cardunder textarea, .cardunder form')
-    check('Add a note opens the note box for them', pg.locator('.cardunder form').count() == 1); shot(pg, 'Scandone_note')
-    btn(pg, 'Introduce').click(); until_true(pg, "/ntroduc/.test((document.querySelector('.cardunder') || {}).innerText || '')")
-    check('Introduce opens the introduce box, open', pg.locator('.cardunder form:visible').count() == 1 and 'ntroduc' in text(pg, '.cardunder'), text(pg, '.cardunder')); shot(pg, 'Scandone_introduce')
-    # what's typed stays, whichever of the two is pressed, and pressed again
-    intro = pg.locator('.cardunder textarea:visible'); intro.fill('You both play bass')
-    btn(pg, 'Add a note').first.click(); ed = pg.locator('.cardunder .convform :is([contenteditable=true],textarea):visible').first; ed.wait_for(); ed.click(); pg.keyboard.type('Met at the pier')
-    btn(pg, 'Add a note').first.click(); pg.wait_for_timeout(300)
-    check('a typed note stays when Add a note is pressed again', 'Met at the pier' in (ed.inner_text() or ed.input_value()) and pg.locator('.cardunder form:visible').count() == 1)
-    pg.locator('.half').get_by_role('button', name='Introduce').click(); pg.wait_for_timeout(300)
-    check('typed words of an introduction stay too', pg.locator('.cardunder textarea:visible').input_value() == 'You both play bass')
-    btn(pg, 'Add a note').first.click(); pg.wait_for_timeout(300)
+    # the two buttons open their page: Notes with a new note, and the introduce box; what's typed stays there whichever is pressed
+    check('Add a note and Introduce open their page', [link(pg, n).get_attribute('href') for n in ('Add a note', 'Introduce')] == ['#/m/samito/note', '#/m/samito/introduce'])
+    link(pg, 'Add a note').click(); pg.wait_for_selector('.pnotes .convform'); check('Add a note opens an empty note for them', pg.locator('.pnotes .convform:visible').count() == 1 and 'Sam Ito' in text(pg)); shot(pg, 'Scandone_note')
+    ed = pg.locator('.convform :is([contenteditable=true],textarea):visible').first; ed.click(); pg.keyboard.type('Met at the pier')
+    btn(pg, 'Introduce').first.click(); pg.wait_for_selector('.pintro form'); pg.locator('.pintro textarea').fill('You both play bass')
+    btn(pg, 'Introduce').first.click(); btn(pg, 'Introduce').first.click(); pg.wait_for_timeout(300)
+    check('typed words of an introduction stay', pg.locator('.pintro textarea:visible').input_value() == 'You both play bass')
     check('and the note is still there after Introduce', ed.is_visible() and 'Met at the pier' in ed.inner_text(), at(pg))
-    pg.locator('.cardunder .convform').get_by_role('button', name='Save', exact=True).click(); pg.wait_for_timeout(700)
-    check('the note saves', 'Met at the pier' in text(pg, '.cardunder .conv'), text(pg, '.cardunder'))
-    pg.locator('.half').get_by_role('button', name='Add a note').click(); pg.wait_for_timeout(500)
-    check('once saved, Add a note opens an empty one', pg.locator('.cardunder .convform:visible').count() == 1 and pg.locator('.cardunder .convform').inner_text().count('pier') == 0, text(pg, '.cardunder')); c.close()
+    pg.locator('.convform').get_by_role('button', name='Save', exact=True).click(); pg.wait_for_timeout(700)
+    check('the note saves', 'Met at the pier' in text(pg, '.pnotes .conv'), text(pg, '.pnotes'))
+    btn(pg, 'Add a note').click(); pg.wait_for_timeout(500)
+    check('once saved, Add a note opens an empty one', pg.locator('.pnotes .convform:visible').count() == 1 and 'pier' not in pg.locator('.pnotes .convform').inner_text(), text(pg, '.pnotes'))
+    pg.evaluate("location.hash = '#/m/samito/introduce'"); pg.wait_for_selector('.pintro form')
+    check('Introduce opens the introduce box, open', pg.locator('.pintro form:visible').count() == 1 and 'ntroduc' in text(pg, '.pintro'), text(pg)); shot(pg, 'Scandone_introduce'); c.close()
     c, pg = opened(mock(conns=[conn(mine=False, at=back)], asks={'c-u2': {'card': {'kind': 'work', 'business': 'Box Brats'}, 'work_email': {'email': 'sam@night.example', 'business': 'Night Shift'}}}))
     btn(pg, 'Connect with Sam').click(); pg.wait_for_selector('.cardyes'); m = text(pg)
     check('a work card is named', f'Sam scanned your Box Brats card · {short(back)}' in m, m)
@@ -355,7 +352,7 @@ with sync_playwright() as p:
     check('and Connect works there', 'We’ve asked Sam.' in text(pg)); c.close()
     c, pg = opened(mock(conns=[conn(mine=False)]), init="window.__dbTiming = { tries: 3, limitMs: 400, pauseMs: 100 }; window.__tableFail = { profiles: true };")
     btn(pg, 'Connect with Sam').click(); pg.wait_for_selector('.cardyes')
-    check('there, the two buttons open their page in the app', link(pg, 'Add a note').get_attribute('href') == './#/m/samito' and link(pg, 'Introduce').count() == 1); c.close()
+    check('there, the two buttons open their page in the app', link(pg, 'Add a note').get_attribute('href') == './#/m/samito/note' and link(pg, 'Introduce').get_attribute('href') == './#/m/samito/introduce'); c.close()
     c, pg = opened(mock(session=False, profile=False), f'{BASE}/app/#/scan/samito/{CODE}/-/{TAG}')
     check('the app’s own address, signed out: the public card page', '/app/card.html' in pg.url and btn(pg, 'Sign in to connect').count() == 1 and TAG in pg.url, pg.url); c.close()
     c, pg = opened(mock(adm={'backoffice': True, 'staff': True}))
@@ -375,7 +372,7 @@ with sync_playwright() as p:
     check('just after a release: Sign in too', pg.locator('.old').count() == 0 and pg.locator('input[type=email]').count() == 1, pg.url); c.close()
     # one read that never answers, or one of the app's files that never comes: the card opens all the same
     drawn = lambda pg: pg.locator('.scancard .connect').count() == 1 and 'Sam Ito' in text(pg)
-    for f in ('admin_status', 'feedback_notices', 'work_emails', 'work_email_requests', 'my_businesses', 'my_notification_count'):
+    for f in ('admin_status', 'feedback_notices', 'work_emails', 'work_email_requests', 'my_businesses', 'inbox_count'):
         c, pg = page_for(mock(), "window.__rpcHang = {%s: true}; window.__tableHang = {%s: true};" % (f, f)); pg.goto(LINK)
         ok = until_true(pg, "!!document.querySelector('.scancard .connect')", 4000)
         check(f'{f} never answers: the card isn’t held up', ok and '/app/?v=' in pg.url, (pg.url, text(pg, 'body')[:120])); c.close()
@@ -489,7 +486,7 @@ with sync_playwright() as p:
     check('how it started', 'how you might know each other' in m.lower() and 'how it started' in m.lower() and f'You scanned Sam’s code · {short(sent)}' in m, m)
     check('your request’s badge', pg.locator('.badged .badge.asked').count() == 1)
     check('what’s to come', 'Contact details will show once you’re connected.' in m, m)
-    check('no Connect while it’s out', btn(pg, 'Connect').count() == 0); shot(pg, 'Scansent'); fits(pg, 'your request')
+    check('no Ask to connect while it’s out', btn(pg, 'Ask to connect').count() == 0); shot(pg, 'Scansent'); fits(pg, 'your request')
     btn(pg, 'Cancel request').click(); pg.wait_for_selector('dialog[open]'); d = text(pg, 'dialog[open]')
     from_ = re.search(r'again until (\d+ \w+)\.', d)
     check('Cancel request asks first, with the date', 'Cancel your request?' in d and from_ and 'If you meet before then, you can still scan the code on Sam’s phone. Sam isn’t told you cancelled.' in d, d)
@@ -498,10 +495,10 @@ with sync_playwright() as p:
     check('Keep it keeps it', pg.locator('dialog[open]').count() == 0 and not calls(pg, 'connection_take_back') and btn(pg, 'Cancel request').count() == 1)
     btn(pg, 'Cancel request').click(); pg.wait_for_selector('dialog[open]'); pg.locator('dialog[open]').get_by_role('button', name='Cancel request').click(); pg.wait_for_timeout(900)
     check('taken back, never removed', len(calls(pg, 'connection_take_back')) == 1 and not calls(pg, 'connection_remove'))
-    lands(pg, 'after Cancel request: the focus is on Connect, in its place', 'BUTTON Connect')
-    btn(pg, 'Connect').click(); pg.wait_for_selector('.askbox.white'); d = text(pg, '.askbox')
-    check('Connect in the wait: from when, in the button’s place, never “requested”', from_ and f'You can’t ask Sam again until {from_[1]}' in d and 'You cancelled your last request.' in d and 'Request sent' not in text(pg) and btn(pg, 'Connect').count() == 0 and pg.locator('dialog[open]').count() == 0, d)
-    check('Add to contacts stays, and no badge', pg.locator('.savecontact').count() == 1 and pg.locator('.badged .badge').count() == 0); lands(pg, 'the box has the focus', 'You can’t ask Sam'); shot(pg, 'Scancard_phonewait_onpage'); fits(pg, 'the wait, on a page'); c.close()
+    lands(pg, 'after Cancel request: the focus is on Ask to connect, in its place', 'BUTTON Ask to connect')
+    btn(pg, 'Ask to connect').click(); pg.wait_for_selector('.askbox.white'); d = text(pg, '.askbox')
+    check('Ask to connect in the wait: from when, in the button’s place, never “requested”', from_ and f'You can’t ask Sam again until {from_[1]}' in d and 'You cancelled your last request.' in d and 'Request sent' not in text(pg) and btn(pg, 'Ask to connect').count() == 0 and pg.locator('dialog[open]').count() == 0, d)
+    check('Save to contacts stays, and no pink badge', pg.locator('.savecontact').count() == 1 and pg.locator('.badge.link').count() == 0); lands(pg, 'the box has the focus', 'You can’t ask Sam'); shot(pg, 'Scancard_phonewait_onpage'); fits(pg, 'the wait, on a page'); c.close()
     c, pg = member('samito', mock(conns=[conn(at=sent)]))
     btn(pg, 'Cancel request').click(); pg.wait_for_selector('dialog[open]')
     pg.evaluate("const c = window.__MOCK.tables.connections[0]; c.status = 'accepted'; c.accepted_at = new Date().toISOString();")
@@ -515,19 +512,18 @@ with sync_playwright() as p:
     pg.locator('.askbox').get_by_role('button', name='Disconnect').click(); pg.wait_for_selector('dialog[open]')
     check('Disconnect asks first, as it does', pg.locator('dialog[open]').count() == 1); pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     btn(pg, 'Stay connected').click(); check('Stay connected closes it', pg.locator('.askbox').count() == 0 and not calls(pg, 'connection_remove'))
-    lands(pg, 'after Stay connected: the focus is on “Connected”', 'P Connected'); c.close()
-    # an ask that didn't come from a scan says nothing about how it started, so there's no heading over nothing
-    empty = "[...document.querySelectorAll('main .card h2')].filter(x => x.nextElementSibling && x.nextElementSibling.matches('h2,.hint') && !x.closest('.convs')).map(x => x.innerText)"
+    lands(pg, 'after Stay connected: the focus is on “Connected”', 'DIV Connected since'); c.close()
+    # an ask that didn't come from a scan says nothing about how it started, and no heading stands over nothing
     c, pg = member('samito', mock(conns=[conn(at=sent, source='app')])); m = text(pg)
     check('not from a scan: no “How you might know each other”', 'might know' not in m.lower() and 'how it started' not in m.lower() and 'Contact details will show once you’re connected.' in m, m); c.close()
     c, pg = member('samito', mock(conns=[conn(status='accepted', at=sent, accepted_at=sent, source='app')])); m = text(pg)
-    check('connected, not from a scan: no heading over nothing', 'how you know each other' not in m.lower() and pg.locator('.badge.link').count() == 1, m); c.close()
+    check('connected, not from a scan: since when, and nothing about how it started', f'connected since {short(sent)}'.lower() in m.lower() and 'how it started' not in m.lower() and 'scanned' not in m and pg.locator('.phead .badge.link').count() == 1, m); c.close()
     c, pg = member('samito', mock(conns=[conn(mine=False, status='accepted', at=sent, accepted_at=ago(days=1))])); m = text(pg)
     check('connected by their scan: said from your side', f'connected since {short(ago(days=1))}'.lower() in m.lower() and f'Sam scanned your code · {short(sent)}' in m, m); c.close()
     # Connect: the box takes the button's place; a note being typed is still there
-    c, pg = member('samito', mock()); btn(pg, 'Add a note').click(); pg.locator('.convform [contenteditable=true]').first.click(); pg.keyboard.type('Plays bass')
-    btn(pg, 'Connect').click(); pg.wait_for_selector('.askbox'); lands(pg, 'after Connect: the focus is on the Sent box', 'DIV Sent')
-    check('a note being typed is still there after Connect', 'Plays bass' in text(pg, 'main .convform'), text(pg, 'main .convs')); c.close()
+    c, pg = member('samito', mock()); pg.locator('#tab-notes').click(); btn(pg, 'Add a note').click(); pg.locator('.convform [contenteditable=true]').first.click(); pg.keyboard.type('Plays bass')
+    pg.locator('#tab-about').click(); btn(pg, 'Ask to connect').click(); pg.wait_for_selector('.askbox'); lands(pg, 'after Ask to connect: the focus is on the Sent box', 'DIV Sent'); pg.locator('#tab-notes').click()
+    check('a note being typed is still there after Ask to connect', 'Plays bass' in text(pg, 'main .convform'), text(pg, 'main .convs')); c.close()
     # nothing is shared until both say yes, so neither card is called shared while a request waits
     FACE = '00000000-0000-4000-8000-0000000000f1'
     def worked(status):
@@ -558,9 +554,9 @@ with sync_playwright() as p:
     check('and nothing says they want to connect', 'wants to connect' not in text(pg), text(pg))
     lands(pg, 'after Not now, none left: the focus is on the next thing', 'A Add someone')
     pg.evaluate("location.hash = '#/m/leepark'"); pg.wait_for_timeout(900)
-    check('after Not now: Connect on their page, not Accept', btn(pg, 'Connect').count() == 1 and btn(pg, 'Accept').count() == 0, text(pg))
+    check('after Not now: Ask to connect on their page, not Accept', btn(pg, 'Ask to connect').count() == 1 and btn(pg, 'Accept').count() == 0, text(pg))
     pg.evaluate("location.hash = '#/scan/leepark/%s'" % CODE); pg.wait_for_selector('.scancard .connect')
-    pg.evaluate("location.hash = '#/m/leepark'"); pg.wait_for_selector('main .card.pinned h1'); pg.wait_for_timeout(600); btn(pg, 'Connect').click(); pg.wait_for_timeout(1200)
+    pg.evaluate("location.hash = '#/m/leepark'"); pg.wait_for_selector('main .card.pinned h1'); pg.wait_for_timeout(600); btn(pg, 'Ask to connect').click(); pg.wait_for_timeout(1200)
     check('and pressing Connect connects', pg.evaluate("window.__MOCK.tables.connections[0].status") == 'accepted' and 'Connected' in text(pg), text(pg)[:300]); c.close()
     c, pg = contacts(mock(conns=[ask()])); btn(pg, 'Accept').first.click(); pg.wait_for_timeout(700)
     check('Accept accepts', len(calls(pg, 'connection_accept')) == 1 and pg.locator('.reqrow').count() == 0); c.close()
@@ -593,7 +589,7 @@ with sync_playwright() as p:
         pg.locator('.dt').get_by_role('button', name='Accept').click(); pg.wait_for_timeout(900); b_ = text(pg, 'body')
         check(f'the directory, accepted on another device ({tag}): says they’re connected', "You're now connected with Lee." in b_ and 'no longer available' not in b_.lower() and pg.locator('dialog[open]').count() == 0 and pg.locator('.dt .dirstate[data-state=connected]').count() == 1, b_); c.close()
     c, pg = member('leepark', mock(conns=[ask()])); pg.evaluate(DONE); btn(pg, 'Accept').click(); pg.wait_for_timeout(1200)
-    check('their page, accepted on another device: Connected', pg.locator('.status.linked').count() == 1 and pg.locator('dialog[open]').count() == 0, text(pg)); c.close()
+    check('their page, accepted on another device: Connected', pg.locator('.linked').count() == 1 and 'Connected since' in text(pg) and pg.locator('dialog[open]').count() == 0, text(pg)); c.close()
     # everywhere else that lists people
     c, pg = page_for(mock(conns=[ask()], notNows=['c-u3'])); pg.goto(BASE + '/app/#/contacts/everyone'); pg.wait_for_timeout(1500)
     check('the directory: no Accept after Not now', btn(pg, 'Accept').count() == 0 and 'Lee Park' in text(pg), text(pg)[:400]); c.close()
@@ -612,8 +608,8 @@ with sync_playwright() as p:
     pg.evaluate("window.__MOCK.tables.connections = []"); btn(pg, 'Accept').click(); pg.wait_for_selector('dialog[open]')
     check('their page: a request that has gone', 'this request is no longer available' in text(pg, 'dialog[open]').lower()); c.close()
     # the limit at a plain Connect button
-    c, pg = member('samito', mock(requests={'used': 20, 'resets_at': ahead(hours=5)})); btn(pg, 'Connect').click(); pg.wait_for_selector('dialog[open]')
-    check('the limit at Connect: said, and not “requested”', LIMIT in text(pg, 'dialog[open]') and 'Request sent' not in text(pg)); shot(pg, 'limit_dialog'); c.close()
+    c, pg = member('samito', mock(requests={'used': 20, 'resets_at': ahead(hours=5)})); btn(pg, 'Ask to connect').click(); pg.wait_for_selector('dialog[open]')
+    check('the limit at Ask to connect: said, and not “requested”', LIMIT in text(pg, 'dialog[open]') and 'Request sent' not in text(pg)); shot(pg, 'limit_dialog'); c.close()
 
     # the wait and the limit at every other Connect button: said, the button stays, nothing says it was sent
     BUSY = {'the wait': ({'waits': {SAM: until}}, [f'You can’t ask Sam again until {long(until)}', 'You cancelled your last request.']),
@@ -626,8 +622,8 @@ with sync_playwright() as p:
             if what == 'the wait' and name == 'the directory': shot(pg, 'wait_dialog')
             check(f'{what}, {name}: said in full', all(w.lower() in d.lower() for w in words), d)
             check(f'{what}, {name}: not called sent, and Connect stays', len(calls(pg, 'connect_request')) == 1 and not SENT.search(d) and not SENT.search(pg.locator(box).inner_text()) and pg.locator(box).locator(button).count() == 1 and pg.evaluate('window.__MOCK.tables.connections.length') == 0, (d, rest[:300]))
-        c, pg = member('samito', mock(**more)); btn(pg, 'Connect').click(); pg.wait_for_timeout(700)
-        if what == 'the limit': said('their page', pg, 'main .actions', 'button:text-is("Connect")')   # the wait there is a box: above
+        c, pg = member('samito', mock(**more)); btn(pg, 'Ask to connect').click(); pg.wait_for_timeout(700)
+        if what == 'the limit': said('their page', pg, '.pask .actions', 'button:has-text("Ask to connect")')   # the wait there is a box: above
         c.close()
         c, pg = page_for(mock(**more)); pg.goto(BASE + '/app/#/contacts/everyone'); pg.wait_for_timeout(1500)
         pg.locator('.dt [data-id=u2] [data-act=connect]').click(); pg.wait_for_selector('dialog[open]'); pg.locator('dialog[open] button[type=submit]').click(); pg.wait_for_timeout(500)
@@ -664,30 +660,28 @@ with sync_playwright() as p:
     slow('the directory’s Save', mock(), '#/contacts/everyone', '.dt [data-act=save]', '.dt [data-act=save]', 'contact_save')
     if size > 700: slow('the card’s Connect', mock(), f'#/scan/samito/{CODE}/-/-', '.scancard .connect', '.scancard .connect', 'ask_by_card', 'input[placeholder="Search everything"]')
     NOTE = '.convform [contenteditable=true]'
-    c, pg = member('samito', mock()); btn(pg, 'Add a note').click(); pg.locator(NOTE).click(); pg.keyboard.type('Plays')
-    pg.evaluate("window.__hold = {connect_request: true}"); btn(pg, 'Connect').click(); pg.locator(NOTE).click(); pg.keyboard.press('End'); pg.keyboard.type(' ba')
-    pg.evaluate("window.__release('connect_request')"); pg.wait_for_selector('.askbox'); pg.wait_for_timeout(400); pg.keyboard.type('ss')
-    check('a person’s page, Connect answered while writing a note: the writing goes on', value(pg, NOTE) == 'in Plays bass', value(pg, NOTE)); c.close()
-    c, pg = opened(mock(conns=[conn(mine=False)])); btn(pg, 'Connect with Sam').click(); pg.wait_for_selector('.cardyes')
-    pg.evaluate("window.__hold = {conversation_links: true}"); btn(pg, 'Add a note').click(); pg.wait_for_timeout(100)
-    btn(pg, 'Introduce').first.click(); pg.wait_for_selector('.cardunder textarea'); pg.locator('.cardunder textarea').click(); pg.keyboard.type('You both')
-    went = pg.evaluate("window.__release('conversation_links')"); pg.wait_for_timeout(700); pg.keyboard.type(' play'); v = value(pg, '.cardunder textarea')
-    check('a slow Add a note doesn’t take over from Introduce', went == 1 and v == 'in You both play' and pg.locator('.cardunder textarea').is_visible(), (went, v))
-    btn(pg, 'Add a note').click(); pg.wait_for_timeout(300); check('pressed again, it’s there', pg.locator(NOTE).count() == 1 and pg.locator(NOTE).is_visible() and value(pg, NOTE).startswith('in')); c.close()
+    c, pg = member('samito', mock()); pg.locator('#tab-notes').click(); btn(pg, 'Add a note').click(); pg.locator(NOTE).click(); pg.keyboard.type('Plays')
+    pg.evaluate("window.__hold = {connect_request: true}"); pg.locator('#tab-about').click(); btn(pg, 'Ask to connect').click(); pg.locator('#tab-notes').click(); pg.locator(NOTE).click(); pg.keyboard.press('End'); pg.keyboard.type(' ba')
+    pg.evaluate("window.__release('connect_request')"); pg.wait_for_selector('.askbox', state='attached'); pg.wait_for_timeout(400); pg.keyboard.type('ss')
+    check('a person’s page, Ask to connect answered while writing a note: the writing goes on', value(pg, NOTE) == 'in Plays bass', value(pg, NOTE)); c.close()
+    c, pg = member('samito', mock(conns=[conn(status='accepted', at=sent, accepted_at=sent)]), "window.__hold = {conversation_links: 1};"); pg.wait_for_timeout(700)
+    btn(pg, 'Introduce').first.click(); pg.wait_for_selector('.pintro textarea'); pg.locator('.pintro textarea').click(); pg.keyboard.type('You both')
+    went = pg.evaluate("window.__release('conversation_links')"); pg.wait_for_timeout(700); pg.keyboard.type(' play'); v = value(pg, '.pintro textarea')
+    check('notes that are slow to load don’t take over from Introduce', went == 1 and v == 'in You both play' and pg.locator('.pintro textarea').is_visible(), (went, v)); c.close()
 
-    # Connect lands, but the page can't be read again: the note comes back with Try again
-    c, pg = member('samito', mock(), QUICK); btn(pg, 'Add a note').click(); pg.locator(NOTE).click(); pg.keyboard.type('Plays bass')
-    pg.evaluate("window.__rpcFailIf = n => n === 'my_requests'"); btn(pg, 'Connect').click(); pg.wait_for_selector('main [role=alert] button', timeout=9000)
+    # Ask to connect lands, but the page can't be read again: the note comes back with Try again
+    c, pg = member('samito', mock(), QUICK); pg.locator('#tab-notes').click(); btn(pg, 'Add a note').click(); pg.locator(NOTE).click(); pg.keyboard.type('Plays bass')
+    pg.evaluate("window.__rpcFailIf = n => n === 'my_requests'"); pg.locator('#tab-about').click(); btn(pg, 'Ask to connect').click(); pg.wait_for_selector('main [role=alert] button', timeout=9000)
     btn(pg, 'Try again').click(); pg.wait_for_timeout(1500); check('it fails again: Try again again', btn(pg, 'Try again').count() == 1, text(pg))
-    pg.evaluate("window.__rpcFailIf = null"); btn(pg, 'Try again').click(); pg.wait_for_selector('.askbox', timeout=9000); pg.wait_for_timeout(300)
+    pg.evaluate("window.__rpcFailIf = null"); btn(pg, 'Try again').click(); pg.wait_for_selector('.askbox', state='attached', timeout=9000); pg.wait_for_timeout(300); pg.locator('#tab-notes').click()
     check('the page couldn’t be read after Connect: a note being typed survives Try again', pg.locator(NOTE).count() == 1 and 'Plays bass' in text(pg, 'main .convform'), text(pg)); c.close()
 
     # pressed twice while it's on its way: one call, and one pop-up at most
     until9 = {SAM: ahead(days=9)}
     for name, m, url, wait, label, fn, pops in [
-            ('a person’s page, Connect', mock(), '#/m/samito', 'main .actions .btn', 'Connect', 'connect_request', 0),
-            ('a person’s page, Connect in the wait', mock(waits=until9), '#/m/samito', 'main .actions .btn', 'Connect', 'connect_request', 0),
-            ('a person’s page, Accept', mock(conns=[ask()]), '#/m/leepark', 'main .actions .btn', 'Accept', 'connection_accept', 0),
+            ('a person’s page, Ask to connect', mock(), '#/m/samito', 'main .actions .btn', 'Ask to connect', 'connect_request', 0),
+            ('a person’s page, Ask to connect in the wait', mock(waits=until9), '#/m/samito', 'main .actions .btn', 'Ask to connect', 'connect_request', 0),
+            ('a person’s page, Accept', mock(conns=[ask()]), '#/m/leepark', '.askbox .btn', 'Accept', 'connection_accept', 0),
             ('an introduction, Connect', mock(rpc=INTRO), '#/contacts', 'main .introrow', 'Connect', 'connect_request', 0),
             ('an introduction, Connect in the wait', mock(rpc=INTRO, waits=until9), '#/contacts', 'main .introrow', 'Connect', 'connect_request', 0)]:
         c, pg = opened(m, BASE + '/app/' + url, wait=wait); pg.wait_for_timeout(500); pg.evaluate(f"window.__hold = {{{fn}: true}}")
@@ -699,9 +693,9 @@ with sync_playwright() as p:
             ('the directory’s Accept', '#/contacts/everyone', '.dt [data-act=accept]', '.dt [data-act=accept]', 'connection_accept', 'BUTTON Accept')]:
         c, pg = opened(mock(conns=[ask()]), BASE + '/app/' + url, init=QUICK + f"window.__rpcFailIf = n => n === '{fn}';", wait=wait); pg.wait_for_timeout(500)
         pg.locator(press).first.click(); pg.wait_for_selector('.flash', timeout=6000); pg.wait_for_timeout(200); lands(pg, f'{name} that failed keeps the focus', want); c.close()
-    # a request that has run out holds nobody: Connect asks afresh
-    c, pg = member('samito', mock(conns=[conn(at=ago(days=400))])); btn(pg, 'Connect').click(); pg.wait_for_timeout(900); k = pg.evaluate("window.__MOCK.tables.connections.map(x => x.created_at)")
-    check('a request that ran out: Connect sends a new one', len(k) == 1 and k[0] > ago(days=1) and pg.locator('.askbox').count() == 1, k); c.close()
+    # a request that has run out holds nobody: Ask to connect asks afresh
+    c, pg = member('samito', mock(conns=[conn(at=ago(days=400))])); btn(pg, 'Ask to connect').click(); pg.wait_for_timeout(900); k = pg.evaluate("window.__MOCK.tables.connections.map(x => x.created_at)")
+    check('a request that ran out: Ask to connect sends a new one', len(k) == 1 and k[0] > ago(days=1) and pg.locator('.askbox').count() == 1, k); c.close()
 
     # ---------- the words ----------
     # Spanish names no one's gender; Japanese signs in with ログイン; what the other person isn't told is said as elsewhere

@@ -189,8 +189,8 @@ with sync_playwright() as p:
         same = lambda pg: pg.evaluate("document.querySelector('main') === window.__was")
         def mark_page(pg): pg.evaluate("window.__was = document.querySelector('main')")
         event = '#/event/' + ev['id']
-        PAGES = (('the introduce box', '#/m/leo', 'main textarea[placeholder]', '#/m/leo/card', lambda pg: pg.locator('main button', has_text='Introduce').first.click()),
-            ('the tag box', '#/m/leo', 'main input[maxlength="40"]', '#/m/leo/card', None), ('the add-organizer box', event, 'main input[placeholder="@handle"]', event + '/card', None),
+        PAGES = (('the introduce box', '#/m/leo', '.pintro textarea', '#/m/leo/card', lambda pg: pg.locator('main button', has_text='Introduce').first.click()),
+            ('the tag box', '#/m/leo/notes', 'main input[maxlength="40"]', '#/m/leo/card', None), ('the add-organizer box', event, 'main input[placeholder="@handle"]', event + '/card', None),
             ('feedback', '#/feedback', 'main textarea', '#/card', None), ('your name and photo', '#/profile/name', 'main input[name=aka]', '#/card', None),
             ('an open section of your profile', '#/profile', '#ways input[name=instagram]', '#/card', lambda pg: pg.locator('#ways-edit').click()))
         for name, page, box_sel, card, first in PAGES:
