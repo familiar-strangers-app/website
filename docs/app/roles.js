@@ -5,10 +5,10 @@
 //
 // The member sees a role from the list in their own language, and a typed one as they typed it (say() and own()). Where someone
 // else's role shows, the words that are kept show, as they always have.
-import { h, icon, backLink, loadFailedCard, appDialog } from './lib.js?v=20270101171601';
-import { t, locale } from './i18n.js?v=20270101171601';
-import { read, sendTurn, sameMember } from './db.js?v=20270101171601';
-import { track } from './activity.js?v=20270101171601';
+import { h, icon, backLink, loadFailedCard, appDialog } from './lib.js?v=20270101184945';
+import { t, locale } from './i18n.js?v=20270101184945';
+import { read, sendTurn, sameMember } from './db.js?v=20270101184945';
+import { track } from './activity.js?v=20270101184945';
 
 // ctx, from app.js: here(); member() the signed-in member's id, or null; sb(); main() { id, words } as their profile has it;
 // got(state, business) puts an answer in the app's own copies (business: the one whose role was just set); flash(); failed(error)

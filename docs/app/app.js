@@ -1,36 +1,37 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, initials, isHandle, dropSearches, lastSearches, keepSearch, dropSearch, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap, isAddress } from './lib.js?v=20270101171601';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20270101171601';
-import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270101171601';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20270101171601';
-import { iconsCard, iconsRow } from './icons.js?v=20270101171601';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate, sentenceGap } from './i18n.js?v=20270101171601';
-import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270101171601';
-import { placePicker } from './places.js?v=20270101171601';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20270101171601';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20270101171601';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20270101171601';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270101171601';
-import { initInbox, inboxView, inboxNumber, inboxAt, countInbox } from './inbox.js?v=20270101171601';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270101171601';
-import { businessWireSection } from './wire_biz.js?v=20270101171601';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270101171601';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270101171601';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270101171601';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20270101171601';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270101171601';
-import { addPeopleButton } from './bizimport.js?v=20270101171601';
-import { noteDoor } from './doors.js?v=20270101171601';
-import { pubHeader, withNode, dayMonth, dayParts, shortTime, deletedOn, fullDay } from './pubhead.js?v=20270101171601';
-import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270101171601';
-import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE } from './roles.js?v=20270101171601';
-import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold, detail as detailRow } from './scan.js?v=20270101171601';
-import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270101171601';
-import { watchAsks } from './asks.js?v=20270101171601';
-import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, partFailed, drawnSoon } from './person.js?v=20270101171601';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, initials, isHandle, dropSearches, lastSearches, keepSearch, dropSearch, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap, isAddress } from './lib.js?v=20270101184945';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20270101184945';
+import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270101184945';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20270101184945';
+import { iconsCard, iconsRow } from './icons.js?v=20270101184945';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate, sentenceGap } from './i18n.js?v=20270101184945';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270101184945';
+import { placePicker } from './places.js?v=20270101184945';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20270101184945';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20270101184945';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20270101184945';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270101184945';
+import { initInbox, inboxView, inboxNumber, inboxAt, countInbox } from './inbox.js?v=20270101184945';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270101184945';
+import { businessWireSection } from './wire_biz.js?v=20270101184945';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270101184945';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270101184945';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270101184945';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20270101184945';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270101184945';
+import { addPeopleButton } from './bizimport.js?v=20270101184945';
+import { noteDoor } from './doors.js?v=20270101184945';
+import { pubHeader, withNode, dayMonth, dayParts, shortTime, deletedOn, fullDay } from './pubhead.js?v=20270101184945';
+import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270101184945';
+import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE } from './roles.js?v=20270101184945';
+import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold, detail as detailRow } from './scan.js?v=20270101184945';
+import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270101184945';
+import { watchAsks } from './asks.js?v=20270101184945';
+import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, partFailed, drawnSoon } from './person.js?v=20270101184945';
+import { pickFilter } from './pickfilter.js?v=20270101184945';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20270101171601';
+const STAMP = '20270101184945';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -2873,7 +2874,7 @@ const firstIn = box => [...box.querySelectorAll('a[href],button')].find(el => el
 const personLands = () => reveal(document.querySelector('main .askbox') || document.querySelector('main .linked') || document.querySelector('main .actions .btn') || document.querySelector('main [role=alert] .btn'));
 // The words that take a Connect or Save button's place where it stood
 function saidInstead(btn, cls, got, name) {
-  const key = { connected: 'member.connected', saved: 'member.saved', unavailable: 'block.unavailable', not_saved: 'block.save_unavailable' }[got] || 'contacts.requested';
+  const key = { connected: 'member.connected', unavailable: 'block.unavailable' }[got] || 'contacts.requested';
   const said = h('span', { class: cls + ' asksaid', role: 'status', tabindex: '-1', text: t(key, { name }) });
   btn.replaceWith(said); land(said);
 }
@@ -3914,7 +3915,6 @@ function searchView(raw, kindArg, fArg) {
         h('a', { href: '#/search/' + encodeURIComponent(q), text: q, onclick: e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); searchFor(q); } }),
         h('button', { type: 'button', class: 'iconbtn', 'aria-label': t('search.take_off', { name: q }), onclick: () => { if (mine()) dropSearch(uid, q); draw(); sf.input.focus(); } }, icon('x', 12)))))] : null];
   };
-  const failure = again => h('div', { class: 'searchbox', role: 'alert' }, h('strong', { i18n: 'search.failed' }), h('p', { i18n: 'search.failed_body' }), button('common.try_again', again, 'btn small'));
   // Nothing under this kind, or with these filters, though the words found something
   const lost = () => picked().length > 0 && (!foundAll() || alone(st.kind) > 0);
   const empty = () => {
@@ -3956,7 +3956,7 @@ function searchView(raw, kindArg, fArg) {
       : hand && hand.state === 'limit' ? h('p', { class: 'searchlimit', i18n: 'search.email_limit' }) : null;
     if (atStart) return results.replaceChildren(...start().filter(Boolean));
     if (waiting) return results.replaceChildren(h('p', { class: 'hint searchnote', i18n: 'common.loading' }));
-    if (phase === 'failed') return results.replaceChildren(failure(() => { if (hand && hand.state === 'failed') lookUp(true); run(); }));
+    if (phase === 'failed') return results.replaceChildren(couldnt(() => { if (hand && hand.state === 'failed') lookUp(true); run(); }));
     if (st.q && !any) { if (!lookup) said.textContent = t(hand && hand.state === 'nobody' ? 'search.nobody' : 'search.none', { q: st.q }); else if (hand.state === 'limit') said.textContent = lookup.textContent; return results.replaceChildren(lookup || nothing()); }   // a handle that couldn't be looked up is never "nothing"
     const p = named(), kinds = st.kind === 'all' ? SEARCH_KINDS : [st.kind];
     const rows = kinds.map(k => {
@@ -3966,7 +3966,7 @@ function searchView(raw, kindArg, fArg) {
     said.textContent = !rows.length && lost() ? t('search.none_filtered') : only ? t('search.for', { what: numberOf('people', 1), q: st.q }) : count.textContent;
     const left = st.kind !== 'all' && items.length < found(st.kind) - (st.kind === 'people' && p ? 1 : 0);
     results.replaceChildren(lookup, ...(rows.length ? rows : [empty()]),
-      more === 'failed' ? failure(() => run('more')) : left ? h('button', { type: 'button', class: 'btn ghost block more', i18n: more ? 'common.loading' : 'common.show_more', disabled: !!more, onclick: () => run('more') }) : null);
+      more === 'failed' ? couldnt(() => run('more')) : left ? h('button', { type: 'button', class: 'btn ghost block more', i18n: more ? 'common.loading' : 'common.show_more', disabled: !!more, onclick: () => run('more') }) : null);
   }
 
   // ---- asking ----
@@ -4248,46 +4248,6 @@ async function eventsMapView() {
   } catch (e) { mapEl.replaceChildren(h('p', { class: 'hint', i18n: 'map.unavailable' })); }
 }
 
-// Contacts' birthdays and the day you met or connected, as a reason to say hello
-async function contactDatesView(monthArg) {
-  const nav = here(), { page } = nav;
-  page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const { data, error } = await sb.rpc('my_contact_dates'); if (error) return fail(error);
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const base = /^\d{4}-\d{2}$/.test(monthArg || '') ? new Date(+monthArg.slice(0, 4), +monthArg.slice(5) - 1, 1) : new Date(today.getFullYear(), today.getMonth(), 1);
-  const nextOn = (m, d) => { let x = new Date(today.getFullYear(), m - 1, d); if (x < today) x = new Date(today.getFullYear() + 1, m - 1, d); return x; };
-  const moments = [];
-  for (const c of data || []) {
-    if (c.birth_month) moments.push({ c, kind: 'birthday', m: c.birth_month, d: c.birth_day });
-    if (c.first_met_on) { const f = new Date(c.first_met_on); moments.push({ c, kind: 'met', m: f.getMonth() + 1, d: f.getDate(), year: f.getFullYear(), where: c.first_met_where }); }
-    else if (c.connected_on) { const f = new Date(c.connected_on); moments.push({ c, kind: 'connected', m: f.getMonth() + 1, d: f.getDate(), year: f.getFullYear() }); }
-  }
-  const label = (mo, onYear) => mo.kind === 'birthday' ? t('dates.birthday')
-    : t(mo.kind === 'met' ? 'dates.met_years' : 'dates.connected_years', { count: onYear - mo.year, where: mo.where || '' });
-  const upcoming = moments.map(mo => ({ mo, on: nextOn(mo.m, mo.d) }))
-    .filter(x => (x.on - today) / 864e5 <= 45 && (x.mo.kind === 'birthday' || x.on.getFullYear() - x.mo.year >= 1))
-    .sort((a, b) => a.on - b.on);
-  const row = (mo, on) => h('li', { class: 'result withpic' }, avatar(mo.c), h('div', {},
-    h('span', { class: 'when', text: (ymd(on) === ymd(today) ? t('cal.today') + ' · ' : '') + new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).format(on) }), ' ',
-    h('a', { href: memberHref(mo.c) }, h('strong', { text: fullName(mo.c) })),
-    h('div', { class: 'hint', text: label(mo, on.getFullYear()) })));
-  const byDay = {};
-  for (const mo of moments) {
-    const on = new Date(base.getFullYear(), mo.m - 1, mo.d);
-    if (on.getMonth() !== base.getMonth() || (mo.kind !== 'birthday' && base.getFullYear() - mo.year < 1)) continue;
-    (byDay[ymd(on)] = byDay[ymd(on)] || []).push(h('a', { href: memberHref(mo.c), class: 'cal-ev' + (mo.kind === 'birthday' ? ' bday' : ''), title: fullName(mo.c) + ' · ' + label(mo, base.getFullYear()), text: mo.c.first_name || mo.c.handle }));
-  }
-  const go = n => { const d = new Date(base.getFullYear(), base.getMonth() + n, 1); location.hash = '#/contacts/dates/' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
-  page(h('section', { class: 'card pinned' },
-    pageHead('contacts.heading', h('a', { class: 'btn small ghost withicon', href: '#/person/new' }, icon('plus', 16), h('span', { i18n: 'offline.add_short' }))),
-    contactsBar('dates'),
-    h('p', { class: 'hint', i18n: 'dates.intro' }),
-    h('h2', { i18n: 'dates.coming_up' }),
-    upcoming.length ? h('ul', { class: 'plain' }, upcoming.map(x => row(x.mo, x.on))) : h('p', { class: 'hint', i18n: 'dates.none_soon' }),
-    h('h2', { i18n: 'view.calendar' }),
-    monthGrid(base.getFullYear(), base.getMonth(), byDay, go)));
-}
-
 // ---------- network and introductions ----------
 // Introduce two of your contacts. Preselect one when you start from their page.
 async function introducePanel(preA, done) {
@@ -4393,11 +4353,9 @@ function connectFailed(error, name) {
 // messages; any other failure is tried again, then answered as { error }.
 // { received: [{ connection_id, id, handle, first_name, last_name, name, avatar_path, message, ... }], requests } or
 // { error }.
-async function myRequests() {
-  let r = await sb.rpc('my_requests');
-  if (r.error && !noSuchFn(r.error)) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('my_requests'); }
-  return r;
-}
+// Tried twice, five seconds each: the page waits for it
+const SOON = { tries: 2, limitMs: 5000 };
+const myRequests = () => read(s => sb.rpc('my_requests').abortSignal(s), SOON, sameMember());
 async function requestsForMe() {
   const r = await myRequests();
   if (r.error && !noSuchFn(r.error)) return { error: r.error };
@@ -4541,34 +4499,18 @@ async function addToList(allRows) {
   flash(lines.length ? lines.join(' ') : t('ct.added_to_list', { count: 0, name: g.name }), 'ok');
 }
 
-// Contacts is one area (8 Dec): People, Businesses, Lists, Web and Birthdays are views across the top, on the same
-// segmented switch as everywhere else. Each view is its own function (contactsView, businessesView, listsTableView,
-// contactsWebView, contactDatesView), so a later step can replace one without touching the others.
-// Lists carries a count of every list you can use, personal and business; it fills in once known, and if the count
-// can't be had the bar works without it.
-// Each: [key, label, address if not the key].
-// The Web view (['web', 'view.web']) is hidden for now (Tim, 21 Dec; dec-design 01): its addresses open People.
-const CONTACT_VIEWS = [['', 'view.people'], ['businesses', 'view.businesses'], ['lists', 'view.lists'], ['dates', 'view.birthdays']];
-let listCount = null;
-const showListCount = (...nums) => [...nums, ...document.querySelectorAll('.seg.views [data-view="lists"] .num')]
-  .forEach(n => { n.textContent = listCount == null ? '' : ' ' + listCount; });
-// A count only, no rows: the database only lets you see lists you can use
-const refreshListCount = () => sb.from('lists').select('id', { count: 'exact', head: true })
-  .then(({ count, error }) => { if (!error && typeof count === 'number') listCount = count; }, () => {});
-// After making or deleting a list: change the number at once, then check it with the database
-function listCountChanged(by) {
-  if (listCount != null) listCount = Math.max(0, listCount + by);
-  showListCount(); refreshListCount().then(() => showListCount());
-}
-function contactsBar(current) {
-  const n = h('span', { class: 'num', text: listCount == null ? '' : ' ' + listCount });
-  refreshListCount().then(() => showListCount(n));
-  return h('nav', { class: 'seg views', 'aria-label': t('contacts.heading') }, CONTACT_VIEWS.map(([key, label, at = key]) =>
-    h('a', { href: '#/contacts' + (at ? '/' + at : ''), class: 'segbtn' + (current === key ? ' on' : ''), 'data-view': key || 'people', 'aria-current': current === key ? 'page' : null },
-      h('span', { i18n: label }), key === 'lists' ? n : null)));
-}
+// Contacts is one area (8 Dec): People, Businesses and Lists are tabs across the top. Each is its own function
+// (contactsView, businessesView, listsTableView), so a later step can replace one without touching the others.
+// Each: [key, label]. The Web view is hidden for now (Tim, 21 Dec; dec-design 01): its addresses open People.
+const CONTACT_VIEWS = [['', 'view.people'], ['businesses', 'view.businesses'], ['lists', 'view.lists']];
+const contactsBar = current => h('nav', { class: 'seg views ctabs', 'aria-label': t('contacts.heading') }, CONTACT_VIEWS.map(([key, label]) =>
+  h('a', { href: '#/contacts' + (key ? '/' + key : ''), class: 'segbtn' + (current === key ? ' on' : ''), 'data-view': key || 'people', 'aria-current': current === key ? 'page' : null },
+    h('span', { i18n: label }))));
 
-// The head shared by People, Lists and the web: title, + Add someone, + New list, a line on who's here, and the views bar
+// The head of People: the title, Add someone (Add on a phone) and the tabs. Lists and the web add New list and a line on
+// who's here.
+const addSomeone = () => h('a', { class: 'btn ghost withicon addone', href: '#/person/new' }, icon('plus', 16), h('span', { class: 'long', i18n: 'offline.add_short' }), h('span', { class: 'short', 'aria-hidden': 'true', i18n: 'ct.add' }));
+const peopleHead = () => [pageHead('contacts.heading', addSomeone()), contactsBar('')];
 function contactsHead(view, onList) {
   return [pageHead('contacts.heading', h('a', { class: 'btn small ghost withicon', href: '#/person/new' }, icon('plus', 16), h('span', { i18n: 'offline.add_short' })),
       newListButton(onList || (g => flash(t('lists.made', { name: g.name }), 'ok')))),
@@ -4716,7 +4658,6 @@ async function newListDialog({ business } = {}) {
     if (error || !id) { console.error(error); return 'common.error'; }
     track('list_new', biz ? 'business' : 'personal');
     made = { id, name: nm, business_id: biz, owner: biz ? owners.find(o => o.id === biz).label : t('lists.owner_me') };
-    listCountChanged(1);
     return true;
   };
   const ok = await appDialog({ title: t('lists.new'), body: [step1, step2], ok: t('lists.next'), cls: 'newlist', buttons: [back], submit,
@@ -4924,7 +4865,7 @@ async function listPageView(gid) {
         return true;
       } });
     if (!done) return;
-    track('list_delete'); listCountChanged(-1); flash(t('list.deleted', { name: g.name }), 'ok');
+    track('list_delete'); flash(t('list.deleted', { name: g.name }), 'ok');
     location.hash = '#/contacts/lists';
   };
   const head = [h('div', { class: 'pagehead' }, title, h('div', { class: 'actions' },
@@ -4993,14 +4934,15 @@ async function listPageView(gid) {
 }
 
 // What an introduction offers: Connect; or, for someone you've blocked, a line only you see and Unblock in its place.
-// blocked: null when that isn't known, and then only Open, to their page, which checks
-function introActs(i, blocked) {
+// blocked: null when that isn't known, and then only Open, to their page, which checks. done(): it's been answered
+function introActs(i, blocked, done) {
   const p = i.other, name = callName(p), by = i.by && i.by.id ? callName(i.by) : null, box = h('div', { class: 'reqacts introacts' });
   const put = (...kids) => { box.replaceChildren(...kids); land(box.querySelector('[role=status]')); };
   const btns = (...b) => h('div', { class: 'btns' }, b);
-  const connect = drawn => h('button', { type: 'button', class: 'btn small' + (drawn ? ' withicon' : ''), onclick: once(async btn => {
+  const connect = drawn => h('button', { type: 'button', class: 'btn small ghost' + (drawn ? ' withicon' : ''), onclick: once(async btn => {
     const got = await askToConnect(p.id, name, { box: true, look: async () => { const now = await blocksNow(); if (box.isConnected && now && now.has(p.id)) put(...shut(true)); } });
-    if (got === 'unavailable') put(unavailableBox(name)); else if (got && got.until) put(...waitBox(name, got).filter(Boolean)); else if (got) { const undo = box.querySelector('.saybox'); if (undo) undo.remove(); saidInstead(btn, 'chip', got); } }) }, drawn ? [icon('sax', 16), h('span', { i18n: 'contacts.connect' })] : t('contacts.connect'));
+    if (got === 'unavailable') put(unavailableBox(name)); else if (got && got.until) put(...waitBox(name, got).filter(Boolean)); else if (got) { const undo = box.querySelector('.saybox'); if (undo) undo.remove(); saidInstead(btn, 'chip', got); }
+    if (got) done(); }) }, drawn ? [icon('sax', 16), h('span', { i18n: 'contacts.connect' })] : t('contacts.connect'));
   const shut = live => [sayBox(t('block.you_blocked', { name }), t(by ? 'block.only_you' : 'block.only_you_one', { by, name }), { live }),
     btns(h('button', { type: 'button', class: 'btn small ghost', text: t('block.unblock_name', { name }), onclick: once(async () => { if (await setBlock(p.id, name, false, box)) put(...open()); }) }))];
   const open = () => [sayBox(t('block.unblocked'), t('block.unblocked_body', { name }), { live: true,
@@ -5043,76 +4985,43 @@ async function blockedView(from) {
 async function contactsView(kindArg) {
   const nav = here(), { page } = nav;
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const uid = me.id;
+  const uid = me.id, mine = sameMember();
   // Whether there's an event or a board to invite people to: asked now, but the page doesn't wait for the answers
   const eventsAsk = kindArg === 'everyone' ? null : invitableEvents(), boardsAsk = kindArg === 'everyone' ? null : boardsIModerate();
-  // Small, always-short lists first: requests waiting for you (with the sender's message, ticket 16) and introductions.
-  const [reqs, { data: intros }, blocks] = await Promise.all([requestsForMe(), sb.rpc('intros_for_me'), blocksSoon()]);
-  if (reqs.error) return fail(reqs.error);
   let table = null, everyone = null;   // everyone: the directory's table, when that's the one shown
-  const reqList = reqs.received.filter(p => p && (p.handle || p.id)).map(p => requestRow(nav, p, () => table || everyone));
-  const introsForMe = (intros || []).map(i => h('li', { class: 'result withpic' }, avatar(i.other), h('div', {},
-    h('span', { text: t('net.x_introduced_you_to', { name: i.by && i.by.id ? fullName(i.by) : '—' }) + ' ' }), h('a', { href: memberHref(i.other) }, h('strong', { text: fullName(i.other) })),
-    i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null, introActs(i, blocks && blocks.has(i.other.id)))));
-  const waiting = [reqList.length ? h('div', {}, h('h2', { i18n: 'contacts.incoming' }), h('ul', { class: 'plain' }, reqList)) : null,
-    introsForMe.length ? h('div', {}, h('h2', { i18n: 'net.intros_for_you' }), h('ul', { class: 'plain' }, introsForMe)) : null];
+  const waiting = await waitingBox(nav, () => table || everyone);
   // the requests came back after the member left the directory: draw nothing
-  if (kindArg === 'everyone') return location.hash.split('?')[0] === '#/contacts/everyone' ? nav.run(() => directoryView(waiting, reqs.requests, x => { everyone = x; })) : undefined;
+  if (kindArg === 'everyone') return location.hash.split('?')[0] === '#/contacts/everyone' ? nav.run(() => directoryView(waiting.box, waiting.requests(), x => { everyone = x; })) : undefined;
 
-  // Other members you could connect with or save: shown under your own contacts while you search.
-  const others = h('div', { class: 'found' });
-  let lastQ = '';
-  const findOthers = async q => {
-    others.replaceChildren();
-    if (q.length < 2) return;
-    const blocksAsk = blocksSoon(), { data, error } = await sb.rpc('find_member', { q }); if (error) return fail(error);
-    if (q !== lastQ) return;
-    const rows = data || [], ids = rows.map(p => p.id);
-    const [{ data: out }, { data: inn }, blocked] = ids.length ? await Promise.all([
-      sb.from('connections').select('addressee,status').eq('requester', uid).in('addressee', ids),
-      sb.from('connections').select('requester,status').eq('addressee', uid).in('requester', ids),
-      blocksAsk]) : [{ data: [] }, { data: [] }];
-    if (q !== lastQ) return;
-    // someone who asked you is Connect too: pressing it connects you, whether or not you'd pressed Not now
-    const status = Object.fromEntries([...(out || []).map(c => [c.addressee, c.status]), ...(inn || []).filter(c => c.status === 'accepted').map(c => [c.requester, c.status])]);
-    const fresh = rows.filter(p => status[p.id] !== 'accepted');
-    others.append(h('h2', { i18n: 'contacts.other_members' }));
-    if (!fresh.length) { others.append(h('p', { class: 'hint', text: t(/@.+\./.test(q) ? 'contacts.no_email_match' : 'contacts.no_match') })); return; }
-    others.append(h('ul', { class: 'plain' }, fresh.map(p => h('li', { class: 'result withpic' }, avatar(p), h('div', {},
-      h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })), p.aka ? h('span', { class: 'hint', text: ' (' + p.aka + ')' }) : null,
-      h('div', { class: 'hint', text: ['@' + p.handle, p.company, p.roles, p.city].filter(Boolean).join(' · ') }),
-      !blocked || blocked.has(p.id) ? h('div', { class: 'btns' }, blocked ? blockedPill() : null, openPerson(p)) :   // not known: their page checks
-      h('div', { class: 'btns' },
-        status[p.id] ? h('span', { class: 'hint', i18n: 'contacts.requested' }) :
-          h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: once(async btn => {
-            const got = await askToConnect(p.id, callName(p), { look: async () => { if (q !== lastQ) return; await findOthers(q); land(firstIn(others)); } });
-            const save = btn.parentNode && btn.parentNode.querySelector('.savecontact');
-            if (got === 'unavailable' && save) save.remove();   // it could only say no
-            if (got) { saidInstead(btn, 'hint', got, callName(p)); if (table && got !== 'unavailable') table.reload(); } }) }),
-        h('button', { class: 'btn small ghost savecontact', i18n: 'member.save', onclick: once(async btn => {
-          const { data, error } = await sb.rpc('contact_save', { p_member: p.id, p_source: 'search', p_event: null });
-          if (error) return fail(error);
-          if (data === false) return saidInstead(btn, 'hint', 'not_saved', callName(p));
-          track('contact_save', 'search'); saidInstead(btn, 'hint', 'saved'); if (table) table.reload(); }) })))))));
+  // Why someone came up, when what matched isn't on the row: the field that has it (found_by), and its words (found_text).
+  // Without the words (a database from before them) nothing is said.
+  const FOUND = { handle: null, aka: null, role: ['role', r => r.roles], business: ['business', r => r.business], city: ['city', r => r.city], email: ['email', r => r.email], phone: ['phone', r => r.phone],
+    instagram: null, telegram: null, signal: null, linkedin: null, link: null, birthday: null, ext_id: null, list: ['groups', r => listsOf(r).map(g => g.name).join('\n')], tag: null, met: ['how_met'], note: null };
+  const why = (r, shows) => {
+    if (!r.found_text || !Object.keys(FOUND).includes(r.found_by)) return null;
+    const [col, says] = FOUND[r.found_by] || [];
+    if (shows.includes(col) && (!says || String(says(r) || '').includes(r.found_text))) return null;
+    return h('span', { class: 'why', text: t('ct.why_' + r.found_by, { text: r.found_text }) });
   };
-
-  const nameCell = r => h('span', { class: 'ct-name' }, avatar(r.kind === 'not_on_app' ? { name: r.name } : r),
+  const nameCell = (r, shows) => h('span', { class: 'ct-name' }, marked(r),
     h('span', { class: 'ct-who' },
       h('a', { href: contactHref(r) }, h('strong', { text: contactName(r) })), noLongerPill(r),
-      r.request ? h('span', { class: 'pill small', i18n: r.request === 'received' ? 'ct.request_received' : 'contacts.requested' }) : null,
-      h('span', { class: 'sub hint', text: [r.roles, r.business].filter(Boolean).join(' · ') })));
+      r.request === 'sent' ? h('span', { class: 'pill small', i18n: 'contacts.requested' }) : null,
+      r.roles || r.city ? h('span', { class: 'sub hint', text: r.city ? (r.roles || '–') + ' · ' + r.city : r.roles }) : null,
+      why(r, shows)));
+  // On the app and Email start hidden: the mark on the picture says the one, and the other is a press away
   const columns = [
     { key: 'name', label: t('ct.col_name'), always: true, sort: 'name', cell: nameCell },
-    { key: 'kind', label: t('ct.col_kind'), sort: 'kind', cell: r => kindCell(r.kind, noLonger(r)) },
-    { key: 'role', label: t('ct.col_role'), sort: 'role', cell: r => r.roles || '—' },
-    { key: 'business', label: t('ct.col_business'), sort: 'business', cell: r => r.business_handle ? h('a', { href: '#/b/' + encodeURIComponent(r.business_handle), text: r.business }) : (r.business || '—') },
-    { key: 'city', label: t('ct.col_city'), sort: 'city', cell: r => r.city || '—' },
-    { key: 'email', label: t('ct.col_email'), cell: r => r.email ? h('a', { href: 'mailto:' + r.email, text: r.email }) : r.email_hidden ? h('span', { class: 'hint', i18n: 'ct.email_hidden' }) : '—' },
+    { key: 'kind', label: t('ct.col_kind'), hidden: true, sort: 'kind', cell: r => kindCell(r.kind, noLonger(r)) },
+    { key: 'role', label: t('ct.col_role'), sort: 'role', cell: r => r.roles || '–' },
+    { key: 'business', label: t('ct.col_business'), sort: 'business', cell: r => r.business_handle ? h('a', { href: '#/b/' + encodeURIComponent(r.business_handle), text: r.business }) : (r.business || '–') },
+    { key: 'city', label: t('ct.col_city'), sort: 'city', cell: r => r.city || '–' },
+    { key: 'email', label: t('ct.col_email'), hidden: true, cell: r => r.email ? h('a', { href: 'mailto:' + r.email, text: r.email }) : r.email_hidden ? h('span', { class: 'hint', i18n: 'ct.email_hidden' }) : '–' },
     // the column's key stays `groups`: members' saved column choices (shown, order, width) name it
-    { key: 'groups', label: t('ct.col_lists'), cell: r => listsOf(r).length ? h('span', { class: 'pills' }, listsOf(r).map(g => h('a', { class: 'pill small listpill', href: listHref(g), text: g.name }))) : '—' },
-    { key: 'how_met', label: t('ct.col_how_met'), hidden: true, cell: r => r.how_met || ((r.met || []).length ? r.met.map(m => m.kind === 'event' ? titleOf(m) || t('notes.an_event') : m.title).join(', ') : '—') },
-    { key: 'phone', label: t('ct.col_phone'), hidden: true, cell: r => r.phone || '—' },
-    { key: 'added', label: t('ct.col_added'), hidden: true, sort: 'added', dir: 'desc', cell: r => r.added ? dayOf(r.added) : '—' }];
+    { key: 'groups', label: t('ct.col_lists'), cell: r => listsOf(r).length ? listsOf(r).map((g, i) => [i ? ', ' : '', h('a', { class: 'listpill', href: listHref(g), text: g.name })]) : '–' },
+    { key: 'how_met', label: t('ct.col_how_met'), hidden: true, cell: r => r.how_met || ((r.met || []).length ? r.met.map(m => m.kind === 'event' ? titleOf(m) || t('notes.an_event') : m.title).join(', ') : '–') },
+    { key: 'phone', label: t('ct.col_phone'), hidden: true, cell: r => r.phone || '–' },
+    { key: 'added', label: t('ct.col_added'), hidden: true, sort: 'added', dir: 'desc', cell: r => r.added ? dayOf(r.added) : '–' }];
   // The bar's actions. Lists take all three kinds (7c PR 3); invites reach members in the app and your own contacts by
   // email, so a contact needs an address; boards are for members only, and each person has to accept.
   // Invite to an event and Invite to a board join once their lookups answer (undefined until then), and only if there's
@@ -5130,55 +5039,121 @@ async function contactsView(kindArg) {
     if (table) table.bulkChanged();
   };
   setBulk();
+  // The filter. How many of the member's picks are left out of the address: all but one kind, which has its own
+  // (#/contacts/on_app). Opening such an address is that pick and nothing else; #/contacts by itself has what was picked
+  // here before, unless that was only the kind an address had asked for.
+  const onlyKind = f => Object.keys(f).length === 1 && (f.kind || []).length === 1 ? f.kind[0] : null;
+  const wanted = KINDS.includes(kindArg) ? kindArg : null, of = key => d => ((d.choices || {})[key] || []).map(c => ({ value: c.value, label: c.value, count: c.whole }));
+  const everybody = d => (d.choices || {}).all;
+  const picker = pickFilter({
+    chips: [{ key: 'all', label: t('ct.chip_all'), picks: {}, count: everybody },
+      { key: 'connected', label: t('ct.chip_connected'), picks: { kind: ['connected'] }, count: d => (of('kind')(d).find(c => c.value === 'connected') || {}).count }],
+    heads: [
+      { key: 'kind', label: t('ct.f_linked'), say: v => t('ct.chip_' + v), choices: d => of('kind')(d).map(c => ({ ...c, label: t('ct.chip_' + c.value) })) },
+      { key: 'city', label: t('ct.f_city'), loose: true, choices: of('city') },
+      { key: 'role', label: t('ct.f_role'), loose: true, choices: of('role') },
+      { key: 'list', label: t('ct.f_list'), choices: d => ((d.choices || {}).list || []).map(c => ({ value: c.value, label: c.name, count: c.whole })) },
+      // events where you could already see who went (ticket 09)
+      { key: 'attended', label: t('ct.f_attended'), choices: d => ((d.choices || {}).attended || []).filter(titleOf).map(c => ({ value: c.value, label: titleOf(c) + ' · ' + formatDate(c.starts_at, c.timezone), count: c.whole })) }],
+    total: everybody,
+    link: () => h('p', { class: 'pickmore' }, h('a', { class: 'dt-filterlink', href: '#/contacts/blocked', i18n: 'block.list' }))
+  });
   table = dataTable({
-    id: 'contacts', user: uid,
-    statuses: [{ key: 'all', label: t('ct.chip_all') }, ...KINDS.map(k => ({ key: k, label: t('ct.chip_' + k) }))],
-    status: KINDS.includes(kindArg) ? kindArg : 'all',
-    filters: [
-      { key: 'city', label: t('ct.f_city'), options: d => ((d.facets || {}).cities || []).map(c => [c, c]) },
-      { key: 'list', label: t('ct.f_list'), options: d => listsOf(d.facets || {}).map(g => [g.id, g.name]) },
-      // ticket 09: roles from profiles, business links and your own contacts; events where you could already see who went
-      { key: 'role', label: t('ct.f_role'), options: d => ((d.facets || {}).roles || []).map(r => [r, r]) },
-      { key: 'attended', label: t('ct.f_attended'), options: d => ((d.facets || {}).attended || []).filter(titleOf).map(e => [e.id, titleOf(e) + ' · ' + formatDate(e.starts_at, e.timezone)]) }],
-    searchLabel: t('contacts.search_ph'),
+    id: 'contacts', user: uid, picker,
+    // an address that asks for a kind shows that kind, so words typed before don't stand in its way
+    startFilters: (kept, s) => { if (wanted && onlyKind(kept) !== wanted) s.q = ''; return wanted ? { kind: [wanted] } : onlyKind(kept) ? {} : kept; },
+    searchLabel: t('contacts.search_ph'), colsLabel: t('ct.columns'), colsNote: t('ct.name_stays'),
     columns, sort: { key: 'name', dir: 'asc' }, reorder: true, resize: true,
     rowName: r => r.name,
-    fetch: async s => {
-      const { data, error } = await rpcTry('my_contacts_table', { p_kind: s.status, p_q: s.q || null, p_filters: s.filters, p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
-      return error ? null : data;
+    fetch: async (s, still) => {
+      const r = await read(x => sb.rpc('my_contacts_table', { p_kind: 'all', p_q: s.q || null, p_filters: { ...s.filters, choices: true }, p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset }).abortSignal(x),
+        null, () => still() && mine());
+      return r.state === 'answered' && mine() ? r.data : null;
     },
-    loadPrefs: async () => { const { data } = await sb.rpc('my_table_prefs', { p_table: 'contacts' }); return data; },
+    loadPrefs: async () => (await read(s => sb.rpc('my_table_prefs', { p_table: 'contacts' }).abortSignal(s), null, mine)).data,
     savePrefs: p => { sb.rpc('set_table_prefs', { p_table: 'contacts', p_prefs: p }).then(() => {}, () => {}); },
-    phone: r => h('span', { class: 'ct-side' }, kindCell(r.kind, noLonger(r)), h('span', { class: 'hint', text: r.city || '' })),
     bulk,
-    empty: s => s.q || Object.keys(s.filters || {}).length ? t('contacts.none_match') : t(s.status === 'all' ? 'contacts.empty' : 'ct.empty_' + s.status),
-    filterLink: h('a', { class: 'dt-filterlink', href: '#/contacts/blocked', i18n: 'block.list' }),
+    empty: () => t('contacts.none_match'), phoneShows: ['name', 'role', 'city'],
+    found: (count, q) => t('ct.found', { count, words: q }),
+    noneFound: (q, clear) => h('div', { class: 'ct-nonefound' }, h('b', { text: t('ct.none_found', { words: q }) }), h('p', { i18n: 'ct.none_found_body' }),
+      h('div', { class: 'btns' }, h('a', { class: 'btn small ghost', href: '#/search/' + encodeURIComponent(q), i18n: 'ct.search_all' }), h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.clear', onclick: clear }))),
+    // truly nobody: no words searched for, nothing picked
+    none: () => { const s = table && table.state; return !s || s.q || Object.keys(s.filters).length ? null : h('div', { class: 'ct-nobody' }, h('p', {}, h('strong', { i18n: 'ct.nobody' })), h('p', { i18n: 'ct.nobody_body' }),
+      h('a', { class: 'btn', href: '#/person/new', i18n: 'offline.add_short' }), peopleScope('')); },   // the switch goes under it, as the words come first
+    failed: retry => couldnt(retry),
     onData: () => {
       const s = table && table.state; if (!s) return;
-      const want = '#/contacts' + (s.status && s.status !== 'all' ? '/' + s.status : '');
-      nav.address(want);   // never once the member has moved on
-      if (s.q !== lastQ) { lastQ = s.q; findOthers(s.q); }
+      const only = onlyKind(s.filters);
+      nav.address('#/contacts' + (only ? '/' + only : ''));   // never once the member has moved on
     }
   });
-  page(h('section', { class: 'card pinned contacts7c' },
-    ...contactsHead(''), peopleScope(''),
-    ...waiting,
-    table, others));
+  page(h('section', { class: 'card pinned contacts7c' }, ...peopleHead(), peopleScope(''), waiting.box, table));
   eventsAsk.then(x => x, () => null).then(x => { events = x; setBulk(); });
   boardsAsk.then(x => x, () => null).then(x => { modBoards = x; setBulk(); });
 }
 
+// Couldn't be read: a line, and Try again
+const couldnt = retry => h('div', { class: 'searchbox couldnt', role: 'alert' }, h('strong', { i18n: 'search.failed' }), h('p', { i18n: 'search.failed_body' }),
+  h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: retry }));
+
+// A contact's picture with how you're linked: a pink link (connected), a white one with a gap (on the app), or a dashed
+// ring (not on the app). Said in words for a screen reader, and on a computer when the pointer rests on it.
+function marked(r) {
+  const off = r.kind === 'not_on_app', says = noLonger(r) ? t('ct.kind_no_longer') : r.kind === 'on_app' ? t('ct.mark_on_app') : t('ct.kind_' + r.kind);
+  const pic = badged(avatar(off ? { name: r.name } : r), off ? null : r.kind === 'connected' ? 'link' : 'onapp');
+  pic.classList.add('mark-' + r.kind); pic.title = says; pic.append(h('span', { class: 'sr', text: says }));
+  return pic;
+}
+
+// How long ago, short: 5m, 3h, 1d; after a month, the day
+function ago(at) {
+  const min = Math.max(1, Math.floor((Date.now() - new Date(at)) / 6e4)), [n, unit] = min < 60 ? [min, 'minute'] : min < 1440 ? [Math.floor(min / 60), 'hour'] : [Math.floor(min / 1440), 'day'];
+  return unit === 'day' && n > 30 ? dayMonth(at) : new Intl.NumberFormat(locale(), { style: 'unit', unit, unitDisplay: locale() === 'en' ? 'narrow' : 'short' }).format(n);
+}
+
+// Waiting for you, over the list: people who asked to connect (with their message, ticket 16) and introductions. Either
+// that can't be read says so, with Try again, beside the one that could. table: the list under it, read again after an answer.
+// Resolves once both have answered: { box, requests() (how many the member may still send today) }.
+async function waitingBox(nav, table) {
+  const label = h('h2', { class: 'lbl', tabindex: '-1' }), body = h('ul', { class: 'plain' }), foot = h('div', { class: 'waitfoot' });
+  const box = h('section', { class: 'waitbox' }, label, body, foot), mine = sameMember();
+  let requests = null, bad = false;
+  const count = () => {
+    const rows = [...body.children], n = rows.filter(x => !x.dataset.done).length;
+    label.textContent = t('ct.waiting') + (n ? ' · ' + n : '');
+    foot.replaceChildren(...(bad ? [couldnt(again)] : []));
+    box.hidden = !rows.length && !bad;
+  };
+  const introRow = (i, blocked) => {
+    const li = h('li', { class: 'withpic introrow' }, avatar(i.other), h('div', {},
+      h('p', { class: 'waitsay' }, h('strong', {}, t('net.x_introduced_you_to', { name: i.by && i.by.id ? fullName(i.by) : t('net.former_member') }) + (locale() === 'ja' ? '' : ' '), h('a', { href: memberHref(i.other), text: fullName(i.other) }))),
+      i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null, introActs(i, blocked, () => { li.dataset.done = '1'; count(); })));
+    return li;
+  };
+  const fill = async () => {
+    const [reqs, intros, blocks] = await Promise.all([requestsForMe(), read(s => sb.rpc('intros_for_me').abortSignal(s), SOON, mine), blocksSoon()]);
+    if (!mine()) return;
+    bad = !!(reqs.error || intros.error); requests = reqs.requests || requests;
+    body.replaceChildren(...(reqs.received || []).filter(p => p && (p.handle || p.id)).map(p => requestRow(nav, p, table, count)),
+      ...(intros.data || []).map(i => introRow(i, blocks && blocks.has(i.other.id))));
+    count();
+  };
+  const again = once(async () => { await fill(); land(bad ? foot.querySelector('button') : box.hidden ? firstIn(table()) : label); });
+  await fill();
+  return { box, requests: () => requests };
+}
+
 // A request waiting for you: Accept and Not now, with what each does. If it has gone by the time you press Accept (they
 // took it back, or it ran out), the row says so and offers to ask them instead. In place (review-fixes 23): an answered
-// request goes, with its heading once it was the last, and the table (table()) reads again. The focus goes on to the
-// next request, else the one before, else what comes after the list.
-function requestRow(nav, p, table) {
+// request goes, with the box once it was the last, and the table (table()) reads again. The focus goes on to the next
+// one waiting, else the one before, else what comes after the box. changed(): the box counts again.
+function requestRow(nav, p, table, changed) {
   const name = callName(p);
   const drop = li => {
-    const list = li.closest('ul'), near = li.nextElementSibling || li.previousElementSibling, box = list && list.parentNode;
+    const near = li.nextElementSibling || li.previousElementSibling, box = li.closest('.waitbox');
     let to = near && firstIn(near);
-    for (let x = box && box.nextElementSibling; !to && x; x = x.nextElementSibling) to = firstIn(x);
-    li.remove(); if (list && !list.children.length && box) box.remove();
+    li.remove(); changed();
+    for (let x = box; !to && x; x = x.nextElementSibling) to = x.hidden ? null : firstIn(x);
     land(to);
     focusAfter(nav, again(), () => firstIn(table()));   // the table draws its own buttons afresh
   };
@@ -5193,6 +5168,7 @@ function requestRow(nav, p, table) {
       if (got === 'connected') drop(li);
       if (got === 'unavailable') { const no = unavailableBox(name); say.replaceWith(no); ask.remove(); land(no); }
       if (got === 'sent') { const sent = sentSay(name); say.replaceWith(sent); ask.remove(); land(sent); again(); } } });
+    li.dataset.done = '1'; changed();
     acts.replaceChildren(say, ask); land(say); again();
   };
   const press = run => async e => {
@@ -5200,7 +5176,7 @@ function requestRow(nav, p, table) {
     btns.forEach(b => { b.disabled = true; });
     const got = await run();
     if (got === 'gone') return gone(li);
-    if (got === 'away') { const say = sayBox(t('ask.away'), null, { cls: 'grey', live: true }); acts.replaceChildren(say); land(say); return again(); }
+    if (got === 'away') { const say = sayBox(t('ask.away'), null, { cls: 'grey', live: true }); li.dataset.done = '1'; changed(); acts.replaceChildren(say); land(say); return again(); }
     if (got === 'already') sayConnected(name);
     if (!got) { btns.forEach(x => { x.disabled = false; }); return land(b); }
     drop(li);
@@ -5208,11 +5184,12 @@ function requestRow(nav, p, table) {
   const accept = () => acceptAsk(p.connection_id, p.id);
   const notNow = () => notNowAsk(p.connection_id);
   const acts = h('div', { class: 'reqacts' }, h('div', { class: 'btns' },
-      h('button', { type: 'button', class: 'btn small', i18n: 'contacts.accept', onclick: press(accept) }),
-      h('button', { type: 'button', class: 'btn small ghost', i18n: 'ask.not_now', onclick: press(notNow) })),
-    h('p', { class: 'hint', i18n: 'ask.both_see' }), h('p', { class: 'hint', text: t('ask.not_told', { name }) }));
-  return h('li', { class: 'result withpic reqrow' }, avatar(p), h('div', {},
-    h('a', { href: memberHref(p) }, h('strong', { text: p.name || fullName(p) })), p.handle ? [' ', h('span', { class: 'hint', text: '@' + p.handle })] : null,
+      h('button', { type: 'button', class: 'btn small ghost', i18n: 'contacts.accept', onclick: press(accept) }),
+      h('button', { type: 'button', class: 'btn small ghost', i18n: 'ask.not_now', onclick: press(notNow) })));
+  const about = [p.roles, p.city, p.sent_at ? ago(p.sent_at) : null].filter(Boolean).join(' · ');
+  return h('li', { class: 'withpic reqrow' }, avatar(p), h('div', {},
+    h('p', { class: 'waitsay' }, h('strong', {}, withNode('ct.wants', 'name', h('a', { href: memberHref(p), text: p.name || fullName(p) })))),
+    about ? h('p', { class: 'hint', text: about }) : null,
     p.message ? h('div', { class: 'reqmsg', text: '“' + p.message + '”' }) : null, acts));
 }
 
@@ -5321,16 +5298,16 @@ function directoryView(waiting, requests0, ready) {
       return error || !data ? null : data;
     },
     // a database without directory_table says so, rather than looking like a dropped connection
-    failed: retry => h('div', { role: 'alert' }, h('p', { class: 'typed', i18n: notYet ? 'dir.not_ready' : 'common.error' }),
+    failed: retry => !notYet ? couldnt(retry) : h('div', { role: 'alert' }, h('p', { class: 'typed', i18n: 'dir.not_ready' }),
       h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: retry })),
     // only the requests line, never the address: the directory is only ever drawn at #/contacts/everyone, and a load
     // that lands after the member has left must leave the page they're on alone
     onData: d => { if (table.isConnected && d && d.requests) showLeft(d.requests); }
   });
-  const head = contactsHead('');
-  head[head.length - 1] = h('p', { class: 'hint' }, t('dir.intro') + ' ', h('a', { href: '#/profile', i18n: 'dir.your_listing' }));
+  const head = peopleHead();
+  const intro = h('p', { class: 'hint' }, t('dir.intro') + ' ', h('a', { href: '#/profile', i18n: 'dir.your_listing' }));
   if (ready) ready(table);
-  page(h('section', { class: 'card pinned contacts7c directory' }, ...head, peopleScope('everyone'), ...waiting, leftLine, table));
+  page(h('section', { class: 'card pinned contacts7c directory' }, ...head, intro, peopleScope('everyone'), waiting, leftLine, table));
   track('directory_open');
 }
 
@@ -7843,7 +7820,7 @@ const appAdmin = () => isAdmin;   // businessView has its own isAdmin (admin of 
 const decodeOr = s => { try { return s ? decodeURIComponent(s) : null; } catch (e) { return null; } };
 const isEventId = id => /^[0-9a-f-]{36}$/i.test(id || '');
 const ROUTES = [
-  // Contacts and its views (8 Dec): People (with a status: connected, on_app, not_on_app), Businesses, Lists, Web, Birthdays
+  // Contacts and its views (8 Dec): People (with a status: connected, on_app, not_on_app), Businesses, Lists
   { path: 'contacts/list/:id?', view: p => listPageView(p.id) },
   { path: 'contacts/lists/of/:owner?', view: p => listsTableView(false, p.owner) },   // one business's lists (its dashboard)
   { path: 'contacts/lists', view: () => listsTableView() },
@@ -7857,7 +7834,7 @@ const ROUTES = [
   { path: 'contacts/businesses/:sub?', view: p => businessesView(p.sub) },
   { path: 'contacts/web/:sub?', view: () => location.replace('#/contacts') },   // the Web view is hidden for now (dec-design 01)
   { path: 'contacts/blocked/:sub?', view: p => blockedView(p.sub) },
-  { path: 'contacts/dates/:sub?', view: p => contactDatesView(p.sub) },
+  { path: 'contacts/dates/:sub?', view: () => location.replace('#/contacts') },   // Birthdays was a tab until new-look 105
   { path: 'contacts/:status?', view: p => contactsView(p.status) },
   // 8 Dec: Lists and Businesses are views of Contacts; old links (a business's lists, Following, Yours) land on them
   { path: 'groups/:owner?/:id?', view: p => location.replace(p.id ? '#/contacts/list/' + p.id : '#/contacts/lists') },
@@ -7957,11 +7934,11 @@ const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions
   rpc: askFirst(adminAwake, rpcTwice) };
 function rpcWithin(fn, args, signal) { return sb.rpc(fn, args).abortSignal(signal); }   // for db.js's read and sendSame, which end a slow try
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20270101171601'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20270101184945'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20270101171601'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20270101184945'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
-  areports: { load: () => import('./areports.js?v=20270101171601'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
+  areports: { load: () => import('./areports.js?v=20270101184945'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
     here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {
@@ -8067,7 +8044,7 @@ async function render() {
   if (closed && session) letGoClosed();   // closed while the app was still opening
   listening = true;
   sb.auth.onAuthStateChange(async (event, s) => {
-    if (session && !(s && s.user.id === session.user.id)) { memberLeft(); notHeld(); }
+    if (session && !(s && s.user.id === session.user.id)) { memberLeft(); notHeld(); cameFrom = ''; }   // what they searched for isn't the next one's way back
     if (event === 'TOKEN_REFRESHED') { session = s; return; }
     if (event === 'SIGNED_OUT') { dropSearches(); dropSignedInPendingCard(); }   // an expired session, another tab: a card kept signed out stays
     const was = !!session; session = s;
@@ -8085,7 +8062,8 @@ async function render() {
     if (!stays && leaveGuard && leaveGuard() && !confirm(t('edit.leave'))) { history.replaceState(null, '', lastHash || '#/'); return; }
     const leftCard = lastHash.startsWith('#/scan/');   // no profile yet: from the card to the profile form, and back
     if (!stays) leaveGuard = null;
-    if (!lastHash.startsWith('#/m/')) cameFrom = lastHash;
+    const from = e.oldURL ? new URL(e.oldURL).hash : lastHash;   // with the words typed since the search page opened
+    if (!from.startsWith('#/m/')) cameFrom = from;
     lastHash = location.hash;
     if (!SHOWS.test(location.hash)) { document.body.classList.remove('showing'); keepAwake(false); }
     if ((session && me) || !session || held || leftCard || onCard()) render();   // signed out: help pages and sign-in

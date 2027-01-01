@@ -112,7 +112,7 @@ with sync_playwright() as p:
     if PHONE:
         check('(phone: the lists column is a desktop column)', True)
     else:
-        pill = pg.locator(f'.dt[data-table="contacts"] a.pill[href="#/contacts/list/{G1}"]').first
+        pill = pg.locator(f'.dt[data-table="contacts"] a.listpill[href="#/contacts/list/{G1}"]').first
         check('a list pill is a link to the list', pill.count() == 1 and pill.inner_text() == 'Showcase regulars')
         pill.click(); pg.wait_for_timeout(1000)
         check('the pill opens the list', pg.evaluate('location.hash') == f'#/contacts/list/{G1}' and pg.locator('main h1').inner_text() == 'Showcase regulars')
@@ -160,8 +160,7 @@ with sync_playwright() as p:
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(1200)
     check('deleted', rpcs(pg, 'list_drop') == [{'p_id': G1}], rpcs(pg, 'list_drop'))
     gt = [' '.join(x.split()) for x in pg.locator('.dt[data-table="lists"] [data-id]').all_inner_texts()]
-    bar = ' '.join(pg.locator('main .seg.views .segbtn[data-view="lists"]').inner_text().split())
-    check('back on the Lists table, without it, count down', pg.evaluate('location.hash') == '#/contacts/lists' and len(gt) == 2 and not any('Showcase' in x for x in gt) and bar == 'Lists 2', [gt, bar])
+    check('back on the Lists table, without it', pg.evaluate('location.hash') == '#/contacts/lists' and len(gt) == 2 and not any('Showcase' in x for x in gt), gt)
     ctx.close()
 
     # 5b. Deleting a business list says nobody leaves anyone's contacts

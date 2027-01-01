@@ -219,15 +219,9 @@ with sync_playwright() as p:
     m = mock(requests={'used': 20, 'resets_at': RESETS})
     m['tables']['introductions'] = [{'id': 'i1', 'introducer': BEA['id'], 'person_a': 'u1', 'person_b': ANA['id'], 'note': 'You two should talk'}]
     ctx, pg = open_page(b, m, '#/contacts')
-    pg.locator('main li.result', has_text='Ana Diaz').locator('button', has_text='Connect').click(); pg.wait_for_timeout(700)
+    pg.locator('main .introrow', has_text='Ana Diaz').locator('button', has_text='Connect').click(); pg.wait_for_timeout(700)
     check('an introduction: the same explanation', pg.locator('dialog.reqlimitdlg').count() == 1 and not pg.locator('p.flash.bad').count(), pg.locator('dialog').all_inner_texts())
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
-    m2 = mock(requests={'used': 20, 'resets_at': RESETS}); m2['rpc']['find_member'] = [ANA]
-    ctx.close()
-    ctx, pg = open_page(b, m2, '#/contacts')
-    pg.fill('.dt[data-table="contacts"] .dt-search', 'ana'); pg.wait_for_timeout(1200)
-    pg.locator('.found button', has_text='Connect').first.click(); pg.wait_for_timeout(700)
-    check('the old search\'s Connect: the same explanation', pg.locator('dialog.reqlimitdlg').count() == 1 and not pg.locator('p.flash.bad').count(), pg.locator('dialog').all_inner_texts())
     ctx.close()
 
     # 6. An older database without my_requests (PGRST202): today's list still shows (no message), nothing breaks
@@ -237,10 +231,10 @@ with sync_playwright() as p:
           and NOTE not in pg.locator('.reqrow').inner_text(), pg.locator('.reqrow').all_inner_texts())
     check('without my_requests: asked once, no retry', len(rpcs(pg, 'my_requests')) == 1, rpcs(pg, 'my_requests'))
     ctx.close()
-    # any other failure is tried again, then shows the error; it never falls back to the list without messages
+    # any other failure is tried again, then says so; it never falls back to the list without messages
     ctx, pg = open_page(b, mock(), '#/contacts', 'main', 'window.__rpcFailIf=(fn)=>fn==="my_requests";')
     pg.wait_for_timeout(1800)
-    check('a failed my_requests is tried twice, then the error shows', len(rpcs(pg, 'my_requests')) == 2 and pg.locator('p.flash.bad').count() == 1, [rpcs(pg, 'my_requests'), lastflash(pg)])
+    check('a failed my_requests is tried twice, then the box says so, with Try again', len(rpcs(pg, 'my_requests')) == 2 and pg.locator('.waitbox .couldnt button').count() == 1, [rpcs(pg, 'my_requests'), pg.locator('main').inner_text()[:300]])
     check('and no request list without messages is drawn', pg.locator('.reqrow').count() == 0)
     ctx.close()
     # the first failure only: the retry finds it

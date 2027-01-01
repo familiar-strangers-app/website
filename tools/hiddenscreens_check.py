@@ -243,9 +243,9 @@ with sync_playwright() as p:
             cell = cell.first.inner_text() if cell.count() else None
             check(f'contacts, {role}: How you met says ' + ('the event' if sees else 'An event, never its name'),
                   cell == (f'{SECRET}, Open night' if sees else 'An event, Open night'), cell)
-        chip = pg.locator('.dt-filter[data-filter="attended"]'); chip.click(); pg.wait_for_timeout(300)
-        opts = [' '.join(o.split()) for o in pg.locator('.dt-menu button:visible').all_inner_texts()]
-        check(f'contacts, {role}: Events attended ' + ('offers it' if sees else 'leaves it out'), len(opts) == (3 if sees else 2)
+        pg.locator('.dt-pickbtn').click(); pg.wait_for_timeout(300)
+        opts = [' '.join(o.split()) for o in pg.locator('.pickpart[aria-label="Events attended"] .pickrow').all_inner_texts()]
+        check(f'contacts, {role}: Events attended ' + ('offers it' if sees else 'leaves it out'), len(opts) == (2 if sees else 1)
               and any(SECRET in o for o in opts) == sees and any('Open night' in o for o in opts), opts)
         check(f'contacts, {role}: ' + ('its name is there' if sees else 'its name nowhere, no link to it'),
               sees or (SECRET not in pg.content() and pg.locator(f'a[href*="{EH}"]').count() == 0), text(pg)[:300])
@@ -258,11 +258,11 @@ with sync_playwright() as p:
               and d['row']['on'] == want['on'], d)
         check(f'contacts, {role}: no page errors', not pe, pe); ctx.close()
     # an answer that still lists the nameless event (search_v2 has no stand-in in the stub, so the test gives its answers)
-    ctx, pg, pe = open_at(mock('notgoing', rpc={'my_contacts_table': {'counts': {'all': 0}, 'total': 0, 'rows': [], 'facets': {'attended': [
-        {'id': EH, 'title': None, 'translations': None, 'starts_at': None, 'timezone': None}, {'id': EM, 'title': 'Open night', 'translations': {}, 'starts_at': iso(day), 'timezone': 'UTC'}]}}}), '/app/#/contacts')
-    pg.locator('.dt-filter[data-filter="attended"]').click(); pg.wait_for_timeout(300)
-    opts = pg.locator('.dt-menu button:visible').all_inner_texts()
-    check('contacts, an attended event with no name: skipped', len(opts) == 2 and 'Open night' in opts[1], opts)
+    ctx, pg, pe = open_at(mock('notgoing', rpc={'my_contacts_table': {'counts': {'all': 1}, 'total': 1, 'rows': [{'id': EM, 'kind': 'not_on_app', 'name': 'Kai Friend'}], 'facets': {}, 'choices': {'all': 1, 'attended': [
+        {'value': EH, 'title': None, 'translations': None, 'starts_at': None, 'timezone': None, 'count': 1, 'whole': 1}, {'value': EM, 'title': 'Open night', 'translations': {}, 'starts_at': iso(day), 'timezone': 'UTC', 'count': 1, 'whole': 1}]}}}), '/app/#/contacts')
+    pg.locator('.dt-pickbtn').click(); pg.wait_for_timeout(300)
+    opts = pg.locator('.pickpart[aria-label="Events attended"] .pickrow').all_inner_texts()
+    check('contacts, an attended event with no name: skipped', len(opts) == 1 and 'Open night' in opts[0], opts)
     check('contacts, an attended event with no name: no page errors', not pe, pe); ctx.close()
 
     zero = {k: 0 for k in ('people', 'businesses', 'events', 'boards', 'notes', 'help')}

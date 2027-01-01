@@ -2,10 +2,9 @@
 #  - no lists: "You haven't made any lists yet" beside a New list button
 #  - the table: every list you can use, personal and business, with Name, Owner ("Just me" or the business), People
 #    and Last invited (ticket 09; its dates are checked in peoplefilters_check.py)
-#  - + New list beside + Add someone (People and Lists); an app dialog, never a browser pop-up
+#  - + New list beside + Add someone; an app dialog, never a browser pop-up
 #  - no business: name only, never asked whose it is; a business: asked after naming, "Just me" first and chosen
-#  - the new list shows in the table and the Lists count goes up straight away; the count is a count query and the
-#    bar still works if it fails
+#  - the new list shows in the table straight away
 #  - nothing offers to change a list's owner
 #  - Escape or Cancel while a list is saving does nothing: it's made, and the table shows it
 #  - Last invited: a dash when never invited; blank when the database doesn't say yet (before its update is live)
@@ -47,7 +46,6 @@ def open_page(b, m, hsh, init=''):
     return ctx, pg
 rpcs = lambda pg, fn: [r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
 nowide = lambda pg: pg.evaluate('document.documentElement.scrollWidth') <= W + 1
-bar = lambda pg: ' '.join(pg.locator('main .seg.views .segbtn[data-view="lists"]').inner_text().split())
 rowtext = lambda pg: [' '.join(x.split()) for x in pg.locator('.dt[data-table="lists"] [data-id]').all_inner_texts()]
 dlg = lambda pg: pg.locator('dialog.newlist[open]')
 
@@ -61,7 +59,6 @@ with sync_playwright() as p:
     empty = pg.locator('main .listsempty')
     check('a New list button beside it', empty.locator('button', has_text='New list').count() == 1)
     check('no table while there are no lists', pg.locator('.dt[data-table="lists"]').count() == 0)
-    check('bar says Lists 0', bar(pg) == 'Lists 0', bar(pg))
     check('the old "Lists for" picker is gone from the view', 'Lists for' not in main and pg.locator('main select').count() == 0)
     empty.locator('button', has_text='New list').click(); pg.wait_for_timeout(300)
     check('an app dialog opens, asking for a name', dlg(pg).count() == 1 and dlg(pg).locator('input[type=text]').count() == 1)
@@ -73,7 +70,6 @@ with sync_playwright() as p:
     check('saved as a personal list', rpcs(pg, 'list_save') == [{'p_id': None, 'p_name': 'Book club', 'p_business': None}], rpcs(pg, 'list_save'))
     check('dialog closed', pg.locator('dialog.newlist').count() == 0)
     check('the new list is in the table, owned by Just me', any(r.startswith('Book club') and 'Just me' in r for r in rowtext(pg)), rowtext(pg))
-    check('bar says Lists 1', bar(pg) == 'Lists 1', bar(pg))
     check('fits the screen', nowide(pg))
     ctx.close()
 
@@ -88,7 +84,6 @@ with sync_playwright() as p:
         check('columns: Name, Owner, People, Last invited', heads == ['Name', 'Owner', 'People', 'Last invited'], heads)
     else:
         check('phone: a person count on each row', '12 people' in rows[2] and '1 person' in rows[0], rows)
-    check('bar says Lists 3', bar(pg) == 'Lists 3', bar(pg))
     acts = [' '.join(x.split()) for x in pg.locator('.pagehead .actions > *').all_inner_texts()]
     check('+ Add someone and + New list in the head', acts == ['Add someone', 'New list'], acts)
     pg.locator('.dt-search').fill('north'); pg.wait_for_timeout(700)
@@ -114,7 +109,6 @@ with sync_playwright() as p:
     check('saved for the business', rpcs(pg, 'list_save') == [{'p_id': None, 'p_name': 'Label friends', 'p_business': BIZ}], rpcs(pg, 'list_save'))
     rows = rowtext(pg)
     check('the new list shows with the business as owner', any(r.startswith('Label friends') and 'Northside Records' in r for r in rows), rows)
-    check('bar says Lists 4', bar(pg) == 'Lists 4', bar(pg))
     check('fits the screen', nowide(pg))
     ctx.close()
 
@@ -147,21 +141,13 @@ with sync_playwright() as p:
     ctx.close()
 
     # 4. From People: + New list beside + Add someone, and the count goes up without leaving
-    ctx, pg = open_page(b, mock(biz=False), '#/contacts')
+    ctx, pg = open_page(b, mock(biz=False), '#/contacts/lists')
     acts = [' '.join(x.split()) for x in pg.locator('.pagehead .actions > *').all_inner_texts()]
-    check('People: + Add someone and + New list', acts == ['Add someone', 'New list'], acts)
-    check('People: bar says Lists 2', bar(pg) == 'Lists 2', bar(pg))
+    check('Lists: + Add someone and + New list', acts == ['Add someone', 'New list'], acts)
     pg.locator('.pagehead button', has_text='New list').click(); pg.wait_for_timeout(300)
     dlg(pg).locator('input[type=text]').fill('Radio people'); dlg(pg).locator('input[type=text]').press('Enter'); pg.wait_for_timeout(900)
     check('Enter makes it (no business, so no second step)', rpcs(pg, 'list_save') == [{'p_id': None, 'p_name': 'Radio people', 'p_business': None}], rpcs(pg, 'list_save'))
-    check('still on People, bar says Lists 3', pg.evaluate('location.hash') == '#/contacts' and bar(pg) == 'Lists 3', [pg.evaluate('location.hash'), bar(pg)])
-    ctx.close()
-
-    # 5. The count is a count query; if it fails the bar still works
-    ctx, pg = open_page(b, mock(), '#/contacts', 'window.__countFail = true;')
-    check('count failed: bar still shows Lists, with no number', bar(pg) == 'Lists', bar(pg))
-    pg.click('main .seg.views .segbtn[data-view="lists"]'); pg.wait_for_timeout(900)
-    check('count failed: Lists still opens the table', pg.evaluate('location.hash') == '#/contacts/lists' and len(rowtext(pg)) == 3, rowtext(pg))
+    check('and the table has it', pg.evaluate('location.hash') == '#/contacts/lists' and any('Radio people' in x for x in rowtext(pg)), rowtext(pg))
     ctx.close()
 
     # 6. The old list screen's address for a list lands on that list's page (ticket 07)

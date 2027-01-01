@@ -32,7 +32,7 @@ def mock(session=True, lang='en', rows=None):
             'tables':{'profiles':[dict(me, locale=lang)],'profile_private':[],'work_emails':[],'businesses':[],'business_members':[],'help_articles':rows if rows is not None else arts},
             'rpc':{'am_i_admin':False,'my_signup':None,'search_all':{'people':[],'conversations':[],'events':[],'businesses':[]}}}
 # The rows that are true today, by heading. A ticket that builds one of the others adds it here and in docs/app/icons.js
-ICON_ROWS = {'people': 'connected follow new', 'menu': 'menu profile inbox contacts businesses events boards help settings sound_on sound_off',
+ICON_ROWS = {'people': 'connected on_app follow new', 'menu': 'menu profile inbox contacts businesses events boards help settings sound_on sound_off',
              'press': 'sax add edit share filter more save listen close', 'signs': 'place tick pinned info right down'}
 ICON_KEYS = ' '.join(ICON_ROWS.values()).split()
 words = lambda loc: json.load(open(f'docs/app/i18n/{loc}.json'))
