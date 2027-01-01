@@ -254,6 +254,15 @@ with sync_playwright() as p:
     for n in (ANA, TED): pg.locator(f'.dt [data-id="{n["id"]}"] .dt-tick').check()
     pg.evaluate("window.__rpcSlow = { my_contacts_table: 2500 }"); pg.locator('.dt-chip[data-status="connected"]').click(); pg.wait_for_timeout(200)
     check('a pick unticks everyone at once, before its answer', len(names(pg)) == 7 and unbarred() and pg.locator('.dt-tick:checked').count() == 0 and pg.locator('.dt .picked').count() == 0, pg.locator('.dt-bar').inner_text()); ctx.close()
+    # what was done to them is over: the bar is gone at once, whether the list is then slow or can't be read
+    for how, then in (('is slow', "window.__rpcSlow = { my_contacts_table: 4000 }"), ('can’t be read', FAIL)):
+        ctx, pg = open_page(b, mock())
+        for n in (ANA, TED): pg.locator(f'.dt [data-id="{n["id"]}"] .dt-tick').check()
+        pg.locator('.dt-bar [data-bulk="list"]').click(); pg.wait_for_selector('dialog.picklist[open] .owneropt')
+        pg.locator('dialog.picklist[open] .owneropt', has_text='Venues').first.click(); pg.evaluate(then); pg.click('dialog.picklist[open] button[type="submit"]')
+        if then == FAIL: wait_until(pg, "document.querySelector('.dt-body .couldnt')", 30000)
+        else: pg.wait_for_timeout(700)
+        check(f'put on a list, and the list after it {how}: nobody is selected, and the bar has gone', unbarred() and len(rpcs(pg, 'list_add')) == 1, [pg.locator('.dt-bar').inner_text(), rpcs(pg, 'list_add')]); ctx.close()
     ctx, pg = open_page(b, mock())
     for n in (ANA, TED): pg.locator(f'.dt [data-id="{n["id"]}"] .dt-tick').check()
     typed(pg, 'ana'); check('a search keeps only the ticks of who it shows', '1 selected' in pg.locator('.dt-bar').inner_text(), pg.locator('.dt-bar').inner_text()); ctx.close()

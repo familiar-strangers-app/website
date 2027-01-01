@@ -258,7 +258,7 @@ export function dataTable(o) {
           onclick: async e => { const btn = e.currentTarget; if (btn.dataset.busy) return; btn.dataset.busy = '1'; let r;
             try { r = await b.run(these, list); } finally { delete btn.dataset.busy; }
             if (r === 'cancel') { if (btn.isConnected) btn.focus(); if (barStale) redrawBar(); return; }
-            picked.clear(); load(false); } }, b.label(these.length)) : null; }),
+            untick(); load(false); } }, b.label(these.length)) : null; }),
         h('button', { type: 'button', class: 'btn small ghost dt-clear', i18n: 'table.clear', onclick: () => { picked.clear(); draw(); } })));
   }
 
