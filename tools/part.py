@@ -26,8 +26,9 @@ IN_PARTS = re.compile(r'(?:\*\*|### )Part ' + P + r'(?=[:., ]|$)|- \*\*' + P + r
 IN_BOXES = re.compile(r'(?:\*\*|### )Part ' + P + r'(?![\w])|Part ' + P + r'(?::| \(|$)')
 # what ends a part without starting the next; a bold line is otherwise the part's own
 ENDS = re.compile(r'(?:### |\*\*)?Every part\b|\*\*(?:Statements|Order\b|The order|Replacing a check|What the log part)|Prompts at the Mac')
-# a plain line over boxes that are several parts' or nobody's: "Rule 1 (`CLAUDE.md`), parts 1 and 2"
-SHARED = re.compile(r'### |.*\b(?:[Pp]arts ' + PART + r'|every part\b|nobody.s part\b)')
+# a line over boxes that are several parts' or nobody's: "Rule 1 (`CLAUDE.md`), parts 1 and 2", "**Parts 3a and 3b**",
+# "**Someone under 18** (holds no part)"
+SHARED = re.compile(r'### |\*\*Parts ' + LIST + r'\*\*|\*\*[^*]+\*\* \((?:holds no part|nobody.s part)|(?!\*\*).*\b(?:[Pp]arts ' + PART + r'|every part\b|nobody.s part\b|holds no part\b)')
 NAMES = re.compile(r'\b[Pp]arts? (' + LIST + r')')
 OTHER_TICKET = re.compile(r'(?:\b\d{2,3}[a-z]?|\bticketing \d+)(?:\'s)? $')
 TOP = re.compile(r'Status:|\*\*Screens:\*\*|\*\*Drawings opened:\*\*|\*\*Opened (?:too|again)|\*\*\d{1,2} [A-Z][a-z]{2} 20\d\d, ')
@@ -99,9 +100,13 @@ class Ticket:
             elif ENDS.match(l):
                 cur = None
                 common.append(i)
-            elif shared and l.strip() and not l.startswith(('- ', ' ', '**', '|')) and SHARED.match(l):
+            elif shared and l.strip() and not l.startswith(('- ', ' ', '|')) and SHARED.match(l):
                 cur = [i, i + 1]
                 blocks.append(cur)
+            elif not shared and cur and l.strip() and not self.L[i - 1].strip() and not l.startswith(('- ', ' ', '|', '**', '#')) \
+                    and not re.match(r'\d', l):                # under Parts, a plain paragraph after a part is for the whole ticket
+                cur = None
+                common.append(i)
             elif cur:
                 cur[1] = i + 1
             else:

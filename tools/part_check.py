@@ -8,8 +8,8 @@ python3 tools/part_check.py
   4. "3a" where the ticket has only Part 3 prints Part 3; with no part named, the parts are listed
   5. the second way tickets are written: "- **1a. Name.**" under Parts and "Part 1a:" over its boxes
   6. the other shapes real tickets have: Blocked by under a heading; a bold line inside a part stays that part's;
-     "**Part 3, held: …**"; "1. **Name**" parts; "### Part" and a plain "Every part" over boxes; a part that has only
-     boxes; a plain line over boxes that are two parts' ("Rule 1, parts 1 and 2") or nobody's; later "Opened too" and
+     "**Part 3, held: …**"; "1. **Name**" parts; a plain paragraph after the last part is for every part; "### Part" and a plain "Every part" over boxes; a part that has only
+     boxes; a plain line over boxes that are two parts' ("Rule 1, parts 1 and 2", "**Parts 3 and 4**") or nobody's; later "Opened too" and
      dated lines; "parts 1 to 2" has 1b; "ticketing 24 part 2" is another ticket's; an indented Blocked by line
      that names the part prints with the entry it is under, and its neighbours don't; a capital in the part's name
   7. refused in one line with exit 2: a ticket with no parts, a part it doesn't have, a file that isn't there
@@ -173,6 +173,8 @@ A bench.
 
 **The order:** as numbered.
 
+If it rains, stop. This is for every part.
+
 ## What has to be true
 
 Every part
@@ -197,6 +199,12 @@ Part 3 (held)
 
 Part 5: the heron
 - [ ] It is kept off.
+
+**Parts 3 and 4**
+- [ ] Nothing is built while it is held.
+
+**A child by the water** (holds no part)
+- [ ] Someone watches.
 
 Before anyone swims (nobody's part; the owner ticks it)
 - [ ] The water is tested.
@@ -273,11 +281,11 @@ with tempfile.TemporaryDirectory() as d:
     in_order(o + '\n', ['**Drawings opened:** 1 Jan, by a reader.', '- `Pond`: phone.', '**2 Jan 2027, 09:00 to 09:05 NZDT,** by a reader: `Pond_desktop`.',
                         '**Opened too, 3 Jan,** the newer picture.', '- `Pond-full`.', '**Blocked by:**', '- Part 2 (water): two pull requests.', '  - 2a (the hose): part 1b.',
                         '  - 2b (the pump): ticketing 24 part 3; new-look 104 parts 1a and 3.', '- Part 3 (fish): part 2.', '- Nobody stands in it: parts 1 to 2.',
-                        '## Parts', 'Dig first.', '**Part 2: water.** Fill it.', '**Held (the neighbour).** Not on Sundays.', '**The order:** as numbered.',
+                        '## Parts', 'Dig first.', '**Part 2: water.** Fill it.', '**Held (the neighbour).** Not on Sundays.', '**The order:** as numbered.', 'If it rains, stop. This is for every part.',
                         '## What has to be true', 'Every part', '- [ ] It holds water.', 'Part 2: water', '- [ ] It is full.',
                         '**Held (the neighbour).** None of these on a Sunday.', '- [ ] The hose is coiled.', 'Rule 1, parts 1b and 2', '- [ ] No link is under water.',
-                        "Before anyone swims (nobody's part; the owner ticks it)", '- [ ] The water is tested.'], 'pond 2')
-    for gone in ('How to read', 'Part 1 (digging)', 'Part 4 (a bench)', 'A spade', 'Black', 'Later', 'A bench', 'hole is dug', 'liner is down', 'Fish swim', 'kept off', 'wetter'):
+                        '**A child by the water** (holds no part)', '- [ ] Someone watches.', "Before anyone swims (nobody's part; the owner ticks it)", '- [ ] The water is tested.'], 'pond 2')
+    for gone in ('Nothing is built while', 'How to read', 'Part 1 (digging)', 'Part 4 (a bench)', 'A spade', 'Black', 'Later', 'A bench', 'hole is dug', 'liner is down', 'Fish swim', 'kept off', 'wetter'):
         want(gone not in o, f'pond 2 prints what is not its own: {gone!r}')
     o = got('1B')
     in_order(o + '\n', ['- Part 1b (the liner): part 1.', '- Part 2 (water): two pull requests.', '  - 2a (the hose): part 1b.', '- Nobody stands in it: parts 1 to 2.',
@@ -288,14 +296,14 @@ with tempfile.TemporaryDirectory() as d:
     in_order(o + '\n', ['- Part 1 (digging): nothing.', '- Part 1b (the liner): part 1.', '- Nobody stands in it: parts 1 to 2.', '1. **Digging, the first half.** A spade.', '   Migration: no.', '### Part 1', '- [ ] The hole is dug.'], 'pond 1')
     want('2b (the pump)' not in o and 'Part 2 (water)' not in o and 'No link is under water' not in o, "pond 1: another ticket's part 1a, or parts 1b and 2's boxes, are not its own")
     o = got('3')
-    in_order(o + '\n', ['- Part 3 (fish): part 2.', '**Part 3, held: fish.** Later.', 'Part 3 (held)', '- [ ] Fish swim.'], 'pond 3')
+    in_order(o + '\n', ['- Part 3 (fish): part 2.', '**Part 3, held: fish.** Later.', 'Part 3 (held)', '- [ ] Fish swim.', '**Parts 3 and 4**', '- [ ] Nothing is built while it is held.', '- [ ] Someone watches.'], 'pond 3')
     want('2b (the pump)' not in o and 'Part 2 (water)' not in o and 'Fill it' not in o and 'Not on Sundays' not in o and 'A bench' not in o, 'pond 3: part 2 or 4, or another ticket\'s part 3, is not its own')
     o = got('4')
-    in_order(o + '\n', ['- Part 4 (a bench): nothing.', '### Part 4', 'A bench.'], 'pond 4')
+    in_order(o + '\n', ['- Part 4 (a bench): nothing.', '### Part 4', 'A bench.', 'If it rains, stop. This is for every part.', '**Parts 3 and 4**', '- [ ] Nothing is built while it is held.'], 'pond 4')
     want('Later' not in o and 'kept off' not in o, 'pond 4 prints part 3 or 5')
     o = got('5')
     in_order(o + '\n', ['## What has to be true', 'Every part', 'Part 5: the heron', '- [ ] It is kept off.', '- [ ] The water is tested.'], 'pond 5')
-    want('Fish swim' not in o and 'No link is under water' not in o, 'pond 5 prints part 3, or the boxes for parts 1b and 2')
+    want('Fish swim' not in o and 'No link is under water' not in o and 'Nothing is built while' not in o, 'pond 5 prints part 3, or the boxes for parts 1b and 2, or for 3 and 4')
 
     # 7
     for args, word in (((paths['none'], '1'), 'not cut into parts'), ((paths['none'],), 'not cut into parts'), ((paths['one'], '9'), 'no part 9'),
