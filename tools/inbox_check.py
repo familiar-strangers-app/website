@@ -287,9 +287,45 @@ with sync_playwright() as p:
         ctx, pg = start([dict(x, done=x['id'] == 20) for x in all_kinds()], path='notes/20'); check(opened(pg) and pg.locator('.msgpane .msgdone:visible').inner_text().strip() == 'Put back', 'a link to one that’s Done: open, with Put back', text(pg.locator('main'))[:200]); ctx.close()
         ctx, pg = start(all_kinds(), path='help'); pg.evaluate("location.hash = '#/notes/19'"); pg.wait_for_timeout(900); check(pg.url.endswith('#/post/p1/r1') and sent(pg, 'inbox_read') == [{'p_id': 19}], 'a link to one that’s about a post: the post', pg.url)
         pg.go_back(); pg.wait_for_timeout(400); check(pg.url.endswith('#/help'), 'and Back: where they came from', pg.url); ctx.close()
-        ctx, pg = start(all_kinds(), path='notes/999'); check(len(ids(pg)) == 7 and pg.url.endswith('#/notes') and not opened(pg), 'a link to one that isn’t there: the inbox', pg.url); ctx.close()
+        ctx, pg = start(all_kinds(), path='notes/999'); check(len(ids(pg)) == 7 and pg.url.endswith('#/notes') and not opened(pg), 'a link to one that isn’t there: the inbox', pg.url)
+        check(text(pg.locator('.msgnote')) == 'This isn’t here any more It may have been taken down, or the link was copied wrong.', 'and it says why', text(pg.locator('.msgnote'))); shot(pg, 'inbox-lost'); go(pg, 'everything'); check(text(pg.locator('.msgnote')) == '', 'until they look at something else'); ctx.close()
         ctx, pg = start(all_kinds(), path='notes/20', before="window.__rpcFailIf = n => n === 'inbox_page';"); check(failed(pg, '.msgunder') and pg.url.endswith('#/notes/20'), 'a link that can’t load says so', text(pg.locator('main')))
         pg.evaluate('window.__rpcFailIf = null'); pg.locator('.msgunder .searchbox button').click(); pg.wait_for_timeout(400); check(opened(pg), 'and Try again opens it'); ctx.close()
+
+        # ---- one that isn't on the first page is a message like any other ----
+        late = lambda place='everything', done=False: dict(msg(20, 'team_invite', ago(days=3), business=BB, points={'kind': 'team_invite', 'id': 'ti1'}, detail={'invite': 'ti1', 'title': 'Booker'}), place=place, done=done)
+        pane = lambda pg: pg.locator('.msgpane')
+        answers = lambda pg: [x.strip() for x in pane(pg).locator('.btns .btn:not(.msgdone):visible').all_inner_texts()]
+        for what, box in (('of Everything only', [late()]), ('past the first page', MANY(40) + [late('priority')]), ('in Done, past the first page', [dict(x, done=True) for x in MANY(40) + [late()]])):
+            ctx, pg = start(box, path='notes/20', wait=1500)
+            check(answers(pg) == ['Accept', 'Decline'] and 'Loading' not in text(pane(pg)), f'a link to an invite {what}: Accept and Decline', text(pane(pg)))
+            if what == 'of Everything only': shot(pg, 'inbox-link-invite')
+            dn = box[-1]['done']; pg.evaluate("window.__rpcFailIf = n => n === 'inbox_done'"); pane(pg).locator('.msgdone:visible').click(); pg.wait_for_timeout(700)
+            check(row(pg, 20).locator('[role=alert]').all_inner_texts() == [WORDS['en']['inbox.back_failed' if dn else 'inbox.done_failed']] and 'All done' not in text(pg.locator('main')), f'{what}: Done or Put back that doesn’t save comes back and says so', text(pg.locator('main'))[:200]); ctx.close()
+        if PHONE:
+            ctx, pg = start([late()] + MANY(3), tab='everything'); row(pg, 20).locator('.msgline').click(); pg.wait_for_timeout(300); pg.reload(); pg.wait_for_timeout(1500)
+            check(answers(pg) == ['Accept', 'Decline'], 'opened from Everything, and the page reloaded: the same', text(pane(pg))); ctx.close()
+        ctx, pg = start([late()], path='notes/20', wait=1500, before="window.__rpcFailIf = n => n === 'my_team_invites';"); check(failed(pg, '.msgpane', WORDS['en']['inbox.invites_failed']), 'its own read failing says so', text(pane(pg)))
+        pg.evaluate('window.__rpcFailIf = null'); pg.evaluate("document.querySelector('.msgpane .searchbox button')?.click()"); pg.wait_for_timeout(300); check(answers(pg) == ['Accept', 'Decline'], 'and Try again brings its buttons', text(pane(pg))); ctx.close()
+
+        # ---- an answer that's still being saved ----
+        ctx, pg = start(all_kinds(), tab='everything', limit=5000); pg.evaluate("window.__hold = { board_invite_answer: 1 }"); join = row(pg, 17).locator('.msgact')
+        join.click(); pg.wait_for_timeout(40); row(pg, 12).locator('.msgdone').click(); pg.wait_for_timeout(80); check(join.is_disabled(), 'another row marked Done: Join still can’t be pressed twice')
+        go(pg, 'priority'); go(pg, 'everything'); check(join.is_disabled(), 'nor after another tab'); ctx.close()
+        ctx, pg = start(all_kinds(), limit=3000); pg.evaluate("window.__hold = { team_invite_answer: 1 }"); row(pg, 20).locator('.msgline').click(); pg.wait_for_timeout(200)
+        pane(pg).locator('button', has_text='Accept').click(); pg.wait_for_timeout(40)
+        if PHONE: pg.go_back(); pg.wait_for_timeout(200); row(pg, 20).locator('.msgline').click(); pg.wait_for_timeout(200)
+        else: row(pg, 20).locator('.msgline').click(); pg.wait_for_timeout(100)
+        check(pane(pg).locator('.btns .btn:not(.msgdone):disabled').count() == 2, 'opened again while Accept is saving: neither can be pressed', text(pane(pg)))
+        pg.evaluate("window.__release('team_invite_answer')"); pg.wait_for_timeout(300); check(answers(pg) == [] and WORDS['en']['team.accepted'].replace('{business}', 'Box Brats') in text(pane(pg)) and len(sent(pg, 'team_invite_answer')) == 1, 'then it says what came of it', text(pane(pg))); ctx.close()
+        two = all_kinds() + [msg(21, 'team_invite', ago(hours=1), business=LC, points={'kind': 'team_invite', 'id': 'ti2'}, detail={'invite': 'ti2'})]
+        both = (TEAM, dict(TEAM, id='ti2', business_id='z2'))
+        if not PHONE:
+            ctx, pg = start(two, team=both); row(pg, 20).locator('.msgline').click(); pg.wait_for_timeout(200); pane(pg).locator('button', has_text='Accept').click(); pg.wait_for_timeout(300); row(pg, 21).locator('.msgline').click(); pg.wait_for_timeout(200)
+            check(20 not in ids(pg) and 21 in ids(pg), 'answered, then another opened straight after: the answered one leaves the list', ids(pg)); ctx.close()
+            ctx, pg = start(two, team=both, limit=3000); pg.evaluate("window.__hold = { team_invite_answer: 1 }"); row(pg, 20).locator('.msgline').click(); pg.wait_for_timeout(200); pane(pg).locator('button', has_text='Accept').click(); pg.wait_for_timeout(40)
+            row(pg, 21).locator('.msgline').click(); pg.wait_for_timeout(100); pg.evaluate("window.__release('team_invite_answer')"); pg.wait_for_timeout(300)
+            check(20 not in ids(pg) and answers(pg) == ['Accept', 'Decline'] and 'Loud Cousins' in text(pane(pg)) and 'Box Brats' not in text(pane(pg)), 'an answer that saves after another is opened leaves that one’s buttons alone', [ids(pg), text(pane(pg))]); ctx.close()
 
         # ---- a board invite joins from its row, with the boards page's own call ----
         ctx, pg = start(all_kinds()); go(pg, 'everything'); row(pg, 17).locator('.msgact').click(); pg.wait_for_timeout(500)

@@ -3207,6 +3207,8 @@
   "inbox.not_answered": "Sin responder todavía",
   "inbox.done_failed": "No se guardó, así que volvió. Revisa tu conexión y presiona Listo de nuevo.",
   "inbox.back_failed": "No se guardó, así que sigue en Listo. Revisa tu conexión y presiona Devolver de nuevo.",
+  "inbox.lost": "Esto ya no está aquí",
+  "inbox.lost_body": "Puede que se haya eliminado o que el enlace se haya copiado mal.",
   "inbox.invites_failed": "No se pudo revisar qué invitaciones siguen abiertas.",
   "inbox.invite_gone": "Esta invitación ya no está abierta.",
   "inbox.a_reply": "Responder",

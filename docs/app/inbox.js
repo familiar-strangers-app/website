@@ -20,7 +20,7 @@ export function initInbox(c) { ctx = c; }
 // ---------- one member's ----------
 // The number, and the tab and filter they were last on. Another person signing in on this browser starts again
 let mine = null;
-const own = () => mine && mine.still() ? mine : mine = { still: sameMember(), number: 0, countedAt: 0, tab: 'priority', types: [], open: null };
+const own = () => mine && mine.still() ? mine : mine = { still: sameMember(), number: 0, countedAt: 0, tab: 'priority', types: [], open: null, busy: new Set(), answered: new Set() };   // busy, answered: invites with an answer being saved, and with one saved
 export const inboxNumber = () => own().number;
 function show(me, n) {
   if (!me.still()) return;
@@ -100,7 +100,7 @@ const KINDS = {
   board_reply: { place: board, to: onBoard },
   board_answer: { place: board, to: onBoard },
   board_approved: { place: board, to: onBoard, face: m => square(m.board) },
-  board_invite: { to: () => '#/boards', invite: 'board', action: (m, l, v) => ({ key: 'boards.accept', run: b => v.join(m, b) }) },
+  board_invite: { to: () => '#/boards', invite: 'board', action: (m, l, v) => ({ key: 'boards.accept', saves: true, run: () => v.join(m) }) },
   board_request: { place: board, to: m => m.board ? '#/boards/' + m.board.id + '/mod' : '#/boards' },
   board_report: { place: board, to: onBoard, action: link('inbox.a_see') },
   team_invite: { place: business, invite: 'team', face: m => square(m.business), action: (m, l, v) => ({ key: 'inbox.a_see', run: () => v.open(m) }), open: (m, v) => teamInvite(m, v) },
@@ -150,23 +150,23 @@ function faceOf(m, big) {
 
 // A place on a team: its name, the line, Accept and Decline while it still waits
 function teamInvite(m, v) {
-  const inv = v.invite(m), b = m.business || {}, said = h('p', { class: 'warn', role: 'alert', hidden: true });
-  const say = (text, cls) => v.end(h('p', { class: cls || 'typed small', role: 'status', text }));
-  const answer = accept => async e => {
-    const btns = [...e.target.closest('.btns').querySelectorAll('button:not(.msgdone)')];
-    btns.forEach(x => { x.disabled = true; }); said.hidden = true;
+  const inv = v.invite(m), b = m.business || {}, off = !!inv && v.me.busy.has(inv.id);
+  const answer = accept => async () => {
+    if (v.me.busy.has(inv.id)) return;
+    v.me.busy.add(inv.id); m.said = null; v.redraw(m);
     const r = await answerTeam(v.me, inv.id, accept);
+    v.me.busy.delete(inv.id);
     if (!v.me.still()) return;
-    if (!r) { btns.forEach(x => { x.disabled = false; }); said.textContent = t('settings.not_saved'); said.hidden = false; return; }
-    v.answered(m, r === 'accepted' || r === 'declined');
-    say(r === 'accepted' ? t('team.accepted', { business: b.name }) : r === 'declined' ? t('team.declined') : t('team.gone'));
+    if (!r) return v.tell(m, t('settings.not_saved'));
+    v.answered(m, inv.id, r === 'accepted' || r === 'declined');
+    v.end(m, h('p', { class: 'typed small', role: 'status', text: r === 'accepted' ? t('team.accepted', { business: b.name }) : r === 'declined' ? t('team.declined') : t('team.gone') }));
     if (r === 'accepted' || r === 'declined') track('team_invite_' + r);
   };
   return [h('div', { class: 'msgwho' }, faceOf(m, true), h('h2', { tabindex: '-1' }, b.handle ? h('a', { href: '#/b/' + b.handle, text: b.name }) : b.name || label(m))),
     h('p', { text: line(m) }),
-    inv ? [said, h('div', { class: 'btns' },
-      h('button', { type: 'button', class: 'btn withsax', onclick: answer(true) }, icon('sax', 18), h('span', { i18n: 'team.accept' })),
-      h('button', { type: 'button', class: 'btn ghost', i18n: 'team.decline', onclick: answer(false) }))]
+    inv ? [h('div', { class: 'btns' },
+      h('button', { type: 'button', class: 'btn withsax', disabled: off, onclick: answer(true) }, icon('sax', 18), h('span', { i18n: 'team.accept' })),
+      h('button', { type: 'button', class: 'btn ghost', i18n: 'team.decline', disabled: off, onclick: answer(false) }))]
       : inv === null ? h('p', { class: 'hint', i18n: 'team.gone' }) : null].flat();   // undefined: not known yet
 }
 // 'accepted', 'declined' or another word for one that's no longer open; null when it isn't saved. An answer is sent once. When
@@ -200,7 +200,7 @@ const HOCKEY = '<svg class="hky" viewBox="0 0 560 240" aria-hidden="true"><rect 
 // An opened message has an address, #/notes/<id>. On a phone, where it takes the whole page, opening one is a step in the
 // browser's history, so Back returns to the list as it was; app.js asks inboxAt first when the address changes.
 const LIST = '#/notes', idAt = hash => (/^#\/notes\/(\d+)$/.exec(hash) || [])[1] || null;
-let onScreen = null;
+let onScreen = null, redraw = null;   // the inbox that's on the page: takes an address, and draws itself again
 export const inboxAt = hash => !!onScreen && (hash === LIST || !!idAt(hash)) && onScreen(idAt(hash));
 
 export async function inboxView(id) {
@@ -210,7 +210,7 @@ export async function inboxView(id) {
   nav.page(h('p', { class: 'hint', i18n: 'common.loading' }));
 
   let rows = [], next = null, total = 0, types = {}, opened = null, turn = 0, problem = false, moreProblem = false, loading = true, fetching = false, paneSays = null;
-  let want = null, found = null, placeY = null, leaving = null;   // the message the address asks for, once it's found, and where the list was when one was opened
+  let want = null, lost = false, placeY = null, leaving = null;   // want: the message the address asks for; lost: it isn't there; placeY: where the list was when one was opened
   let wait = {}, waitFailed = false;   // wait.team, wait.board: the invites still waiting, once read
   const list = h('ul', { class: 'plain msglist' }), note = h('div', { class: 'msgnote' }), under = h('div', { class: 'msgunder' }), chips = h('div', { class: 'msgchips', hidden: true }), tabs = h('div', { class: 'seg msgtabs', role: 'group', 'aria-label': t('inbox.heading') });
   const pane = h('section', { class: 'msgpane', hidden: true }), panel = h('aside', { class: 'msgfilter', 'aria-label': t('inbox.filter'), hidden: true });
@@ -224,8 +224,8 @@ export async function inboxView(id) {
     p_before: from ? from.p_before : null, p_before_id: from ? from.p_before_id : null, p_limit: n }).abortSignal(s), null, on);
 
   // ----- reading -----
-  async function load(id) {
-    want = id || null; found = null;
+  async function load(id, looked) {   // looked: that message, when it's already been found further down
+    want = id || null; lost = false;
     const at = ++turn, mineNow = () => at === turn && on();
     loading = true; problem = moreProblem = waitFailed = fetching = false; rows = []; next = null; wait = {};
     shut(); draw();
@@ -233,17 +233,20 @@ export async function inboxView(id) {
     if (!mineNow()) return;
     const asked = presses, r = await ask(me.types, null, 30);
     if (!mineNow()) return;
-    loading = false;
-    if (r.state !== 'answered' || !r.data) { console.error(r.error); problem = true; return draw(); }
-    if (want && !(found = r.data.rows.find(m => String(m.id) === want))) {
-      const m = await look(want, mineNow);
+    const failed = () => { loading = false; problem = true; rows = []; draw(); };
+    if (r.state !== 'answered' || !r.data) { console.error(r.error); return failed(); }
+    rows = r.data.rows || [];
+    if (want && !rows.some(m => String(m.id) === want)) {
+      const m = looked || await look(want, mineNow);
       if (!mineNow()) return;
-      if (m === undefined) { problem = true; return draw(); }
-      const tab = !m ? me.tab : m.done ? 'done' : me.tab === 'done' ? 'everything' : me.tab;   // the tab it's in, so its button is the right one
-      if (tab !== me.tab) { me.tab = tab; return load(want); }
-      found = m;
+      if (m === undefined) return failed();
+      if (m) {   // it goes in the list, at the top, so all a message can do works for it; first the tab and filter that have it
+        const tab = m.done ? 'done' : me.tab === 'done' || (me.tab === 'priority' && m.place !== 'priority') ? 'everything' : me.tab, hid = me.types.length && !me.types.includes(m.type);
+        if (tab !== me.tab || hid) { me.tab = tab; if (hid) me.types = []; return load(want, m); }
+        rows.unshift(m);
+      } else lost = true;
     }
-    ({ next, total, types } = r.data); rows = r.data.rows || [];
+    loading = false; ({ next, total, types } = r.data);
     heard(me, asked, r.data.unread);
     draw();
     invites(mineNow, true);
@@ -263,8 +266,8 @@ export async function inboxView(id) {
   // Opens what the address asked for, once the list is on the page
   function arrive() {
     if (!want || problem || !on()) return;
-    const m = rows.find(x => String(x.id) === want) || found, k = m && kindOf(m), to = k && k.to && k.to(m);
-    want = found = null;
+    const m = rows.find(x => String(x.id) === want), k = m && kindOf(m), to = k && k.to && k.to(m);
+    want = null;
     if (to) { seen(m); return nav.swap(to); }
     if (m) openHere(m, true); else nav.address(LIST);
   }
@@ -310,7 +313,8 @@ export async function inboxView(id) {
   function inviteOf(m) {
     const key = kindOf(m).invite, all = wait[key], id = (m.points || {}).id || (m.detail || {}).invite;
     if (m.gone) return null;
-    return !all ? undefined : all.get(id) || (key === 'board' && !id && m.board && [...all.values()].find(i => i.board_id === m.board.id)) || null;
+    const i = !all ? undefined : all.get(id) || (key === 'board' && !id && m.board && [...all.values()].find(i => i.board_id === m.board.id)) || null;
+    return i && me.answered.has(i.id) ? null : i;
   }
 
   // ----- drawing -----
@@ -321,8 +325,9 @@ export async function inboxView(id) {
     rows.forEach(x => { if (x.moving && x.el) x.el.hidden = true; else x.el = rowEl(x); });   // a row on its way out stays as it was, unseen, until it's saved
     list.replaceChildren(...rows.map(x => x.el));
     if (cls) (m.el.querySelector('.' + cls) || m.el.querySelector('.msgline')).focus({ preventScroll: true });
-    if (opened && !opened.settled && paneSays !== inviteSays(opened)) { const held = pane.contains(at); drawPane(); if (held) pane.querySelector('h2').focus({ preventScroll: true }); }
-    note.replaceChildren(...(waitFailed && !loading && !problem ? [trouble(againInvites, 'inbox.invites_failed')] : []));
+    if (opened && !opened.settled && paneSays !== inviteSays(opened)) drawPane();
+    note.replaceChildren(...(loading || problem ? [] : [lost ? h('div', { class: 'searchbox', role: 'status' }, h('strong', { i18n: 'inbox.lost' }), h('p', { i18n: 'inbox.lost_body' })) : null,
+      waitFailed ? trouble(againInvites, 'inbox.invites_failed') : null].filter(Boolean)));
     const none = !here.length && !loading && !problem;
     under.replaceChildren(...(loading || (none && next && !moreProblem) ? [h('p', { class: 'hint', i18n: 'common.loading' })]
       : problem ? [trouble(() => load(want).then(arrive))]
@@ -365,9 +370,9 @@ export async function inboxView(id) {
       h('div', { class: 'msgbody' },
         h('p', { class: 'msglabel' }, h('b', { text: label(m) }), place ? ' · ' + place : null, ' · ', age(m.created_at), me.tab === 'done' && k.invite && inv && !m.settled ? ' · ' + t('inbox.not_answered') : null),
         to ? h('a', { class: 'msgline', href: to, onclick: () => seen(m) }, words) : h('button', { type: 'button', class: 'msgline', onclick: () => openHere(m) }, words),
-        m.said ? h('p', { class: 'warn', role: 'alert', text: m.said }) : null,
+        m.said && m !== opened ? h('p', { class: 'warn', role: 'alert', text: m.said }) : null,
         h('div', { class: 'msgbtns' },
-          a ? a.href ? h('a', { class: 'btn small ghost msgact', href: a.href, text: a.text || t(a.key), onclick: () => seen(m) }) : h('button', { type: 'button', class: 'btn small ghost msgact', i18n: a.key, onclick: e => a.run(e.currentTarget) }) : null,
+          a ? a.href ? h('a', { class: 'btn small ghost msgact', href: a.href, text: a.text || t(a.key), onclick: () => seen(m) }) : h('button', { type: 'button', class: 'btn small ghost msgact', i18n: a.key, disabled: !!a.saves && me.busy.has(inv.id), onclick: () => a.run() }) : null,
           doneBtn(m, 'msgdone'))));
   }
   const doneBtn = (m, cls, size) => h('button', { type: 'button', class: (size || 'btn small ghost withicon ') + cls, onclick: () => move(m) }, icon('sax', 16), h('span', { i18n: me.tab === 'done' ? 'inbox.put_back' : 'common.done' }));
@@ -387,38 +392,54 @@ export async function inboxView(id) {
       if (idAt(location.hash)) nav.address(LIST + '/' + m.id);
       else if (!wide()) history.pushState({ list: true }, '', LIST + '/' + m.id);
     }
-    m.said = null; opened = m; me.open = m.id;
+    if (opened && opened !== m && opened.leaves) drop(opened);
+    lost = false; m.said = null; opened = m; me.open = m.id;
     drawPane(); draw(); seen(m);
     pane.querySelector('h2').focus({ preventScroll: true });
     if (!wide()) window.scrollTo(0, 0);
   }
   function drawPane() {
-    const m = opened, k = kindOf(m), place = k.place && k !== KINDS.team_invite && k.place(m);   // the business is the heading
+    const held = pane.contains(document.activeElement), m = opened, k = kindOf(m), place = k.place && k !== KINDS.team_invite && k.place(m);   // the business is the heading
     paneSays = inviteSays(m);
-    const v = { me, invite: inviteOf, answered: (x, done) => { x.settled = true; x.leaves = done && me.tab !== 'done'; if (wait.team) wait.team.delete((x.points || {}).id || (x.detail || {}).invite); countInbox(true); draw(); },
-      end: el => { const b = pane.querySelector('.msgin'); b.querySelectorAll('.btns .btn:not(.msgdone),.warn').forEach(x => x.remove()); b.querySelector('.btns').before(el); } };
+    const v = { me, invite: inviteOf, tell, redraw: x => { if (same(x) === opened) drawPane(); draw(); },
+      answered: (x, id, done) => { x = same(x); me.answered.add(id); x.settled = true; x.leaves = done && me.tab !== 'done'; countInbox(true); if (x.leaves && x !== opened) drop(x); if (on()) draw(); else if (redraw) redraw(); },
+      end: (x, el) => { if (!on() || same(x) !== opened) return; const b = pane.querySelector('.msgin'); b.querySelectorAll('.btns .btn:not(.msgdone),.warn').forEach(y => y.remove()); b.querySelector('.btns').before(el); } };
     const inside = k.open(m, v), btns = inside.find(x => x && x.classList && x.classList.contains('btns')) || h('div', { class: 'btns' });
     btns.append(doneBtn(m, 'msgdone onwide', 'btn ghost withicon '));
     const back = backLink('#/notes', t('inbox.heading'));
     back.addEventListener('click', e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); shut(true); leave(); });
     pane.replaceChildren(h('div', { class: 'msgback' }, back, doneBtn(m, 'msgdone')),
       h('div', { class: 'msgin' }, h('p', { class: 'msglabel' }, h('b', { text: label(m) }), place ? ' · ' + place : null, ' · ', age(m.created_at)),
-        k === PLAIN ? h('h2', { tabindex: '-1', text: line(m) }) : null, ...inside.filter(x => x !== btns),
+        k === PLAIN ? h('h2', { tabindex: '-1', text: line(m) }) : null, ...inside.filter(x => x !== btns), m.said ? h('p', { class: 'warn', role: 'alert', text: m.said }) : null,
         paneSays === 'failed' ? trouble(againInvites, 'inbox.invites_failed') : paneSays === 'reading' ? h('p', { class: 'hint', i18n: 'common.loading' }) : null, btns));
     pane.hidden = false; root.classList.add('opened');
+    if (held) pane.querySelector('h2').focus({ preventScroll: true });
   }
-  // Closed, the list takes the whole width again. An invite that was answered while it was open leaves with it
+  // An answer can come after the list was read again, or another message opened: the message as it is here now
+  const same = m => rows.find(x => x.id === m.id) || m;
+  function drop(m) {
+    if (!rows.includes(m)) return;
+    rows = rows.filter(x => x !== m); total--; if (types[m.type]) types[m.type]--;
+  }
+  // An answer that didn't save: said in the message if it's open, on its row if not, and wherever they are if neither's there
+  function tell(m, words) {
+    m = same(m);
+    if (!on() || !rows.includes(m)) { ctx.flash(words, 'bad', 8000); if (redraw) redraw(); return; }
+    m.said = words; if (m === opened) drawPane();
+    draw();
+  }
   // The address goes back to the list's: a step back when the list is behind it, in place when the message was opened from a link
   function leave() {
     if (leaving || !idAt(location.hash) || !on()) return;
     if (history.state && history.state.list) { leaving = {}; history.back(); } else nav.address(LIST);
   }
+  // Closed, the list takes the whole width again. An invite that was answered while it was open leaves with it
   function shut(focus) {
     const m = opened;
     opened = null; me.open = null; pane.hidden = true; root.classList.remove('opened');
     if (!m) return;
     if (!wide() && placeY != null) window.scrollTo(0, placeY);
-    if (m.leaves) { rows = rows.filter(x => x !== m); total--; }
+    if (m.leaves) drop(m);
     if (focus) { draw(); (m.el && m.el.isConnected && m.el.querySelector('.msgline') || head.querySelector('h1')).focus({ preventScroll: true }); if (m.el && m.el.isConnected) m.el.scrollIntoView({ block: 'nearest' }); }
   }
   async function move(m) {
@@ -438,16 +459,18 @@ export async function inboxView(id) {
     m.said = words; count(1); draw();
   }
   // Joining from the row is the same call as on the boards page. No answer: read, then say how it stands
-  async function join(m, btn) {
+  async function join(m) {
     const inv = inviteOf(m);
-    btn.disabled = true; m.said = null;
+    if (!inv || me.busy.has(inv.id)) return;
+    me.busy.add(inv.id); m.said = null; draw();
     const r = await read(s => sb.rpc('board_invite_answer', { p_invite: inv.id, p_accept: true }).abortSignal(s), { tries: 1 }, me.still);
     let to = r.state === 'answered' ? r.data : null, gone = r.state === 'answered' && !r.data;
     if (r.state === 'failed') { const now = await boardInvites(me); if (now && !now.has(inv.id)) { if (now.on.has(inv.board_id)) to = inv.board_id; else gone = true; } }
+    me.busy.delete(inv.id);
     if (!me.still()) return;
-    if (to) { track('board_join', 'invite'); countInbox(true); if (nav.live()) nav.go('#/boards/' + to); return; }
-    if (gone && wait.board) wait.board.delete(inv.id);
-    m.said = t(gone ? 'inbox.invite_gone' : 'settings.not_saved'); draw();
+    if (to || gone) me.answered.add(inv.id);
+    if (to) { track('board_join', 'invite'); countInbox(true); if (nav.live()) nav.go('#/boards/' + to); else if (redraw) redraw(); return; }
+    tell(m, t(gone ? 'inbox.invite_gone' : 'settings.not_saved'));
   }
 
   // ----- the filter -----
@@ -477,6 +500,7 @@ export async function inboxView(id) {
   // Until the first read is in, the page says it's loading, or stays as it was if it's being read again
   await load(id);
   if (!nav.page(root)) return;
+  redraw = () => { if (opened && !opened.settled) drawPane(); draw(); };
   onScreen = id => {   // the address changed while the inbox is what's on the screen: true when that's drawn here
     if (!on() || !root.isConnected) return false;
     const was = leaving; leaving = null;
