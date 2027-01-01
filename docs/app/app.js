@@ -8044,7 +8044,7 @@ async function render() {
   if (closed && session) letGoClosed();   // closed while the app was still opening
   listening = true;
   sb.auth.onAuthStateChange(async (event, s) => {
-    if (session && !(s && s.user.id === session.user.id)) { memberLeft(); notHeld(); }
+    if (session && !(s && s.user.id === session.user.id)) { memberLeft(); notHeld(); cameFrom = ''; }   // what they searched for isn't the next one's way back
     if (event === 'TOKEN_REFRESHED') { session = s; return; }
     if (event === 'SIGNED_OUT') { dropSearches(); dropSignedInPendingCard(); }   // an expired session, another tab: a card kept signed out stays
     const was = !!session; session = s;
@@ -8062,7 +8062,8 @@ async function render() {
     if (!stays && leaveGuard && leaveGuard() && !confirm(t('edit.leave'))) { history.replaceState(null, '', lastHash || '#/'); return; }
     const leftCard = lastHash.startsWith('#/scan/');   // no profile yet: from the card to the profile form, and back
     if (!stays) leaveGuard = null;
-    if (!lastHash.startsWith('#/m/')) cameFrom = lastHash;
+    const from = e.oldURL ? new URL(e.oldURL).hash : lastHash;   // with the words typed since the search page opened
+    if (!from.startsWith('#/m/')) cameFrom = from;
     lastHash = location.hash;
     if (!SHOWS.test(location.hash)) { document.body.classList.remove('showing'); keepAwake(false); }
     if ((session && me) || !session || held || leftCard || onCard()) render();   // signed out: help pages and sign-in
