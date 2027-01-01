@@ -3,14 +3,14 @@
 //
 // Each part reads for itself. A read that fails says so in its own place, with Try again, and never looks like "none";
 // a part with nothing to show isn't there, and neither is the heading over parts with nothing to show.
-import { h, icon, ICONS, fullName, isFormer, channelLink, CHANNELS, noSuchFn, safeUrl, land, field } from './lib.js?v=20270101184945';
-import { t, locale } from './i18n.js?v=20270101184945';
-import { read, sendSame, sameMember } from './db.js?v=20270101184945';
-import { track } from './activity.js?v=20270101184945';
-import { avatar } from './media.js?v=20270101184945';
-import { dayMonth, withNode } from './pubhead.js?v=20270101184945';
-import { badged, detail, startedBy } from './scan.js?v=20270101184945';
-import { roleOf, midLine } from './roles.js?v=20270101184945';
+import { h, icon, ICONS, fullName, isFormer, channelLink, CHANNELS, noSuchFn, safeUrl, land, field } from './lib.js?v=20270101194752';
+import { t, locale } from './i18n.js?v=20270101194752';
+import { read, sendSame, sameMember } from './db.js?v=20270101194752';
+import { track } from './activity.js?v=20270101194752';
+import { avatar } from './media.js?v=20270101194752';
+import { dayMonth, withNode } from './pubhead.js?v=20270101194752';
+import { badged, detail, startedBy } from './scan.js?v=20270101194752';
+import { roleOf, midLine } from './roles.js?v=20270101194752';
 
 // ctx, from app.js: sb(); me() the signed-in member's id; flash(); pop(…) a pop-up about a person, dialogError(error) what it says
 // when its save fails; birthday(day, month) in words; titleOf(event); card(id) one of the member's own work emails, as { name };
@@ -104,7 +104,7 @@ export function twoTabs(about, notes, on) {
   btns.notes.append(count);
   for (const [k, p] of Object.entries(panels)) { p.id = 'panel-' + k; p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', 'tab-' + k); }
   el.open = k => { el.dataset.tab = k; for (const x of Object.keys(panels)) { panels[x].hidden = x !== k; btns[x].classList.toggle('on', x === k); btns[x].setAttribute('aria-selected', String(x === k)); btns[x].tabIndex = x === k ? 0 : -1; } };
-  // the number of notes is on the notes block itself (conversationsBlock), so it's right for one that was put back too
+  // the number of notes is on the notes block itself (contactnotes.js), so it's right for one that was put back too
   el.count = () => { const n = Number((notes.querySelector('.convs') || { dataset: {} }).dataset.count); count.textContent = n ? ' ' + n : ''; };
   notes.addEventListener('counted', el.count);
   el.append(h('div', { class: 'seg', role: 'tablist' }, Object.values(btns)), about, notes);

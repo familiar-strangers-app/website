@@ -180,16 +180,21 @@ with sync_playwright() as p:
     # ---------- a note, sounds, and what's behind the card ----------
     c, pg = opened(mock([ask()])); press(pg, 'Accept'); press(pg, 'Add a note'); ed = pg.locator(SHEET + ' .editor')
     check('Add a note opens today’s note box in the sheet, with the focus in it', ed.count() == 1 and 'editor' in at(pg), at(pg)); shot(pg, 'Scanyes-note')
+    check('while it’s open, Save is the only pink button, with no Done or Add a note above it', pg.locator(SHEET + ' .btn.pink:visible').all_inner_texts() == ['Save'] and pg.locator(SHEET + ' .askbtns:visible').count() == 0, text(pg))
+    press(pg, 'Cancel'); check('Cancel brings them back', pg.locator(SHEET + ' .askbtns:visible').count() == 1); pg.locator(SHEET + ' .askbtns').get_by_role('button', name='Add a note', exact=True).click(); go(pg, 300)
     pg.keyboard.type('Met at the bar'); pg.keyboard.press('Escape'); go(pg, 300); lost = pg.locator('dialog.notelost')
     check('a note that’s been started isn’t lost to a press: it asks, with Keep writing first', lost.count() == 1 and 'Keep writing' in at(pg), at(pg)); shot(pg, 'Scanyes-note-ask')
     pg.keyboard.press('Enter'); go(pg, 300); check('Keep writing keeps it', lost.count() == 0 and ed.inner_text().strip() == 'Met at the bar', text(pg))
-    press(pg, 'Done'); lost.locator('.btn.danger').click()
+    pg.keyboard.press('Escape'); go(pg, 300); lost.locator('.btn.danger').click()
     for _ in range(40):   # once the question's answer has landed. Failed once on GitHub with 300 ms (1 Jan), never again on the Mac: if it does, it says what was open
         go(pg, 200)
         if pg.locator('dialog[open].asksheet').count() == 0: break
     check('thrown away: the card', pg.locator('dialog[open].asksheet').count() == 0, pg.evaluate("[...document.querySelectorAll('dialog[open]')].map(x => x.className + ': ' + x.innerText.slice(0, 200))")); c.close()
     c, pg = opened(mock([ask()])); press(pg, 'Accept'); press(pg, 'Add a note'); pg.keyboard.type('Met at the bar'); pg.keyboard.press('Escape'); go(pg, 300); pg.evaluate("location.hash = '#/contacts'"); go(pg, 1500)
     check('leaving the card takes that question too', pg.locator('dialog[open]:not(.showdlg)').count() == 0); c.close()
+    c, pg = opened(mock([ask()])); press(pg, 'Accept'); press(pg, 'Add a note'); pg.keyboard.type('Met at the bar'); pg.evaluate('window.__upsertFail = { conversation_links: true }'); press(pg, 'Save'); go(pg, 2500)
+    half = pg.evaluate('(window.__MOCK.tables.conversations || []).length'); pg.evaluate('window.__upsertFail = {}'); pg.keyboard.press('Escape'); go(pg, 600); pg.locator('dialog.notelost .btn.danger').click(); go(pg, 1500)
+    check('one half saved, then thrown away with the sheet: nothing is left behind', half == 1 and pg.evaluate('window.__MOCK.tables.conversations.length') == 0 and pg.locator(SHEET).count() == 0, half); c.close()
     c, pg = opened(mock([ask()])); press(pg, 'Accept'); press(pg, 'Add a note'); pg.keyboard.type('Met at the bar')
     press(pg, 'Save'); w = [x for x in pg.evaluate('window.__writes || []') if x['table'] in ('conversations', 'conversation_links')]
     check('it saves, about Lee, and says so in the sheet', len(w) >= 2 and LEE in json.dumps(w) and pg.locator(SHEET + ' .flash').count() == 1, w); c.close()
@@ -256,7 +261,7 @@ with sync_playwright() as p:
         for n, box in enumerate(['How you met', 'a tag']):
             for name in ['Accept', 'Not now']:
                 c, pg = opened(mock([ask(), ana]), '#/m/ana'); go(pg, 2000)
-                if n: pg.locator('#tab-notes').click()
+                if n: pg.locator('#tab-notes').click(); pg.locator('.addtag').click()
                 else: pg.locator('.phow button').click()
                 go(pg, 400); pg.locator('main .ctags input' if n else 'main .phow input').click(); pg.keyboard.type('hello there'); go(pg, 300); pg.evaluate("location.hash = '#/card'"); go(pg, 2500)
                 press(pg, name)

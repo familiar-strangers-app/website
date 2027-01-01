@@ -154,7 +154,9 @@ function q(table) {
       if (table === 'connections' && S.requests) { if (S.requests.used >= 20) { err = { code: 'FS429', message: 'daily request limit', details: S.requests.resets_at || null }; return api; } S.requests.used++; }
       if (PK[table] && (S.tables[table] || []).some(x => PK[table].every(k => x[k] === r[k]))) { err = { code: '23505', message: 'duplicate key' }; return api; }
       if (table === 'profiles' && handleTaken(r)) { err = HANDLE_TAKEN; return api; }
-      (S.tables[table] = S.tables[table] || []).push(Object.assign({ id: 'new-' + Math.random() }, r, table === 'profiles' ? cityLink({}, r) : null)); rows = [S.tables[table].at(-1)];
+      (S.tables[table] = S.tables[table] || []).push(Object.assign({ id: table === 'offline_contacts' ? crypto.randomUUID() : 'new-' + Math.random() }, r, table === 'profiles' ? cityLink({}, r) : null)); rows = [S.tables[table].at(-1)];
+      // window.__lost = { table: true } (or a number): it's stored, and no answer comes back
+      if (hangs(window.__lost, table)) err = { message: 'network' };
       // like the database's trigger: whoever makes a business is its admin
       if (table === 'businesses' && r.created_by) (S.tables.business_members = S.tables.business_members || []).push({ business_id: rows[0].id, profile_id: r.created_by, role: 'admin' });
       return api; },
@@ -163,8 +165,9 @@ function q(table) {
       if (table === 'profile_story') return answer(Promise.resolve({ error: storySave(r) }), 'save profile_story');
       // window.__upsertFail = { table: true } (or a number: the next n) refuses the save: it was sent, and nothing is stored
       if (hangs(window.__upsertFail, table)) { (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return answer(Promise.resolve({ error: { message: 'network' } })); }
-      const a = Array.isArray(r) ? r : [r], T = (S.tables[table] = S.tables[table] || []);
+      let a = Array.isArray(r) ? r : [r]; const T = (S.tables[table] = S.tables[table] || []);
       // contact_notes has one row for each owner and contact
+      if (table === 'conversation_links') { a.filter(x => !T.some(y => ['conversation_id', 'kind', 'target'].every(k => x[k] === y[k]))).forEach(x => T.push(x)); a = []; }   // one row for each, and one that's there stays as it is
       a.forEach(x => { const old = table === 'contact_notes' ? T.find(y => y.contact === x.contact && (y.owner ?? x.owner) === x.owner) : x && x.id != null && T.find(y => y.id === x.id); if (old) Object.assign(old, x, table === 'profile_private' && old.birth_year ? { birth_day: old.birth_day, birth_month: old.birth_month, birth_year: old.birth_year } : null); else T.push(x); });   // by id, as the database does; a date of birth with its year stays (birth_date_lock)
       (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return answer(Promise.resolve({ error: null }), 'save ' + table); }, delete() { del = { table, op: 'delete', where: {} }; del.r = del.where; (window.__writes = window.__writes || []).push(del);
       if (window.__failNextDelete) { window.__failNextDelete = false; err = { message: 'network' }; }   // the next delete fails, once
@@ -187,6 +190,7 @@ function q(table) {
       if (del && !err && table === 'offline_contacts')
         (S.tables.guest_invites || []).forEach(g => { if (rows.some(r => r.id === g.offline_id)) g.offline_id = null; });
       if (del && !err && table === 'work_emails') S.tables.work_emails = S.tables.work_emails.filter(x => !rows.includes(x));   // gone, as in the database
+      if (del && !err && ['conversations', 'conversation_links'].includes(table)) S.tables[table] = (S.tables[table] || []).filter(x => !rows.includes(x));
       if (head) return Promise.resolve({ data: null, count: err ? null : rows.length, error: err });
       return Promise.resolve({ data: err ? null : rows, error: err }); }
   });

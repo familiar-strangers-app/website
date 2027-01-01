@@ -3,11 +3,13 @@
 // (Scanyes), or that the request has gone (Scanask_phonegone). One at a time, oldest first.
 // Only a scan of the code on this screen, a moment ago, comes up here: the sheet says "Just scanned your code". Every other
 // request, and one closed without an answer, waits where requests wait (Contacts).
-import { h, icon, fullName, land, noSuchFn, appDialog, serverTime } from './lib.js?v=20270101184945';
-import { t } from './i18n.js?v=20270101184945';
-import { avatar } from './media.js?v=20270101184945';
-import { read, sameMember } from './db.js?v=20270101184945';
-import { sayBox, badged, detail, startedBy, waitBox, unavailableBox } from './scan.js?v=20270101184945';
+import { h, icon, fullName, land, noSuchFn, serverTime } from './lib.js?v=20270101194752';
+import { t } from './i18n.js?v=20270101194752';
+import { avatar } from './media.js?v=20270101194752';
+import { read, sameMember } from './db.js?v=20270101194752';
+import { sayBox, badged, detail, startedBy, waitBox, unavailableBox } from './scan.js?v=20270101194752';
+import { throwAway } from './notes.js?v=20270101194752';
+import { dropIn, typedIn } from './contactnotes.js?v=20270101194752';
 
 // How long after an answer the next check goes; after one that failed it's twice as long each time, up to `slowest`. A
 // check is one try, given up after db.js's limit (8 seconds), and never sent while another is unanswered.
@@ -98,7 +100,7 @@ export function watchAsks(o) {
     dlg.addEventListener('cancel', e => { if (e.target !== dlg) return; e.preventDefault(); if (!s.busy) leave(); });
     dlg.addEventListener('close', () => {   // closed by something else: the browser, or the member signing out
       if (sheet !== s) return;
-      if (on() && noteStarted(s)) { dlg.showModal(); s.dlg.querySelector('form .editor').focus(); leave(); return; }   // a note isn't lost to it
+      if (on() && typedIn(s.dlg)) { dlg.showModal(); s.dlg.querySelector('form .editor').focus(); leave(); return; }   // a note isn't lost to it
       if (s.kind === 'ask') closed.add(keyOf(s.ask));
       shut(); up();
     });
@@ -107,12 +109,12 @@ export function watchAsks(o) {
   }
   function shut() {   // the browser puts the focus back where it was; if that was nowhere, on the card's name
     const { dlg } = sheet; sheet = null;
+    dropIn(dlg);
     if (dlg.open) dlg.close();
     dlg.remove();
     const card = document.querySelector('.showname');
     if (card && document.activeElement === document.body) { card.tabIndex = -1; land(card); }
   }
-  const noteStarted = s => [...s.dlg.querySelectorAll('form .editor')].some(e => e.textContent.trim());
   // Done with this one: the next, or back to the card
   function finish() { sheet.kind = null; if (!up()) shut(); }
   // The x, Escape, Close and Done. An ask closed so has no answer. A note that's been started is asked about first.
@@ -120,13 +122,13 @@ export function watchAsks(o) {
   async function leave(worked) {
     const s = sheet;
     if (s.asking) return;
-    if (noteStarted(s)) {
+    if (typedIn(s.dlg)) {
       s.asking = true;
-      const yes = await appDialog({ title: t('wedit.throw_away_confirm'), ok: t('wedit.throw_away'), cancel: t('reports.keep_writing'), danger: true, cls: 'setdlg persondlg notelost',
-        okLast: true, opened: ({ ok }) => ok.previousElementSibling.focus() });   // Keep writing, the safe one, has the focus
+      const yes = await throwAway();
       s.asking = false;
       if (!yes || sheet !== s || !on()) return;
     }
+    dropIn(s.dlg);
     if (sheet.kind === 'ask') closed.add(keyOf(sheet.ask));
     if (worked === true) sheet.dlg.dispatchEvent(new Event('saved'));
     finish();
@@ -188,7 +190,9 @@ export function watchAsks(o) {
     const note = async e => {
       const b = e.currentTarget;
       if (b.hasAttribute('aria-busy')) return;
-      if (!under.querySelector('form')) {
+      const there = under.querySelector('.convs');
+      if (there) there.write();
+      else {
         b.setAttribute('aria-busy', 'true');
         const box = await o.note(a.person, still); b.removeAttribute('aria-busy');
         if (!still()) return;

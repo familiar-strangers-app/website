@@ -1,37 +1,38 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, initials, isHandle, dropSearches, lastSearches, keepSearch, dropSearch, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap, isAddress } from './lib.js?v=20270101184945';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20270101184945';
-import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270101184945';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20270101184945';
-import { iconsCard, iconsRow } from './icons.js?v=20270101184945';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate, sentenceGap } from './i18n.js?v=20270101184945';
-import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270101184945';
-import { placePicker } from './places.js?v=20270101184945';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20270101184945';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20270101184945';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20270101184945';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270101184945';
-import { initInbox, inboxView, inboxNumber, inboxAt, countInbox } from './inbox.js?v=20270101184945';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270101184945';
-import { businessWireSection } from './wire_biz.js?v=20270101184945';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270101184945';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270101184945';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270101184945';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20270101184945';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270101184945';
-import { addPeopleButton } from './bizimport.js?v=20270101184945';
-import { noteDoor } from './doors.js?v=20270101184945';
-import { pubHeader, withNode, dayMonth, dayParts, shortTime, deletedOn, fullDay } from './pubhead.js?v=20270101184945';
-import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270101184945';
-import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE } from './roles.js?v=20270101184945';
-import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold, detail as detailRow } from './scan.js?v=20270101184945';
-import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270101184945';
-import { watchAsks } from './asks.js?v=20270101184945';
-import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, partFailed, drawnSoon } from './person.js?v=20270101184945';
-import { pickFilter } from './pickfilter.js?v=20270101184945';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, initials, isHandle, dropSearches, lastSearches, keepSearch, dropSearch, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap, isAddress } from './lib.js?v=20270101194752';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20270101194752';
+import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270101194752';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20270101194752';
+import { iconsCard, iconsRow } from './icons.js?v=20270101194752';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate, sentenceGap } from './i18n.js?v=20270101194752';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270101194752';
+import { placePicker } from './places.js?v=20270101194752';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20270101194752';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20270101194752';
+import { plainNote, refHref, KIND_CODE } from './notes.js?v=20270101194752';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270101194752';
+import { initInbox, inboxView, inboxNumber, inboxAt, countInbox } from './inbox.js?v=20270101194752';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270101194752';
+import { businessWireSection } from './wire_biz.js?v=20270101194752';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270101194752';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270101194752';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270101194752';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20270101194752';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270101194752';
+import { addPeopleButton } from './bizimport.js?v=20270101194752';
+import { noteDoor } from './doors.js?v=20270101194752';
+import { pubHeader, withNode, dayMonth, dayParts, shortTime, deletedOn, fullDay } from './pubhead.js?v=20270101194752';
+import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270101194752';
+import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE } from './roles.js?v=20270101194752';
+import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold, detail as detailRow } from './scan.js?v=20270101194752';
+import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270101194752';
+import { watchAsks } from './asks.js?v=20270101194752';
+import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, partFailed, drawnSoon } from './person.js?v=20270101194752';
+import { pickFilter } from './pickfilter.js?v=20270101194752';
+import { initNotes, notesBlock, tagsRow, typedIn, dropIn } from './contactnotes.js?v=20270101194752';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20270101184945';
+const STAMP = '20270101194752';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -441,7 +442,9 @@ const boxIn = e => e.target.closest && e.target.closest(BOXES);
 ['input', 'change'].forEach(on => document.addEventListener(on, e => { const x = boxIn(e); if (!x) return; touched.add(x);
   if (!heldFirst.has(x)) heldFirst.set(x, ['checkbox', 'radio'].includes(x.type) ? !x.checked : x.defaultValue ?? ''); }, true));   // never focused: a switch in Safari
 document.addEventListener('saved', e => { if (e.target.querySelectorAll) e.target.querySelectorAll(BOXES).forEach(x => heldFirst.set(x, boxHeld(x))); }, true);
-const typedBeneath = () => !!(leaveGuard && leaveGuard()) || [...app.querySelectorAll(BOXES)].some(x => x.type !== 'search' && !x.closest('.filtersheet') && touched.has(x) && boxHeld(x) !== heldFirst.get(x));
+// Would leaving lose something: a form that says so, or a note or a tag being typed (contactnotes.js)
+const unsaved = () => !!(leaveGuard && leaveGuard()) || typedIn(app);
+const typedBeneath = () => unsaved() || [...app.querySelectorAll(BOXES)].some(x => x.type !== 'search' && !x.closest('.filtersheet') && touched.has(x) && boxHeld(x) !== heldFirst.get(x));
 // The page a card is over: { nav, at: its address, crossed: the window has been narrower than a pop-up needs since,
 // old: a request that came up over the card (asks.js) put it out of date, so it's read again as the card closes }. Answers
 // it for a card's address, and for the page's own address when the card is closing and the page is there to go back to.
@@ -2210,7 +2213,7 @@ function askOverCard(nav) {
     accept: (a, bad) => acceptAsk(a.connection_id, a.person.id, said(bad)),
     notNow: (a, bad) => notNowAsk(a.connection_id, said(bad)),
     connect: (p, still) => askToConnect(p.id, callName(p), { box: true, still }),
-    note: (p, still) => conversationsBlock({ kind: 'member', id: p.id }, true, still),
+    note: (p, still) => { const box = notesBlock({ kind: 'member', id: p.id }, { still }); box.write(); return box; },
     changed: () => { if (nav.base) nav.base.old = true; } });
 }
 
@@ -2503,146 +2506,6 @@ async function metList(where) {
 const isUuid = s => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s || '');
 const isoDay = d => { const x = new Date(d); return new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 
-// When a conversation happened: at an event you went to, at something you logged, or another day
-async function whenPicker(c, self) {
-  const [{ data: mine }, { data: logs }] = await Promise.all([
-    sb.from('rsvps').select('event_id').eq('profile_id', me.id).eq('status', 'going'),
-    sb.from('my_log_events').select('id,name,happened_on').order('happened_on', { ascending: false })]);
-  const ids = (mine || []).map(r => r.event_id);
-  const { data: evs } = ids.length ? await sb.from('events').select('id,title,starts_at').in('id', ids).lt('starts_at', new Date().toISOString()).order('starts_at', { ascending: false }) : { data: [] };
-  const opts = new Map();
-  if (self.kind === 'event' && self.ev) opts.set('e:' + self.id, { label: self.ev.title, date: isoDay(self.ev.starts_at) });
-  for (const e of evs || []) opts.set('e:' + e.id, { label: e.title, date: isoDay(e.starts_at) });
-  for (const l of logs || []) opts.set('l:' + l.id, { label: l.name, date: l.happened_on });
-  if (c && c.event_id && !opts.has('e:' + c.event_id)) opts.set('e:' + c.event_id, { label: t('notes.an_event'), date: c.happened_on });
-  const cur = c ? (c.event_id ? 'e:' + c.event_id : c.log_event_id ? 'l:' + c.log_event_id : '')
-    : (self.kind === 'event' ? 'e:' + self.id : self.kind === 'log' ? 'l:' + self.id : '');
-  const sel = h('select', {}, h('option', { value: '', i18n: 'notes.another_time' }),
-    [...opts].map(([v, o]) => h('option', { value: v, selected: v === cur, text: dayOf(o.date) + ' · ' + o.label })));
-  const date = h('input', { type: 'date', value: c ? c.happened_on : isoDay(new Date()) });
-  const dateField = field('notes.date', date);
-  dateField.hidden = !!cur;
-  sel.addEventListener('change', () => { dateField.hidden = !!sel.value; });
-  const el = h('div', { class: 'row' }, field('notes.where', sel), dateField);
-  el.value = () => {
-    const v = sel.value;
-    if (!v) return { happened_on: date.value || isoDay(new Date()), event_id: null, log_event_id: null };
-    const [k, id] = v.split(':');
-    return { happened_on: opts.get(v).date, event_id: k === 'e' ? id : null, log_event_id: k === 'l' ? id : null };
-  };
-  return el;
-}
-
-// Your notes about a person, business or event. Private to you.
-// open: with its form already open (Add a note, on the screen after a scan)
-// still: false once the box's own place has gone (a sheet that closed), and then its late answers say nothing
-// into: the box to draw again, where a form being filled in stays as it is, in its place
-async function conversationsBlock(self, open, still = () => true, into = null) {
-  const oops = e => still() ? fail(e) : console.error(e);
-  const box = into || h('div', { class: 'convs' }), turn = box.turn = (box.turn || 0) + 1;
-  let failed = false;   // a read that didn't answer: said in place of the notes, never as none
-  const reads = async ask => { const r = await read(s => ask().abortSignal(s)); if (r.state !== 'answered') { failed = true; console.error(r.error); } return { data: r.data }; };
-  const { data: links } = await reads(() => sb.from('conversation_links').select('conversation_id,pinned_at').eq('kind', self.kind).eq('target', self.id));
-  const ids = [...new Set((links || []).map(l => l.conversation_id))];
-  const pinnedId = ((links || []).find(l => l.pinned_at) || {}).conversation_id || null;
-  let { data: convs } = ids.length ? await reads(() => sb.from('conversations').select('*').in('id', ids)) : { data: [] };
-  convs = convs || [];
-  if (self.kind === 'event' || self.kind === 'log') {
-    const { data: more } = await reads(() => sb.from('conversations').select('*').eq(self.kind === 'event' ? 'event_id' : 'log_event_id', self.id));
-    convs = convs.concat((more || []).filter(c => !ids.includes(c.id)));
-  }
-  // Newest first, with the pinned main note at the top.
-  convs.sort((a, b) => (b.id === pinnedId) - (a.id === pinnedId) || String(b.happened_on).localeCompare(String(a.happened_on)) || String(b.created_at).localeCompare(String(a.created_at)));
-  const evIds = [...new Set(convs.map(c => c.event_id).filter(Boolean))], logIds = [...new Set(convs.map(c => c.log_event_id).filter(Boolean))];
-  const [{ data: evs }, { data: logs }] = await Promise.all([
-    evIds.length ? reads(() => sb.from('events').select('id,title').in('id', evIds)) : { data: [] },
-    logIds.length ? reads(() => sb.from('my_log_events').select('id,name').in('id', logIds)) : { data: [] }]);
-  const evBy = Object.fromEntries((evs || []).map(e => [e.id, e])), logBy = Object.fromEntries((logs || []).map(l => [l.id, l]));
-  // from: the form that's finished with, which goes, or the Try again that was pressed
-  const refresh = async from => {
-    if (from && from.matches('form')) from.done = true;
-    await conversationsBlock(self, false, still, box); box.dispatchEvent(new Event('counted', { bubbles: true }));
-    if (from && from.matches('button')) land(box.querySelector('.partfailed button,form [contenteditable],.addnote'), from);
-  };
-
-  const convForm = async c => {
-    const ed = noteEditor(c ? c.body : '');
-    const when = await whenPicker(c, self);
-    const err = h('p', { class: 'error' });
-    const form = h('form', { class: 'convform', onsubmit: async e => {
-      e.preventDefault(); err.textContent = '';
-      const body = ed.value();
-      if (!body) { err.textContent = t('notes.empty'); return; }
-      const row = Object.assign({ body }, when.value());
-      let cid = c && c.id;
-      if (c) {
-        const { error } = await sb.from('conversations').update(Object.assign(row, { updated_at: new Date().toISOString() })).eq('id', c.id);
-        if (error) return oops(error);
-        // mentions you took out stop pointing here
-        const now = new Set(noteLinks(body).map(l => l.kind + l.target));
-        for (const l of noteLinks(c.body)) if (!now.has(l.kind + l.target) && !(l.kind === self.kind && l.target === self.id))
-          await sb.from('conversation_links').delete().eq('conversation_id', c.id).eq('kind', l.kind).eq('target', l.target);
-      } else {
-        const { data, error } = await sb.from('conversations').insert(Object.assign(row, { owner: me.id })).select('id').single();
-        if (error) return oops(error); track('conversation_add');
-        cid = data.id;
-      }
-      const want = [...noteLinks(body), { kind: self.kind, target: self.id }];
-      if (row.event_id) want.push({ kind: 'event', target: row.event_id });
-      if (row.log_event_id) want.push({ kind: 'log', target: row.log_event_id });
-      const seen = new Set();
-      const rows = want.filter(l => { const k = l.kind + l.target; if (seen.has(k)) return false; seen.add(k); return true; })
-        .map(l => ({ conversation_id: cid, owner: me.id, kind: l.kind, target: l.target }));
-      const { error: lerr } = await sb.from('conversation_links').upsert(rows, { onConflict: 'conversation_id,kind,target', ignoreDuplicates: true });
-      if (lerr) return oops(lerr);
-      if (still()) { flash(t('common.saved')); refresh(form); }
-    } }, ed, when, err,
-      h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'common.save' }),
-        h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => refresh(form) }),
-        c ? h('button', { type: 'button', class: 'link', i18n: 'common.delete', onclick: async () => {
-          if (!confirm(t('notes.delete_confirm'))) return;
-          const { error } = await sb.from('conversations').delete().eq('id', c.id); if (error) return oops(error); refresh(form); } }) : null));
-    form.note = c ? c.id : null;
-    setTimeout(() => land(ed), 0);
-    return form;
-  };
-
-  const entry = c => {
-    const where = c.event_id && evBy[c.event_id] ? h('a', { href: '#/event/' + c.event_id, text: evBy[c.event_id].title })
-      : c.log_event_id && logBy[c.log_event_id] ? h('a', { href: '#/log/' + c.log_event_id, text: logBy[c.log_event_id].name }) : null;
-    const pinned = c.id === pinnedId;
-    // Pinning only applies to notes tied to this person, business or event (not ones that just mention it on an event page)
-    const pinnable = ids.includes(c.id);
-    const pin = async on => {
-      const { error } = await sb.rpc('note_pin', { p_conversation: c.id, p_kind: self.kind, p_target: self.id, p_on: on });
-      if (error) return oops(error); track(on ? 'note_pin' : 'note_unpin'); refresh(); };
-    const el = h('article', { class: 'conv' + (pinned ? ' pinnednote' : '') },
-      h('div', { class: 'convhead' },
-        h('p', {}, pinned ? h('span', { class: 'pinlabel' }, icon('pin', 14), h('span', { i18n: 'notes.main' })) : null,
-          h('strong', { text: dayOf(c.happened_on) }), where ? [' · ', where] : null),
-        moreMenu([
-          { label: t('common.edit'), icon: 'pen', onclick: async () => el.replaceWith(await convForm(c)) },
-          pinnable ? { label: t(pinned ? 'notes.unpin' : 'notes.pin'), icon: 'pin', onclick: () => pin(!pinned) } : null,
-          { label: t('common.delete'), danger: true, onclick: async () => {
-            if (!confirm(t('notes.delete_confirm'))) return;
-            const { error } = await sb.from('conversations').delete().eq('id', c.id); if (error) return oops(error); refresh(); } }], t('notes.more'))),
-      h('div', { class: 'note' }, renderNote(c.body)));
-    return el;
-  };
-  const add = h('button', { class: 'btn small ghost withicon addnote', onclick: async e => e.currentTarget.replaceWith(await convForm(null)) }, icon('plus', 16), h('span', { i18n: 'notes.add' }));
-  const last = open ? await convForm(null) : add;
-  if (box.turn !== turn) return box;   // drawn again since, by a later one
-  const forms = [...box.querySelectorAll('.convform')].filter(f => !f.done), formOf = id => forms.find(f => f.note === id);
-  const lone = forms.filter(f => f.note && (failed || !convs.some(c => c.id === f.note)));   // its note isn't among these
-  const next = [h('h2', { i18n: 'notes.heading' }), h('p', { class: 'hint', i18n: 'notes.private' }), ...(failed ? [partFailed(refresh)] : convs.map(c => formOf(c.id) || entry(c))), ...lone, formOf(null) || last];
-  // what stays isn't moved, so the cursor and the words stay in it
-  for (const n of [...box.children]) if (!next.includes(n)) n.remove();
-  let at = box.firstChild;
-  for (const n of next) { if (n === at) at = at.nextSibling; else box.insertBefore(n, at); }
-  if (failed) delete box.dataset.count; else box.dataset.count = convs.length;   // for the Notes tab
-  return box;
-}
-
 // ---------- disconnect, and the menu on a person's page (new-look 58) ----------
 // who: { member: id }, plus name (what the lines call them) and title (their whole name).
 const callName = p => p.first_name || fullName(p);
@@ -2840,6 +2703,14 @@ async function yourWords(id) {
   return [kv('contacts.how_met', ((notes || [])[0] || {}).how_met), tagsLine(tags),
     met.length ? kv('contacts.met_at', met.flatMap((n, i) => i ? [', ', n] : [n])) : null, recordsOf((notes || [])[0])];
 }
+// Once someone's page is drawn: the note it was opened at, if it's there
+const atNote = async (drawn, note) => {
+  const at = location.hash, done = await drawn;
+  const box = note && location.hash === at && document.querySelector('main .convs'); if (box && box.show) box.show(note);
+  return done;
+};
+// Your notes on a page with no Notes tab, once they've been read
+const ownNotes = async self => { const box = notesBlock(self, { heading: true }); await box.ready; return box; };
 const tagsLine = tags => (tags || []).length ? kv('ctags.heading', h('span', { class: 'pills' }, tags.map(x => h('span', { class: 'pill', text: x.tag })))) : null;
 const unsaveItem = (id, redraw) => ({ label: t('member.unsave'), icon: 'x', onclick: async () => {
   const { error } = await sb.rpc('contact_unsave', { p_member: id });
@@ -3008,9 +2879,9 @@ async function savedContactView(p, redraw, block, say, away, start) {
 // The same page for either; the menu can take them out of your contacts, block or report them. Never why.
 async function awayView(p, at, redraw) {
   const nav = here(), { page } = nav, connected = !!at.conn && at.conn.status === 'accepted';
-  const [words, notes] = await Promise.all([yourWords(p.id), conversationsBlock({ kind: 'member', id: p.id })]);
+  const [words, notes] = await Promise.all([yourWords(p.id), ownNotes({ kind: 'member', id: p.id })]);
   if (!words) return 'failed';
-  const some = words.some(Boolean) || !!notes.querySelector('.conv');
+  const some = words.some(Boolean) || !!notes.querySelector('.conv,.partfailed');
   const who = { member: p.id, name: callName(p), title: fullName(p), connected };
   page(backLink('#/contacts', t('contacts.heading')),
     h('section', { class: 'card pinned nameonly awayperson' },
@@ -3045,7 +2916,7 @@ async function keptContactView(id) {
       h('div', { class: 'who' }, avatar({ name }, 'lg'), h('div', {}, h('h1', { text: name }),
         h('p', {}, h('span', { class: 'pill small quiet nolonger', i18n: 'ct.kind_no_longer' })))),
       words,
-      h('div', {}, h('h2', { i18n: 'member.just_for_you' }), await conversationsBlock({ kind: 'member', id }), h('p', { class: 'hint', i18n: 'member.just_for_you_hint' }))));
+      h('div', {}, h('h2', { i18n: 'member.just_for_you' }), await ownNotes({ kind: 'member', id }), h('p', { class: 'hint', i18n: 'member.just_for_you_hint' }))));
   return true;
 }
 
@@ -3065,11 +2936,18 @@ async function memberView(x, say, typing, start) {
     try { await nav.run(() => memberView(to, what, notes && notes.querySelector('form') ? notes : null), 'again'); } catch (e) { return; }   // said by nav.run
     if (nav.live()) settle(pressed, personLands);
   };
-  const putBack = () => { const now = typing && nav.live() && document.querySelector('main .convs'); if (!now || now === typing) return;
-    now.replaceWith(typing); typing.dispatchEvent(new Event('counted', { bubbles: true })); };
+  const putBack = () => {
+    if (!typing || !nav.live()) return;
+    const now = document.querySelector('main .convs'), under = document.querySelector('main .card');
+    if (now === typing) return;
+    // the tags are the new page's, unless one is being typed: you may be connected now
+    const [had, has] = [typing, now].map(x => x && x.querySelector('.ppart'));
+    if (had && has && !had.querySelector('form')) had.replaceWith(has);
+    if (now) now.replaceWith(typing); else if (under) under.append(typing);   // a page with no notes on it: what's typed still shows
+    typing.dispatchEvent(new Event('counted', { bubbles: true })); };
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const failed = () => page(h('section', { class: 'card pinned', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
-    h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => memberView(x, say, typing, start)) }))));
+  const failed = () => { page(h('section', { class: 'card pinned', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
+    h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => memberView(x, say, typing, start)) })))); putBack(); };
   const [got, blocks] = await Promise.all([read(s => { const q = sb.from('profiles').select('id,handle,first_name,last_name,aka,city,roles,company,linkedin,avatar_path');
     return (isUuid(x) ? q.eq('id', x) : q.ilike('handle', exactly(x))).limit(1).abortSignal(s); }), blocksNow()]);
   if (got.state !== 'answered' || !blocks) return failed();
@@ -3154,14 +3032,11 @@ async function drawPerson({ p, at, saved, block, say, redraw, start, named, bare
     : [mine ? parts.sent(conn, mine) : box2 ? null : parts.notYet(), parts.through(), known ? parts.howMet() : null, known ? parts.metAt() : null,
       ...(bare ? [bare === 'unsure' ? partFailed(() => redraw(p.id)) : null] : box ? [parts.boards()] : [parts.bothKnow(), parts.boards(), parts.bothGoing()]), parts.made()]);
   const right = [know, hintLast ? hint : null, connected ? parts.lists() : null];
-  const tags = parts.tags(x => connected ? contactTagsBlock(p, x) : tagsLine(x.map(tag => ({ tag }))));
-  // a note being typed may have taken this place by the time they're read (putBack), and then it stays
-  const notes = h('div', { class: 'convs' }, h('p', { class: 'hint', i18n: 'common.loading' }));
-  const notesIn = conversationsBlock({ kind: 'member', id: p.id }, start === 'note').then(b => { notes.replaceWith(b); b.dispatchEvent(new Event('counted', { bubbles: true })); });
+  const tags = parts.tags(x => tagsRow(p.id, x, connected)), notes = notesBlock({ kind: 'member', id: p.id }, { tags });
   const aboutBox = h('div', { class: 'pabout' }, late ? h('div', { class: 'pask' }, lateBox(who, conn.id, nav, redraw)) : null, h('div', { class: 'ptwo' }, h('div', {}, left), h('div', {}, right)));
-  const notesBox = h('div', { class: 'pnotes' }, tags, notes, h('p', { class: 'hint', i18n: 'member.just_for_you_hint' }));
+  const notesBox = h('div', { class: 'pnotes' }, notes);
 
-  await drawnSoon([parts.under, tags, { ready: notesIn }, { ready: pass }, ...left, ...right], 900);
+  await drawnSoon([parts.under, tags, notes, { ready: pass }, ...left, ...right], 900);
   if (!nav.live()) return;
   const open = document.querySelector('main .persontabs');   // drawn again: the tab that was open stays open
   const tabs = twoTabs(aboutBox, notesBox, open ? open.dataset.tab : ['notes', 'note'].includes(start) ? 'notes' : 'about');
@@ -3172,6 +3047,7 @@ async function drawPerson({ p, at, saved, block, say, redraw, start, named, bare
       isAdmin && !named ? adminPhotoSpot(p, face) : null, under, tabs));
   tabs.count();
   if (connected && start === 'introduce') introduce();
+  if (start === 'note') notes.write();
   return true;
 }
 
@@ -3318,22 +3194,6 @@ async function hostInvitesBlock(id, ev, biz, redraw) {
     (lists || []).length ? h('div', { class: 'f' }, h('span', { i18n: 'lists.invite_a_list' }), pick) :
       h('p', { class: 'hint' }, t('lists.no_lists_yet') + ' ', h('a', { href: '#/contacts/lists', i18n: 'lists.make_one' })),
     box);
-}
-
-// Private tags you give a contact: only you see them; they work as filters on the Lists page.
-function contactTagsBlock(p, tags) {
-  const wrap = h('div', { class: 'ctags' });
-  const input = h('input', { type: 'text', maxlength: 40, placeholder: t('ctags.add_ph'), 'aria-label': t('ctags.add_ph') });
-  const draw = () => wrap.replaceChildren(
-    h('div', { class: 'pills' }, ...tags.map(x => h('span', { class: 'pill' }, x, ' ', h('button', { type: 'button', class: 'link', 'aria-label': t('ctags.remove', { tag: x }), text: '×',
-      onclick: async () => { const { error } = await sb.rpc('contact_tag_set', { p_contacts: [p.id], p_tag: x, p_on: false });
-        if (error) return fail(error); tags.splice(tags.indexOf(x), 1); draw(); } })))),
-    h('form', { class: 'search', onsubmit: async e => { e.preventDefault(); const v = input.value.trim(); if (!v) return;
-      const { error } = await sb.rpc('contact_tag_set', { p_contacts: [p.id], p_tag: v, p_on: true });
-      if (error) return fail(error); track('contact_tag'); if (!tags.some(x => x.toLowerCase() === v.toLowerCase())) tags.push(v); input.value = ''; draw(); } },
-      h('div', { class: 'f grow' }, input), h('button', { class: 'btn small ghost', i18n: 'ctags.add_short' })));
-  draw();
-  return wrap;
 }
 
 // The sender sheet's holiday: pick a length (2 weeks, 1 month or 3 months, ticket 19) or a date.
@@ -3822,7 +3682,8 @@ function searchView(raw, kindArg, fArg) {
   const link = (href, ...kids) => h('a', { class: 'hitrow', href }, kids);
   const order = ['member', 'offline', 'business', 'event', 'log'];
   // an event link with no name is one you can no longer see (hidden events 08): never linked to
-  const noteHref = c => { const l = (c.links || []).filter(x => x.kind !== 'event' || x.name).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))[0]; return l ? refHref(KIND_CODE[l.kind], l.id) : null; };
+  const noteHref = c => { const l = (c.links || []).filter(x => x.kind !== 'event' || x.name).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))[0]; if (!l) return null;
+    return refHref(KIND_CODE[l.kind], l.id) + (l.kind === 'member' ? '/notes/' + c.id : l.kind === 'offline' ? '/' + c.id : ''); };   // on their page, at the note
   const eventRow = e => {
     const log = e.kind === 'log', tz = log ? 'UTC' : e.timezone;   // something you logged yourself has a day and no time
     const say = z => ({ ...dayParts(e.at, z), time: log ? null : shortTime(e.at, z) });
@@ -5374,8 +5235,11 @@ async function personView(id) {
   const nav = here(), { page } = nav;
   let o = { name: '', company: '', roles: '', email: '', notes: '', links: [] };
   if (id !== 'new') {
-    const { data, error } = await sb.from('offline_contacts').select('*').eq('id', id).single();
-    if (error) return fail(error); o = data;
+    const r = isUuid(id) ? await read(s => sb.from('offline_contacts').select('*').eq('id', id).limit(1).abortSignal(s)) : { state: 'answered', data: [] };
+    if (r.state !== 'answered') return page(backLink('#/contacts', t('contacts.heading')), h('section', { class: 'card pinned', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
+      h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => personView(id)) }))));
+    if (!(r.data || []).length) return page(backLink('#/contacts', t('contacts.heading')), h('section', { class: 'card pinned' }, h('h1', { i18n: 'app.not_found' })));   // deleted, or never there
+    o = r.data[0];
   }
   const f = {
     name: h('input', { required: true, maxlength: 160, value: o.name }),
@@ -5424,7 +5288,7 @@ async function personView(id) {
     h('h1', { text: id === 'new' ? t('offline.add') : o.name }),
     h('p', { class: 'hint', i18n: 'offline.private_note' }),
     metEvents.length ? h('p', {}, h('span', { class: 'hint', i18n: 'contacts.met_at' }), ' ', ...metEvents.flatMap((n, i) => i ? [', ', n] : [n])) : null,
-    form, id === 'new' ? null : [h('hr', { class: 'rule' }), await conversationsBlock({ kind: 'offline', id })],
+    form, id === 'new' ? null : [h('hr', { class: 'rule' }), await ownNotes({ kind: 'offline', id })],
     null));
 }
 
@@ -7801,6 +7665,7 @@ initRoles({ here, flash, sb: () => sb, member: () => session && me && !held ? se
 // A person's page (person.js)
 initPerson({ sb: () => sb, me: () => me && me.id, flash, pop: o => personPop(o), dialogError: e => dialogError(e), birthday: (d, m) => birthWords(d, m), titleOf: e => titleOf(e), memberHref: p => memberHref(p),
   card: id => { const w = myWork.find(x => x.id === id); return w && { name: workName(w) || w.email }; }, addToList: rows => addToList(rows), listHref: g => listHref(g) });
+initNotes({ me: () => me && me.id, flash, pop: o => personPop(o), dialogError: e => dialogError(e) });
 const appAdmin = () => isAdmin;   // businessView has its own isAdmin (admin of that business)
 
 // ---------- the route table (ticket 10) ----------
@@ -7858,7 +7723,7 @@ const ROUTES = [
   { path: 'wire', view: () => wireIssueView(null) },
   { path: 'm/:handle/card', view: p => passCardView(p.handle) },
   { path: 'm/:handle/common', view: p => commonView(p.handle) },
-  { path: 'm/:handle/:sub?', view: p => memberView(p.handle, undefined, undefined, p.sub) },   // notes, note (a new one, open) and introduce; anything else is the page
+  { path: 'm/:handle/:sub?/:note?', view: p => atNote(memberView(p.handle, undefined, undefined, p.sub), p.note) },   // notes (and one of them), note (a new one, open) and introduce; anything else is the page
   // 7c: businesses you follow live in Businesses; members are contacts (On the app); Network is Contacts' Web view
   { path: 'following/businesses', view: () => location.replace('#/contacts/businesses/following') },
   { path: 'following', view: () => location.replace('#/contacts/on_app') },
@@ -7872,7 +7737,7 @@ const ROUTES = [
   { path: 'event/:id/:sub?', view: p => eventView(p.id, p.sub), signedOut: p => isEventId(p.id) && (location.replace('event.html?id=' + p.id.toLowerCase()), true),
     held: p => isEventId(p.id) && (location.replace('event.html?id=' + p.id.toLowerCase() + '&stay=1'), true) },
   { path: 'log/:id', view: p => logView(p.id) },
-  { path: 'person/:id', view: p => personView(p.id) },
+  { path: 'person/:id/:note?', view: p => atNote(personView(p.id), p.note) },
   { path: 'b/:handle/network', view: p => location.replace('#/b/' + encodeURIComponent(p.handle)) },   // hidden for now (dec-design 01)
   // signed out, a business is a door (ticket 45, doors.js); then the sign-in as before
   { path: 'b/:handle/:sub?', view: p => businessView(p.handle, p.sub),
@@ -7934,11 +7799,11 @@ const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions
   rpc: askFirst(adminAwake, rpcTwice) };
 function rpcWithin(fn, args, signal) { return sb.rpc(fn, args).abortSignal(signal); }   // for db.js's read and sendSame, which end a slow try
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20270101184945'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20270101194752'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20270101184945'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20270101194752'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
-  areports: { load: () => import('./areports.js?v=20270101184945'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
+  areports: { load: () => import('./areports.js?v=20270101194752'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
     here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {
@@ -8059,7 +7924,8 @@ async function render() {
     if (e.oldURL && !navNow.base) navNow.at = new URL(e.oldURL).hash || '#/profile';   // a page can have changed its own address
     if (!navNow.base && inboxAt(location.hash)) { lastHash = location.hash; return; }   // a message opened or closed, the inbox still there
     const stays = !!beneath();   // a card opening over this page, or closing: nothing is left, so nothing is asked
-    if (!stays && leaveGuard && leaveGuard() && !confirm(t('edit.leave'))) { history.replaceState(null, '', lastHash || '#/'); return; }
+    if (!stays && unsaved() && !confirm(t('edit.leave'))) { history.replaceState(null, '', lastHash || '#/'); return; }
+    if (!stays) dropIn(app);
     const leftCard = lastHash.startsWith('#/scan/');   // no profile yet: from the card to the profile form, and back
     if (!stays) leaveGuard = null;
     const from = e.oldURL ? new URL(e.oldURL).hash : lastHash;   // with the words typed since the search page opened
@@ -8068,7 +7934,7 @@ async function render() {
     if (!SHOWS.test(location.hash)) { document.body.classList.remove('showing'); keepAwake(false); }
     if ((session && me) || !session || held || leftCard || onCard()) render();   // signed out: help pages and sign-in
   });
-  window.addEventListener('beforeunload', e => { if (leaveGuard && leaveGuard()) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', e => { if (unsaved()) { e.preventDefault(); e.returnValue = ''; } });
   window.__fsNotice = linkProblem;
   if (!moved) render();
 })().catch(fail);

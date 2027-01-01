@@ -7,6 +7,7 @@
   --pale:#fdf2f8;       /* a section open for editing, the open message */
   --picked:#fbcfe8;     /* a picked option in a list */
   --grey:#eeeeee;       /* unread rows, and quiet lines between rows */
+  --panel:#f4f4f1;      /* behind your notes about a person */
   --grey-line:#dddddd;  /* lines between the rows of a person's menu and its pop-ups */
   --red:#b91c1c;        /* only what can't be undone, and a form that needs fixing */
   --muted:#555555;      /* quiet text */
@@ -177,12 +178,7 @@ body.drawer{overflow:hidden}
 .mention-opt{display:block;width:100%;text-align:left;border:0;border-bottom:var(--line-thin) solid var(--grey);background:var(--white);padding:8px 10px;font:var(--text) var(--mono);cursor:pointer}
 .mention-opt:hover,.mention-opt:focus{background:var(--pale)}
 .mentions .hint{padding:8px 10px;margin:0}
-.convs{margin-top:8px}
-.conv{border-left:var(--line-thick) solid var(--pink);padding:4px 0 4px 12px;margin:14px 0}
-.convhead{margin:0 0 4px;display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
-.convhead .link{margin-left:auto}
 .note{word-break:break-word}
-.convform{margin:14px 0}
 
 /* ---- following, search, series ---- */
 .seg{display:flex;gap:0;margin:16px 0}
@@ -276,7 +272,7 @@ hr.rule:has(+ h2),hr.rule:has(+ .headrow h2){display:none}
 @media (min-width:600px){.kv{grid-template-columns:170px 1fr;align-items:baseline;gap:12px}}
 .f input,.f select,.f textarea,.editor{font-size:var(--text-field)}
 /* buttons: the main action sits on the right, Cancel just left of it */
-form[data-guard] .btns,.convform .btns{flex-direction:row-reverse;justify-content:flex-start;align-items:center}
+form[data-guard] .btns{flex-direction:row-reverse;justify-content:flex-start;align-items:center}
 .savebar .btns{flex-direction:row}
 
 /* picture fields: button under the picture, on the left */
@@ -554,7 +550,6 @@ button.chip{background:var(--white);cursor:pointer;font:inherit;font-size:var(--
 .invitetable{width:100%;border-collapse:collapse;font-size:var(--text-note)}
 .invitetable th{text-align:left;font-weight:500;color:var(--muted);padding:6px;border-bottom:var(--line) solid var(--ink);white-space:nowrap}
 .invitetable td{padding:6px;border-bottom:var(--line-thin) solid var(--grey)}
-.ctags .chip .link{padding:0 2px}
 /* boards (step 4) */
 .navcount{display:inline-block;margin-left:6px;color:var(--pink-deep);font-weight:700;font-size:var(--text-note)}
 .nav-item.on .navcount{color:var(--pink)}
@@ -707,7 +702,6 @@ dialog.setdlg.persondlg.ask .btns{border-top:0;margin-top:6px}
 .topsearch{margin:10px 0}
 .event.withdate{flex-direction:row}
 .muted{color:var(--muted);font-size:var(--text)}
-.ctags .pills .link{text-decoration:none;font-weight:700}
 .when.strong{font-weight:700;margin:0 0 4px}
 .rsvp-seg{margin:6px 0 10px;width:100%}
 .rsvp-seg .segbtn{flex:1;display:inline-flex;justify-content:center;align-items:center;gap:6px;padding:8px 6px}
@@ -744,7 +738,6 @@ dialog.setdlg.persondlg.ask .btns{border-top:0;margin-top:6px}
 /* batch A layout fixes: switches wrap instead of running off the card; room under tags */
 .seg{flex-wrap:wrap;padding-top:2px}
 .seg>.segbtn{margin-top:-2px}
-.ctags{margin-bottom:18px}
 .seg{padding-left:2px}
 .seg>.segbtn:first-child{margin-left:-2px}
 /* post bell: short words, the bell itself lights up when on; tools stay on one line */
@@ -756,14 +749,6 @@ dialog.setdlg.persondlg.ask .btns{border-top:0;margin-top:6px}
 /* The menu's close button is only for the phone drawer; the menu's search box keeps room for its icon */
 @media (min-width: 900px){ .iconbtn.side-close{display:none} }
 .side-search input[type=search]{border:var(--line) solid var(--ink);padding:7px 9px 7px 32px;background:var(--white)}
-/* batch B: dated notes, one pinned as the main note */
-.conv .convhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0}
-.conv .convhead>p{margin:0}
-.conv.pinnednote{border-left:var(--line-thick) solid var(--ink);padding-left:12px}
-.pinlabel{display:inline-flex;align-items:center;gap:4px;font-size:var(--text-small);text-transform:uppercase;letter-spacing:.04em;margin-right:8px}
-/* notes: a quiet grey line for every note, black and thicker for the pinned main note (pink is for the main action only) */
-.conv{border-left:var(--line) solid var(--grey)}
-.conv.pinnednote{border-left:var(--line-thick) solid var(--ink)}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 /* our search fields have their own clear button; hide the browser's */
 .searchfield input[type=search]::-webkit-search-cancel-button,.searchfield input[type=search]::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
@@ -2031,7 +2016,7 @@ dialog.rolepick .btn[aria-disabled=true]{opacity:.45;cursor:default}
 .persontabs>.seg>.segbtn{flex:1;margin:0;padding:9px 6px;font-size:var(--text-note)}
 .persontabs>.seg>.segbtn+.segbtn{border-left:0}
 .persontabs>.seg>.segbtn:focus-visible{outline:var(--line) solid var(--pink-deep);outline-offset:2px}
-.pabout,.pnotes{padding-top:18px}
+.pabout{padding-top:18px}
 .psec .sechead h2{border:0;padding:0}
 .psec .detail{overflow-wrap:anywhere}
 .psec .label{color:var(--muted);letter-spacing:.08em}
@@ -2063,8 +2048,7 @@ dialog.rolepick .btn[aria-disabled=true]{opacity:.45;cursor:default}
 .common>.icon{flex:none}
 .plists .ppart{display:inline}
 .plists .chip{vertical-align:top;display:inline-flex;align-items:center;gap:6px;margin:6px 8px 2px 0;padding:5px 12px;min-height:32px;text-decoration:none}
-.pnotes .convs{margin-top:0}
-.pnotes>.hint:last-child{margin-top:16px}
+.pnotes{margin:18px -18px -24px;padding:14px 18px 20px;border-top:var(--line) solid var(--ink);background:var(--panel)}
 dialog.setdlg.extdlg .partfailed{margin-top:10px}
 @media (min-width:900px){
   .wrap:has(>.personpage){padding:28px 32px 48px}
@@ -2079,16 +2063,109 @@ dialog.setdlg.extdlg .partfailed{margin-top:10px}
   .phead>.actions{grid-column:2;grid-row:1;margin:2px 0 0}
   .persontabs>.seg{display:inline-flex;margin:24px 0 0}
   .persontabs>.seg>.segbtn{flex:none;padding:9px 20px}
-  .pabout,.pnotes{padding-top:26px}
+  .pabout{padding-top:26px}
+  .pnotes{margin:26px -32px -32px;padding:20px 32px 32px}
   .pabout>.pask{margin-bottom:26px}
   .ptwo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 44px;align-items:start}
   .ptwo>div>.psec:first-child .sechead,.ptwo>div:first-child>.psec:first-child .sechead,.ptwo>div:first-child>.psec[hidden]+.psec .sechead{margin-top:0}
-  .pnotes{max-width:720px}
+}
+/* your notes about a person, and your tags for them (contactnotes.js) */
+.convs{container-type:inline-size}
+.convs p{margin:0}
+.notehead,.convhead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.onlyyou{display:inline-flex;align-items:center;gap:6px;font-size:var(--text-small);font-weight:700}
+.onlyyou .icon,.pinlabel .icon{flex:none}
+.addnote{flex:none}
+.addnote.on,.addnote.on:hover{background:var(--ink);color:var(--white)}
+.ctags{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:12px}
+.ctags:empty,.convs .error:empty{display:none}
+.convs>.ppart>.partfailed,.convs>.ppart>.detail{margin-top:12px}
+.notetag{display:inline-flex;align-items:center;gap:4px;max-width:100%;overflow-wrap:anywhere;border:var(--line-small) solid var(--ink);background:var(--white);padding:2px 6px;font:700 10px/1.5 var(--head);letter-spacing:.12em;text-transform:uppercase}
+.notetag button{display:inline-flex;position:relative;border:0;background:none;color:inherit;padding:2px;cursor:pointer}
+.notetag button::after{content:'';position:absolute;inset:-7px}
+.chip.addtag{display:inline-flex;align-items:center;gap:6px;position:relative;margin:0;background:var(--white);border:var(--line-small) solid var(--ink);font:var(--text-label)/1.4 var(--mono);min-height:0;padding:2px 9px;cursor:pointer}
+.chip.addtag::after{content:'';position:absolute;inset:-7px 0}
+.tagsnow{display:contents}
+.tagform .link{flex:none;padding:4px 0}
+.tagform{display:flex;align-items:center;gap:10px;flex:1 1 100%}
+.tagform input{flex:1;width:0;min-width:0;max-width:280px;border:var(--line) solid var(--ink);background:var(--white);padding:6px 8px;font:var(--text-field) var(--mono)}
+.ctags .error{flex:1 1 100%}
+.notelist{display:grid;gap:12px;align-items:start;margin-top:12px}
+/* over your card, under what it says of them */
+.cardunder .convs{margin-top:18px}
+.newnote:not(:empty){margin-top:14px}
+.newnote:not(:empty)+.notelist .nonotes{display:none}
+.conv,.convform{min-width:0;background:var(--white);border:var(--line-small) dashed var(--ink);padding:12px 14px;font-size:var(--text-note)}
+.conv.pinnednote,.convform{border:var(--line) solid var(--ink)}
+.convhead strong{font:700 var(--text-note) var(--head)}
+.conv .convhead>p{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-width:0;overflow-wrap:anywhere}
+.convform .convhead .hint{font-size:var(--text-label)}
+.pinlabel{display:inline-flex;align-items:center;gap:4px;font-size:var(--text-label);font-weight:700;color:var(--pink-deep)}
+.conv .moremenu .menu-pop{left:auto;right:0}
+.conv .moremenu>summary{position:relative;width:28px;height:28px;border-width:var(--line-small)}
+.conv .moremenu>summary::after{content:'';position:absolute;inset:-8px}
+.conv .moremenu>summary .icon{width:14px;height:14px}
+.conv .note{margin-top:6px;overflow-wrap:anywhere}
+.conv .mention,.convform .mention{padding:1px 5px;font-size:var(--text-small);font-weight:400}
+::highlight(mention-typing){background-color:var(--picked)}
+.notebox.drawn{margin:10px 0 0}
+.drawn .toolbar{display:inline-flex;gap:0;flex-wrap:nowrap;border:var(--line-small) solid var(--ink);padding:0;margin-bottom:8px;background:var(--white)}
+.drawn .tool{display:inline-flex;align-items:center;justify-content:center;min-width:0;width:35px;height:34px;border:0;font:700 var(--text) var(--head)}
+.drawn .tool+.tool{border-left:var(--line-small) solid var(--ink)}
+.drawn .editor:focus{border-color:var(--ink)}
+.drawn>.hint{margin-top:6px;font-size:var(--text-label)}
+.drawn .mentions{right:auto;width:220px;max-width:100%}
+.mentions .hint strong{color:var(--ink)}
+.mentions .hint p{margin:2px 0 4px}
+.drawn .mention-opt{display:flex;align-items:center;gap:8px;padding:8px 10px;font-size:var(--text-small);line-height:1.4}
+.drawn .mention-opt:last-child{border-bottom:0}
+.drawn .mention-opt.on{background:var(--pale)}
+.drawn .mention-opt>span:last-child{min-width:0;overflow-wrap:anywhere}
+.drawn .mention-opt .hint{display:block;padding:0;font-size:10px}
+.drawn .mention-opt .avatar,.drawn .mention-opt .logo{flex:none;width:26px;height:26px;padding:0;font-size:9px}
+.convform .error{margin-top:8px}
+.savefail{border:var(--line) solid var(--ink);background:var(--white);color:var(--ink);padding:14px 16px;font-weight:400}
+.convs .savefail p{margin:4px 0 0}
+.pintick{display:flex;align-items:center;gap:8px;margin:12px 0 0;cursor:pointer}
+.pintick input{flex:none;margin:0}
+.noteend .btns{display:flex;justify-content:flex-end;gap:10px;margin:20px 0 0;padding-top:12px;border-top:var(--line-thin) solid var(--ink)}
+.noteend .btn{display:inline-flex;align-items:center;gap:8px;margin:0;font-size:var(--text-note);padding:9px 14px}
+/* over your card, the note's Save is the only pink button: Done and Add a note are back once it's saved or cancelled */
+.asksheet .askbtns:has(+ .cardunder .convform){display:none}
+@media (min-width:900px){.drawn .editor{font-size:var(--text)}}
+/* wide enough for two side by side: a computer's page, never the sheet over your card */
+@container (min-width:640px){
+  .onlyyou{font-size:var(--text-note)}
+  .ctags{gap:8px}
+  .notelist,.newnote:not(:empty){margin-top:16px}
+  .notelist{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+  .notelist>:not(.conv){grid-column:1/-1}
+  .conv{padding:14px 18px 16px;font-size:var(--text)}
+  .convform{padding:16px 20px;font-size:var(--text)}
+  .convhead strong{font-size:var(--text)}
+  .pinlabel,.convform .convhead .hint{font-size:var(--text-small)}
+  .conv .moremenu>summary{width:30px;height:30px}
+  .conv .moremenu>summary .icon{width:18px;height:18px}
+  .conv .mention,.convform .mention{font-size:var(--text-note)}
+  .drawn .tool{width:42px}
+  .drawn .editor{min-height:150px;padding:12px 14px}
+  .drawn>.hint{margin-top:8px;font-size:var(--text-small)}
+  .drawn .mentions{width:290px;box-shadow:5px 5px 0 var(--ink)}
+  .drawn .mention-opt{gap:10px;padding:8px 12px;font-size:var(--text)}
+  .drawn .mention-opt .hint{font-size:var(--text-small)}
+  .drawn .mention-opt .avatar,.drawn .mention-opt .logo{width:30px;height:30px;font-size:10px}
+  .noteend{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:18px;padding-top:14px;border-top:var(--line-small) solid var(--ink)}
+  .pintick{margin:0}
+  .noteend .btns{margin:0;padding:0;border:0}
+  .noteend .btn{font-size:var(--text);padding:10px 16px}
 }
 /* on a phone the page has no box of its own; one you've blocked, or who isn't available, does */
 @media (max-width:899px){
   .card.personpage:not(.boxed){border:0;padding:0;background:none}
   .pabout>.pask{margin-bottom:28px}
+  .personpage:not(.boxed) .pnotes{margin:18px -16px -48px;padding:14px 16px 32px}
+  /* as drawn: while you're adding a note the tags are away, unless one is being typed */
+  .convs:has(>.newnote:not(:empty))>.ppart:not(:has(form)){display:none}
 }
 /* ==== end of a person's page ==== */
 

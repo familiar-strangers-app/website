@@ -94,7 +94,7 @@ with sync_playwright() as p:
         check('each row as drawn', got == want, got)
         check('the matched words are marked, in every row', pg.locator('.results .hitrow').evaluate_all("l => l.every(r => r.querySelector('mark'))") and set(pg.locator('.results mark').all_inner_texts()) == {'Wine'})
         hrefs = pg.locator('.results a').evaluate_all("l => l.map(a => a.getAttribute('href'))")
-        check('each row opens its page, an event the one its link opens', hrefs == ['#/m/benortiz', '#/m/tedbern', '#/m/benortiz', '#/event/' + EV % 3, '#/b/winecellar', '#/event/' + EV % 1, '#/event/' + EV % 2, f'#/wire/p/{WIRE}/search', '#/post/bp1'], hrefs)
+        check('each row opens its page, an event the one its link opens', hrefs == ['#/m/benortiz', '#/m/tedbern', '#/m/benortiz/notes/n1', '#/event/' + EV % 3, '#/b/winecellar', '#/event/' + EV % 1, '#/event/' + EV % 2, f'#/wire/p/{WIRE}/search', '#/post/bp1'], hrefs)
         check('one ask, with the words alone; nobody is looked up by handle', asks(pg) == [{'q': 'wine', 'p_kind': 'all', 'p_filters': {}, 'p_sort': None, 'off': 0, 'lim': 5}] and not asks(pg, 'find_member'), asks(pg))
         shot(pg, 'all')
         check('a business with no logo: two letters on light grey', pg.locator('.results .logo').evaluate("e => [e.textContent, getComputedStyle(e).backgroundColor]") == ['TW', 'rgb(243, 243, 243)'])

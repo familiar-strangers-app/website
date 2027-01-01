@@ -116,11 +116,12 @@ with sync_playwright() as p:
     check('notes are on their own tab', 'big room' not in m); fits(pg, 'connected'); shot(pg, 'Contact')
     cols = pg.evaluate("[...document.querySelectorAll('.ptwo > div')].map(d => d.getBoundingClientRect().left)")
     check('one column on a phone, two on a computer', cols[0] == cols[1] if W < 900 else cols[1] > cols[0] + 200, cols)
-    tab(pg, 'Notes'); m = text(pg)
+    tab(pg, 'Notes'); m = text(pg).replace('BOOKER', 'booker').replace('VENUES', 'venues')
     check('the Notes tab: tags and notes, the main one first', all(x in m for x in ('booker', 'venues', 'big room', 'small rooms')) and m.index('big room') < m.index('small rooms') and 'ted@post' not in m, m); fits(pg, 'notes'); shot(pg, 'Contactnotes')
     # nothing typed goes when the tab changes
+    btn(pg, 'Tag').click(); pg.locator('.ctags input').fill('drums')
     btn(pg, 'Add a note').click(); pg.locator('.convform [contenteditable=true]').first.click(); pg.keyboard.type('Plays bass')
-    pg.locator('.ctags input').fill('drums'); tab(pg, 'About'); btn(pg, 'Edit').click(); pg.locator('.phow input').fill('On the ferry'); tab(pg, 'Notes')
+    tab(pg, 'About'); btn(pg, 'Edit').click(); pg.locator('.phow input').fill('On the ferry'); tab(pg, 'Notes')
     check('a note and a tag being typed are there after the other tab', 'Plays bass' in text(pg, '.convform') and pg.locator('.ctags input').input_value() == 'drums')
     pg.locator('.convform').get_by_role('button', name='Save', exact=True).click(); pg.wait_for_timeout(500)
     check('a saved note counts', 'Plays bass' in text(pg, '.convs') and '3' in text(pg, '#tab-notes'), text(pg, '#tab-notes'))
@@ -156,7 +157,7 @@ with sync_playwright() as p:
     c, pg = opened(full(), init=RPC('my_contact_dates', 'contact_emails', 'boards_together', 'events_together', 'common_connections', 'member_work', 'other_roles_of', 'pass_on_card') + TABLE('contact_notes', 'introductions', 'met_at', 'list_members', 'first_links', 'contact_tags', 'conversation_links'))
     check('all of them at once: the person is still there, and so are the sections', 'Ted Bell' in text(pg) and pg.locator('.pabout .partfailed').count() == 11, (pg.locator('.pabout .partfailed').count(), text(pg))); check('Pass on doesn’t show when what they allow can’t be read', pg.locator('.phead .actions :is(a,button):visible').all_inner_texts() == ['Introduce', 'Save to phone'], text(pg, '.phead')); fits(pg, 'failed'); shot(pg, 'Contact_failed')
     tab(pg, 'Notes'); check('notes and tags that couldn’t load never look like none', pg.locator('.pnotes .partfailed').count() == 2 and text(pg, '#tab-notes').strip() == 'Notes', text(pg)); shot(pg, 'Contactnotes_failed')
-    mend(pg); pg.locator('.convs .partfailed button').click(); pg.wait_for_timeout(400); check('Try again brings the notes, and their number', 'big room' in text(pg, '.convs') and '2' in text(pg, '#tab-notes'), text(pg)); c.close()
+    mend(pg); pg.locator('.notelist .partfailed button').click(); pg.wait_for_timeout(400); check('Try again brings the notes, and their number', 'big room' in text(pg, '.convs') and '2' in text(pg, '#tab-notes'), text(pg)); c.close()
     # a slow one says it's loading, in its place, and doesn't hold up the rest
     c, pg = opened(full(), init='window.__hold = { boards_together: true };'); wait_until(pg, "!!document.querySelector('.personpage')"); s = pg.locator('.psec', has=pg.locator('h2', has_text=KNOW))
     check('a slow read: the rest is there, and it says Loading', 'ted@post.example' in text(pg) and 'Loading…' in s.inner_text(), text(pg)); pg.evaluate("window.__release('boards_together')"); pg.wait_for_timeout(300)
@@ -193,6 +194,9 @@ with sync_playwright() as p:
     mend(pg); dlg(pg).get_by_role('button', name='Try again').click(); pg.wait_for_timeout(300); check('Try again there reads it', dlg(pg).locator('input').input_value() == '0417'); c.close()
     c, pg = opened(full(), '#/person/' + OLI); box = pg.locator('main form label', has_text='Ext ID').locator('input'); check('someone not on the app has one too', box.input_value() == '88'); shot(pg, 'Offline_extid')
     box.fill('89'); btn(pg, 'Save').first.click(); pg.wait_for_timeout(300); check('and it saves', writes(pg, 'offline_contacts')[-1].get('ext_id') == '89', writes(pg, 'offline_contacts')); c.close()
+    for what, at in (('deleted since', '00000000-0000-4000-8000-0000000000ee'), ('no id', 'nobody')):
+        c, pg = opened(full(), '#/person/' + at); check(f'a link to someone not on the app, {what}: says so, with the way back', 'That page doesn’t exist'.replace('’', "'") in text(pg).replace('’', "'") and pg.locator('main a.backlink[href="#/contacts"]').count() == 1 and pg.locator('main form').count() == 0, text(pg)); c.close()
+    c, pg = opened(full(), '#/person/' + OLI, init='window.__tableFail = { offline_contacts: true };'); check('one that can’t be read: couldn’t connect, never gone', "Couldn" in text(pg) and btn(pg, 'Try again').count() == 1, text(pg)); pg.evaluate('window.__tableFail = {}'); btn(pg, 'Try again').click(); pg.wait_for_timeout(500); check('and Try again opens it', pg.locator('main form label', has_text='Ext ID').count() == 1, text(pg)); c.close()
     c, pg = opened(full(), '#/person/' + OLI); btn(pg, 'Save').first.click(); pg.wait_for_timeout(300); check('not touched: not sent', 'ext_id' not in writes(pg, 'offline_contacts')[-1], writes(pg, 'offline_contacts')); c.close()
 
     # ---------- a form being filled in outlives a reload of its section ----------
@@ -200,17 +204,17 @@ with sync_playwright() as p:
     for path in ('#/m/ted/notes', '#/m/ted/note'):
         c, pg = opened(full(), path, init=TABLE('conversation_links'))
         if path.endswith('notes'): btn(pg, 'Add a note').click()
-        pg.locator(body).click(); pg.keyboard.type('Plays bass'); pg.locator('.convform input[type=date]').fill('2026-12-25'); pg.evaluate("window.__form = document.querySelector('.convform')")
+        pg.locator(body).click(); pg.keyboard.type('Plays bass'); pg.evaluate("window.__form = document.querySelector('.convform')")
         btn(pg, 'Try again', 'main .convs').click(); pg.wait_for_timeout(500); check(f'{path}: Try again that fails keeps the note being typed', typed(pg) == 'Plays bass' and pg.locator('.convs .partfailed').count() == 1, text(pg))
         if typed(pg) is None: c.close(); continue
         pg.locator(body).click(); pg.keyboard.press('End'); mend(pg); pg.evaluate("document.querySelector('.convs .partfailed button').click()"); pg.wait_for_timeout(500); pg.keyboard.type(' well')
-        check(f'{path}: and one that works: the same form, its words, its day and the cursor, with the notes', typed(pg) == 'Plays bass well' and pg.locator('.convform input[type=date]').input_value() == '2026-12-25' and pg.evaluate("window.__form === document.querySelector('.convform')") and 'big room' in text(pg, '.convs') and btn(pg, 'Add a note').count() == 0, text(pg))
+        check(f'{path}: and one that works: the same form, its words and the cursor, with the notes', typed(pg) == 'Plays bass well' and pg.evaluate("window.__form === document.querySelector('.convform')") and 'big room' in text(pg, '.convs') and btn(pg, 'Add a note').count() == 0, text(pg))
         btn(pg, 'Save', '.convform').click(); pg.wait_for_timeout(500); check(f'{path}: saved once, and the form goes', [w['body'] for w in writes(pg, 'conversations')] == ['Plays bass well'] and pg.locator('.convform').count() == 0 and btn(pg, 'Add a note').count() == 1, text(pg)); c.close()
     c, pg = opened(full(), '#/m/ted/note'); pg.locator(body).click(); pg.keyboard.type('Plays bass'); more = lambda i, name: (pg.locator('.conv .moremenu > summary').nth(i).click(), pg.wait_for_timeout(200), pg.locator('.moremenu[open] .menu-pop button', has_text=name).click(), pg.wait_for_timeout(600))
-    more(1, 'Pin as the main note'); check('another note made the main one: the one being typed stays', typed(pg) == 'Plays bass' and len(calls(pg, 'note_pin')) == 1, text(pg))
+    more(1, 'Pin this note'); check('another note pinned: the one being typed stays', typed(pg) == 'Plays bass' and len(calls(pg, 'note_pin')) == 1, text(pg))
     if typed(pg) is None: btn(pg, 'Add a note').click(); pg.wait_for_timeout(300)
-    more(0, 'Edit'); forms = pg.locator('.convform'); forms.nth(0).locator('[contenteditable=true]').click(); pg.keyboard.press('End'); pg.keyboard.type(' Ask again')
-    forms.nth(1).get_by_role('button', name='Cancel').click(); pg.wait_for_timeout(500); check('one form cancelled: a note being changed stays, in its place', forms.count() == 1 and 'Ask again' in (typed(pg) or '') and btn(pg, 'Add a note').count() == 1 and pg.locator('.conv').count() == 1, text(pg)); c.close()
+    more(0, 'Edit'); forms = pg.locator('.convform'); forms.nth(1).locator('[contenteditable=true]').click(); pg.keyboard.press('End'); pg.keyboard.type(' Ask again')
+    forms.nth(0).get_by_role('button', name='Cancel').click(); pg.wait_for_timeout(600); pg.locator('dialog.notelost .btn.danger').click(); pg.wait_for_timeout(500); check('one form cancelled: a note being changed stays, in its place', forms.count() == 1 and 'Ask again' in (typed(pg) or '') and btn(pg, 'Add a note').count() == 1 and pg.locator('.conv').count() == 1, text(pg)); c.close()
     c, pg = opened(full()); btn(pg, 'Edit').click(); pg.locator('.phow input').fill('On the ferry'); btn(pg, 'Introduce').first.click(); pg.wait_for_selector('.pintro form'); pg.locator('.pintro select').select_option(FRIEDA); btn(pg, 'Introduce', '.pintro').click(); pg.wait_for_timeout(700)
     check('introduced: the panel closes, and how you met, being typed, stays', len(calls(pg, 'introduce')) == 1 and pg.locator('.pintro form').count() == 0 and pg.locator('.phow input').count() == 1 and pg.locator('.phow input').input_value() == 'On the ferry', text(pg)); c.close()
 

@@ -84,6 +84,10 @@ firstreads_check.py 390
 firstreads_check.py 1280
 formermember_check.py 390
 formermember_check.py 1280
+personpage_check.py 390
+personpage_check.py 1280
+personnotes_check.py 390
+personnotes_check.py 1280
 contactgone_check.py 390
 contactgone_check.py 1280
 gonetoken_check.py 390
@@ -173,8 +177,6 @@ directory_check.py 390
 directory_check.py 1280
 connections_check.py 390
 connections_check.py 1280
-personpage_check.py 390
-personpage_check.py 1280
 wiresender_check.py 390
 wiresender_check.py 1280
 wireeditor_check.py 390
