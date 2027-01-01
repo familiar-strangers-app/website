@@ -3,11 +3,11 @@
 // Two pages draw a card with scanCard(): card.js (signed out, under the public header) and app.js (signed in, inside
 // the app's frame, at #/scan/<handle>/<code>/<face or ->/<share tag or ->). Both people say yes: a press asks, and
 // nobody is asked by opening a card.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog, land, noSuchFn } from './lib.js?v=20270101180526';
-import { t, locale } from './i18n.js?v=20270101180526';
-import { avatar } from './media.js?v=20270101180526';
-import { read, sendSame, sameMember } from './db.js?v=20270101180526';
-import { dayMonth } from './pubhead.js?v=20270101180526';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog, land, noSuchFn } from './lib.js?v=20270101184945';
+import { t, locale } from './i18n.js?v=20270101184945';
+import { avatar } from './media.js?v=20270101184945';
+import { read, sendSame, sameMember } from './db.js?v=20270101184945';
+import { dayMonth } from './pubhead.js?v=20270101184945';
 
 ICONS.asked = 'M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2';
 const UUID = /^[0-9a-f-]{36}$/i;
