@@ -232,7 +232,7 @@ with sync_playwright() as p:
     check('Cancel makes no code', d.count() == 0 and not rpcs(pg, 'new_card_codes'))
     # a save that fails is said inside the pop-up, which stays open; then one confirm makes the code
     opencodes(); d.locator('label.ch', has_text='Koze Music').locator('input').check()
-    pg.evaluate('window.__rpcFail = 1'); ok.click(); pg.wait_for_timeout(400)
+    pg.evaluate("window.__rpcFailIf = n => n === 'new_card_codes' && (window.__rpcFailIf = null, true)"); ok.click(); pg.wait_for_timeout(400)
     check('new codes: a failed save says so in the pop-up, still open', d.count() == 1 and 'Something went wrong' in d.inner_text())
     ok.click(); pg.wait_for_timeout(600)
     check('new code only for the chosen card, with one confirm', d.count() == 0 and rpcs(pg, 'new_card_codes')[-1:] == [{'p_cards': ['card-w0']}] and len(rpcs(pg, 'new_card_codes')) == 2, rpcs(pg, 'new_card_codes'))
@@ -284,7 +284,7 @@ with sync_playwright() as p:
     d.get_by_role('button', name='Keep it').click(); pg.wait_for_timeout(200)
     check('Keep it closes it and changes nothing', d.count() == 0 and not rpcs(pg, 'set_account_deleting'))
     pg.get_by_role('button', name='Delete my account…').click(); pg.wait_for_timeout(500)
-    pg.evaluate('window.__rpcFail = 1'); d.locator('button[type=submit]').click(); pg.wait_for_timeout(400)
+    pg.evaluate("window.__rpcFailIf = n => n === 'set_account_deleting' && (window.__rpcFailIf = null, true)"); d.locator('button[type=submit]').click(); pg.wait_for_timeout(400)
     check('a hide that fails says so in the pop-up, still open', d.count() == 1 and 'Something went wrong' in d.inner_text())
     d.locator('button[type=submit]').click(); pg.wait_for_timeout(700)
     check('hiding sets the account aside', rpcs(pg, 'set_account_deleting')[-1:] == [{'p_on': True}], rpcs(pg, 'set_account_deleting'))
@@ -305,7 +305,7 @@ with sync_playwright() as p:
     check('Cancel deletes nothing', not ask.is_visible() and not rpcs(pg, 'function:account-delete'))
     pg.screenshot(path=f'/tmp/k/deleting_{size}.png', full_page=True)
     # pressed on the words or on the mark, a keep that fails can be pressed again
-    pg.evaluate('window.__rpcFail = 1'); keep.locator('svg.icon').click(); pg.wait_for_timeout(400)
+    pg.evaluate("window.__rpcFailIf = n => n === 'set_account_deleting' && (window.__rpcFailIf = null, true)"); keep.locator('svg.icon').click(); pg.wait_for_timeout(400)
     check('a keep that fails can be pressed again', keep.is_enabled() and 'Your account is hidden' in pg.locator('main').inner_text())
     pg.evaluate("window.__rpcSlow = { set_account_deleting: 500 }"); n = len(rpcs(pg, 'set_account_deleting'))
     keep.locator('span').click(); pg.wait_for_timeout(100)
@@ -343,8 +343,10 @@ with sync_playwright() as p:
     check('hidden screen, on signing in: Keep my account, Delete now, and one Sign out', [pg.get_by_role('button', name=n).count() for n in ('Keep my account', 'Delete now', 'Sign out')] == [1, 1, 1])
     pg.get_by_role('button', name='Delete now').click(); pg.wait_for_timeout(500)
     check('hidden screen: Delete now deletes nothing until asked again', not rpcs(pg, 'function:account-delete') and 'Delete it for good?' in pg.locator('main').inner_text(), rpcs(pg, 'function:account-delete'))
+    pg.evaluate("localStorage.setItem('fs_recent_searches', JSON.stringify({ by: 'u1', list: ['wine cellar'] }))")
     pg.get_by_role('button', name='Yes, delete it').click(); pg.wait_for_timeout(700)
     check('hidden screen: Yes, delete it deletes', rpcs(pg, 'function:account-delete') == [{'confirm': 'delete'}], rpcs(pg, 'function:account-delete'))
+    check('and the last searches go with the account', pg.evaluate("localStorage.getItem('fs_recent_searches')") is None)
     c.close()
     # the cards can't be read: said on the page, with Try again
     c, pg = ctx_for(mock())

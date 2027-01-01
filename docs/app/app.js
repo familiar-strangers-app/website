@@ -1,33 +1,34 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20270101090901';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20270101090901';
-import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270101090901';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20270101090901';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20270101090901';
-import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270101090901';
-import { placePicker } from './places.js?v=20270101090901';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20270101090901';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20270101090901';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20270101090901';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270101090901';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270101090901';
-import { businessWireSection } from './wire_biz.js?v=20270101090901';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270101090901';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270101090901';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270101090901';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20270101090901';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270101090901';
-import { addPeopleButton } from './bizimport.js?v=20270101090901';
-import { noteDoor } from './doors.js?v=20270101090901';
-import { pubHeader, withNode, dayMonth, deletedOn, fullDay } from './pubhead.js?v=20270101090901';
-import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270101090901';
-import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE } from './roles.js?v=20270101090901';
-import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20270101090901';
-import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270101090901';
-import { watchAsks } from './asks.js?v=20270101090901';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, initials, isHandle, dropSearches, lastSearches, keepSearch, dropSearch, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20270101103146';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20270101103146';
+import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270101103146';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20270101103146';
+import { iconsCard, iconsRow } from './icons.js?v=20270101103146';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate, sentenceGap } from './i18n.js?v=20270101103146';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270101103146';
+import { placePicker } from './places.js?v=20270101103146';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20270101103146';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20270101103146';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20270101103146';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270101103146';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270101103146';
+import { businessWireSection } from './wire_biz.js?v=20270101103146';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270101103146';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270101103146';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270101103146';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20270101103146';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270101103146';
+import { addPeopleButton } from './bizimport.js?v=20270101103146';
+import { noteDoor } from './doors.js?v=20270101103146';
+import { pubHeader, withNode, dayMonth, dayParts, shortTime, deletedOn, fullDay } from './pubhead.js?v=20270101103146';
+import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270101103146';
+import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE } from './roles.js?v=20270101103146';
+import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20270101103146';
+import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270101103146';
+import { watchAsks } from './asks.js?v=20270101103146';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20270101090901';
+const STAMP = '20270101103146';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -49,7 +50,6 @@ const partsOf = hash => (hash.replace(/^#\/?/, '') || 'profile').split('/');
 // While a card is over a page (new-look 04), that page and its menu still go by the page's own address
 const route = () => partsOf(navNow && navNow.base ? navNow.base.at : location.hash);
 
-const sentenceGap = () => locale() === 'ja' ? '' : ' ';   // two sentences side by side: Japanese has no space there
 function flash(msg, kind, ms = 3500) {
   const el = h('p', { class: 'flash ' + (kind || ''), role: 'status', text: msg });
   (document.querySelector('dialog.asksheet[open]') || showing || document.body).append(el);   // an open card, or what it asks, is over everything else, so it's said in there
@@ -92,7 +92,7 @@ function legalLinks() {
 }
 
 // The menu's Sign out. Once it has worked, a card kept for later goes with it, whoever kept it.
-async function signOut() { const { error } = await sb.auth.signOut() || {}; if (!error) { dropPendingCard(); if (!listening) location.reload(); } }
+async function signOut() { const { error } = await sb.auth.signOut() || {}; if (!error) { dropPendingCard(); dropSearches(); if (!listening) location.reload(); } }
 let listening = false;   // boot has set up the sign-in listener; before that (the first reads' failure screen) Sign out reloads
 
 // Every screen without the menu: the header of the pages a link opens (pubhead.js), with Sign out for someone signed in
@@ -133,11 +133,16 @@ const navEnd = () => [h('div', { class: 'side-meta' }, langPicker(), switchItem(
 // A business's logo, square; its initials when it has none
 function navLogo(b, size) {
   return mediaUrl(b.logo_path) ? logoBox(b.logo_path, b.name, size) : h('span', { class: 'logo ' + size, 'aria-hidden': 'true',
-    text: (b.name || '?').trim().split(/\s+/).slice(0, 2).map(w => [...w][0] || '').join('').toUpperCase() });
+    text: initials(b.name) });
 }
 // The speaker at the top of every menu (new-look 104 part 3): one setting with the switch in Settings. A save that fails
 // leaves it as it was and says so under the row it's in, or by the ordinary message when that's no longer on screen.
 Object.assign(ICONS, { speaker: 'M3 9v6h4l5 4V5L7 9z', speakeroff: 'M3 9v6h4l5 4V5L7 9zM15.5 9l6 6M21.5 9l-6 6', waves: 'M15.5 9.2a4 4 0 0 1 0 5.6M18.3 6.4a8 8 0 0 1 0 11.2' });
+function speakerIcon(on) {
+  const ic = icon(on ? 'speaker' : 'speakeroff', 20);
+  if (on) { const waves = icon('waves').firstChild; waves.setAttribute('class', 'waves'); ic.append(waves); }
+  return ic;
+}
 // Saves a change to it: true when it worked, false when it didn't, null when there's nothing to say here (notKept, or
 // whoever pressed has gone and someone else may be signed in)
 async function keepSounds(change) {
@@ -156,10 +161,9 @@ function speaker(row) {
     else if (ok) track('setting_sounds' + (sounds().on ? '_on' : '_off'));
   } });
   b.draw = () => {
-    const { on } = sounds(), ic = icon(on ? 'speaker' : 'speakeroff', 20);
-    if (on) { const waves = icon('waves').firstChild; waves.setAttribute('class', 'waves'); ic.append(waves); }
+    const { on } = sounds();
     b.setAttribute('aria-label', t(on ? 'sounds.turn_off' : 'sounds.turn_on')); b.title = t(on ? 'sounds.is_on' : 'sounds.is_off');
-    b.replaceChildren(ic);
+    b.replaceChildren(speakerIcon(on));
   };
   b.draw();
   return b;
@@ -167,7 +171,7 @@ function speaker(row) {
 function navSearch() {
   let q0 = ''; if (route()[0] === 'search') { try { q0 = decodeURIComponent(route()[1] || ''); } catch (e) {} }
   const q = h('input', { type: 'search', value: q0, placeholder: t('search.placeholder'), 'aria-label': t('search.heading') });
-  return h('form', { class: 'side-search', role: 'search', onsubmit: e => { e.preventDefault(); closeDrawer(); location.hash = '#/search/' + encodeURIComponent(q.value.trim()); } },
+  return h('form', { class: 'side-search', role: 'search', onsubmit: e => { e.preventDefault(); closeDrawer(); const words = q.value.trim(); if (session) keepSearch(session.user.id, words); location.hash = '#/search/' + encodeURIComponent(words); } },
     icon('search', 16), q);
 }
 function sidebar() {
@@ -427,7 +431,7 @@ const boxIn = e => e.target.closest && e.target.closest(BOXES);
 ['input', 'change'].forEach(on => document.addEventListener(on, e => { const x = boxIn(e); if (!x) return; touched.add(x);
   if (!heldFirst.has(x)) heldFirst.set(x, ['checkbox', 'radio'].includes(x.type) ? !x.checked : x.defaultValue ?? ''); }, true));   // never focused: a switch in Safari
 document.addEventListener('saved', e => { if (e.target.querySelectorAll) e.target.querySelectorAll(BOXES).forEach(x => heldFirst.set(x, boxHeld(x))); }, true);
-const typedBeneath = () => !!(leaveGuard && leaveGuard()) || [...app.querySelectorAll(BOXES)].some(x => x.type !== 'search' && touched.has(x) && boxHeld(x) !== heldFirst.get(x));
+const typedBeneath = () => !!(leaveGuard && leaveGuard()) || [...app.querySelectorAll(BOXES)].some(x => x.type !== 'search' && !x.closest('.filtersheet') && touched.has(x) && boxHeld(x) !== heldFirst.get(x));
 // The page a card is over: { nav, at: its address, crossed: the window has been narrower than a pop-up needs since,
 // old: a request that came up over the card (asks.js) put it out of date, so it's read again as the card closes }. Answers
 // it for a card's address, and for the page's own address when the card is closing and the page is there to go back to.
@@ -1214,7 +1218,7 @@ async function profileCitiesView(adding) {
 //     save()    true once it's saved, or { error }. The same answers as check() work too.
 // One is open at a time. A save locks the section, says "Saved" and closes it; one that fails leaves it open with what was
 // typed. Cancel drops what was typed; leaving the page asks first. Nothing is read or saved once another member is signed in.
-let dropOpen = null;   // closes whichever is open, whatever is typed in it: another member signed in (boot's listener)
+let dropOpen = null;   // closes whichever is open, whatever is typed in it: another member signed in (boot's listener). The search page empties itself
 function editInPlace(nav) {
   const uid = me.id, openers = new Set();
   let isOpen = false;
@@ -3813,40 +3817,35 @@ async function listSettingsBlock() {
 }
 
 // ---------- search ----------
-// One search for everything (design review, Search row): kind chips with counts, filters as soon as a
-// kind is picked (so you can browse with no words), results grouped by kind in All.
-// The address holds the words, the kind and the filters, so Back and a shared link still work.
-const SEARCH_KINDS = ['people', 'businesses', 'events', 'boards', 'notes', 'help'];
-const SEARCH_FILTERS = {
-  people: [['linked', ['contact', 'following', 'met', 'offline']], ['city', 'cities'], ['met_at', 'met_at'], ['tag', 'tags'], ['talked', ['month', '3months', 'year', 'over_year', 'never']]],
-  businesses: [['city', 'cities'], ['following', ['true']], ['team', ['true']]],
-  events: [['when', ['coming', 'week', 'month', 'past']], ['city', 'cities'], ['host', 'hosts'], ['mine', ['going', 'hosting']]],
-  boards: [['board', 'boards'], ['post_kind', ['rights', 'brief', 'job', 'discussion']], ['answered', ['true', 'false']], ['yours', ['true']]],
-  notes: [['about', 'about'], ['written', ['month', '3months', 'year']]],
-  help: []
-};
-const SEARCH_SORTS = { people: ['', 'name', 'last_talked'], events: ['', 'latest'] };
-const RECENT_KEY = 'fs_recent_searches';
-const recentSearches = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch (e) { return []; } };
-const rememberSearch = q => { try { const l = [q, ...recentSearches().filter(x => x !== q)].slice(0, 8); localStorage.setItem(RECENT_KEY, JSON.stringify(l)); } catch (e) {} };
+// One search for everything (new-look 111, `Searchres`): the box, a chip for each kind with its number, one filter sheet for
+// all of them, and what was found under a heading for each kind, or under one with Show more once a kind is picked. The address
+// holds the words, the kind and the filters, so Back and a shared link still work. An old filter this page no longer has is dropped.
+const SEARCH_KINDS = ['people', 'notes', 'businesses', 'events', 'wires', 'boards', 'help'];   // in the drawn order
+const SEARCH_PICKS = { when: ['month', 'past'], linked: ['contact', 'offline'] }, SEARCH_SORTS = ['latest', 'name'];   // and any city
+const SEARCH_FIRST = 5, SEARCH_MORE = 20;   // one kind picked: the rows drawn first, and each Show more
+const searchFold = s => [...String(s || '')].map(c => c.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase());   // no accents, capitals or full-width letters, as the database compares
 
-async function searchView(raw, kindArg, fArg) {
-  const nav = here(), { page } = nav;
+function searchView(raw, kindArg, fArg) {
+  const nav = here(), { page } = nav, uid = session.user.id, mine = sameMember();
   const dec = v => { try { return decodeURIComponent(v || ''); } catch (e) { return v || ''; } };
-  const st = { q: dec(raw), kind: SEARCH_KINDS.includes(kindArg) ? kindArg : 'all', f: {}, sort: '', off: 0, items: [] };
-  try { const o = JSON.parse(dec(fArg) || '{}'); st.f = o.f || {}; st.sort = o.s || ''; } catch (e) {}
-  const hashOf = () => '#/search/' + encodeURIComponent(st.q) + (st.kind !== 'all' || Object.keys(st.f).length || st.sort
-    ? '/' + st.kind + (Object.keys(st.f).length || st.sort ? '/' + encodeURIComponent(JSON.stringify({ f: st.f, s: st.sort || undefined })) : '') : '');
-  const sync = () => nav.address(hashOf());
+  const st = { q: dec(raw).trim(), kind: SEARCH_KINDS.includes(kindArg) ? kindArg : 'all', f: {}, sort: '' };
+  let old = null; try { old = JSON.parse(dec(fArg) || 'null'); } catch (e) {}
+  const was = (old && old.f) || {};
+  if (typeof was.city === 'string' && was.city.trim()) st.f.city = was.city;
+  for (const k of Object.keys(SEARCH_PICKS)) if (SEARCH_PICKS[k].includes(was[k])) st.f[k] = was[k];
+  if (old && SEARCH_SORTS.includes(old.s)) st.sort = old.s;
+  const picked = () => [...Object.keys(st.f), ...(st.sort ? ['sort'] : [])];
+  const sync = () => nav.address('#/search/' + encodeURIComponent(st.q) + (st.kind !== 'all' || picked().length
+    ? '/' + st.kind + (picked().length ? '/' + encodeURIComponent(JSON.stringify({ f: st.f, s: st.sort || undefined })) : '') : ''));
 
-  // Matching ignores accents, case and full-width letters, like the database does, so "jose" marks "José".
-  const fold = c => c.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
-  const words = () => st.q.split(/\s+/).filter(Boolean).map(w => [...w].map(fold).join(''));
+  // ---- marking the words that matched ----
+  const words = () => st.q.split(/\s+/).filter(Boolean).map(w => searchFold(w).join(''));
+  const holds = (text, ws) => { const s = searchFold(text).join(''); return ws.some(w => s.includes(w)); };
   const mark = text => {
-    const str = String(text || ''), chars = [...str], folded = chars.map(fold), base = folded.join(''), ws = words();
+    const chars = [...String(text || '')], folded = searchFold(text), base = folded.join('');
     const at = []; let pos = 0; for (const f of folded) { at.push(pos); pos += f.length; } at.push(pos);
     const hit = new Array(chars.length).fill(false);
-    for (const w of ws) for (let i = base.indexOf(w); w && i >= 0; i = base.indexOf(w, i + 1))
+    for (const w of words()) for (let i = base.indexOf(w); w && i >= 0; i = base.indexOf(w, i + 1))
       chars.forEach((c, k) => { if (at[k] < i + w.length && at[k + 1] > i) hit[k] = true; });
     const out = []; let run = '', on = false;
     chars.forEach((c, k) => { if (hit[k] !== on) { if (run) out.push(on ? h('mark', { text: run }) : run); run = ''; on = hit[k]; } run += c; });
@@ -3854,161 +3853,221 @@ async function searchView(raw, kindArg, fArg) {
     return out;
   };
   const snippet = body => {
-    const plain = plainNote(body).replace(/^\s*(?:[-•*]|\d+\.)\s+/gm, '').replace(/\s*\n+\s*/g, ' ');   // no list marks in a snippet
-    const w0 = words()[0] || '';
-    const i = Math.max(0, w0 ? [...plain].map(fold).join('').indexOf(w0) : 0);
-    const s0 = Math.max(0, i - 60);
-    return (s0 ? '…' : '') + plain.slice(s0, s0 + 200) + (plain.length > s0 + 200 ? '…' : '');
+    const plain = [...plainNote(body).replace(/^\s*(?:[-•*]|\d+\.)\s+/gm, '').replace(/\s*\n+\s*/g, ' ').trim()];   // no list marks in a snippet
+    const at = Math.min(...words().map(w => plain.findIndex((c, i) => searchFold(plain.slice(i, i + w.length).join('')).join('').startsWith(w))).filter(i => i >= 0));
+    const from = at > 60 && at < Infinity ? at - 60 : 0;
+    return (from ? '…' : '') + plain.slice(from, from + 200).join('') + (plain.length > from + 200 ? '…' : '');
   };
+  // The line under a name: the first of these that holds a word the name doesn't, so it shows why the row is here
+  const lineFor = (title, lines) => {
+    const name = searchFold(title).join(''), left = words().filter(w => !name.includes(w)), all = lines.filter(Boolean);
+    return all.find(l => left.length && holds(l, left)) || all[0] || '';
+  };
+
+  // ---- one row for each kind of thing ----
+  let rowId = 0;
+  const text = (title, line, pills) => h('span', { class: 'hittext' }, pills && pills.length ? h('span', { class: 'pills' }, pills) : null,
+    h('strong', {}, title), line && line.length ? h('span', { class: 'hint' }, line) : null);
+  const withOpen = (pic, words_, href) => {
+    const id = 'hit' + (++rowId); words_.querySelector('strong').id = id;
+    return h('div', { class: 'hitrow' }, pic, words_, href ? h('a', { class: 'btn small ghost', href, 'aria-describedby': id, i18n: 'common.open' }) : null);
+  };
+  const link = (href, ...kids) => h('a', { class: 'hitrow', href }, kids);
   const order = ['member', 'offline', 'business', 'event', 'log'];
   // an event link with no name is one you can no longer see (hidden events 08): never linked to
   const noteHref = c => { const l = (c.links || []).filter(x => x.kind !== 'event' || x.name).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))[0]; return l ? refHref(KIND_CODE[l.kind], l.id) : null; };
-
-  // One row per kind of thing
+  const eventRow = e => {
+    const log = e.kind === 'log', tz = log ? 'UTC' : e.timezone;   // something you logged yourself has a day and no time
+    const say = z => ({ ...dayParts(e.at, z), time: log ? null : shortTime(e.at, z) });
+    let d; try { d = say(tz); } catch (x) { d = say(); }
+    const at = new Date(e.at), far = at.getFullYear() !== new Date().getFullYear() && (at < new Date() || at - new Date() > 330 * 864e5);
+    const when = [far ? at.getFullYear() : null, d.weekday, d.time].filter(Boolean).join(' · '), title = titleOf(e);
+    const place = lineFor(title, [e.venue || e.city, [e.venue, e.city].filter(Boolean).join(' · '), e.sub]);
+    return link((log ? '#/log/' : '#/event/') + e.id,
+      h('span', { class: 'pubdate' }, h('span', { class: 'mon', text: d.month }), h('span', { class: 'day', text: d.day })),
+      text(mark(title), [when, place ? [' · ', mark(place)] : null],
+        [log ? h('span', { class: 'pill', i18n: 'search.only_you' }) : null, e.hosting ? h('span', { class: 'pill', i18n: 'events.hosting' }) : e.rsvp ? h('span', { class: 'pill', i18n: 'rsvp.' + e.rsvp }) : null].filter(Boolean)));
+  };
   const row = {
-    people: p => h('li', { class: 'result withpic' }, avatar(p), h('div', {},
-      h('a', { href: p.kind === 'member' ? memberHref(p) : '#/person/' + p.id }, h('strong', {}, mark(p.title))),
-      p.kind === 'offline' ? [' ', h('span', { class: 'pill', i18n: 'offline.not_member' })] : p.blocked ? [' ', blockedPill()] : p.connected ? [' ', h('span', { class: 'pill', i18n: 'member.connected' })] : null,
-      p.sub ? h('div', { class: 'hint' }, mark(p.sub)) : null,
-      p.met || p.last_talk ? h('div', { class: 'hint', text: [p.met ? t('search.met_at', { place: p.met }) : null, p.last_talk ? t('search.last_talked', { date: dayOf(p.last_talk) }) : null].filter(Boolean).join(' · ') }) : null,
-      p.blocked ? h('div', { class: 'btns' }, openPerson(p)) : null)),
-    businesses: b => h('li', { class: 'result withpic' }, logoBox(b.logo_path, b.name),
-      h('div', {}, h('a', { href: '#/b/' + b.handle }, h('strong', {}, mark(b.name))), b.city ? h('span', { class: 'hint', text: ' · ' + b.city }) : null,
-        b.team ? [' ', h('span', { class: 'pill', i18n: 'search.on_team' })] : b.following ? [' ', h('span', { class: 'pill', i18n: 'biz.following_short' })] : null)),
-    events: e => h('li', { class: 'result' }, h('div', { class: 'when', text: dayOf(e.at) }),
-      h('a', { href: (e.kind === 'log' ? '#/log/' : '#/event/') + e.id }, h('strong', {}, mark(titleOf(e)))),
-      e.kind === 'log' ? [' ', h('span', { class: 'pill', i18n: 'log.yours' })] : null,
-      e.hosting ? [' ', h('span', { class: 'pill hosting', i18n: 'events.hosting' })] : e.rsvp ? [' ', h('span', { class: 'pill', i18n: 'rsvp.' + e.rsvp })] : null,
-      e.sub ? h('div', { class: 'hint' }, mark(e.sub)) : null),
-    boards: p => h('li', { class: 'result' },
-      h('a', { href: '#/post/' + p.id }, h('strong', {}, mark(p.title))), ' ',
-      h('span', { class: 'pill', i18n: 'boards.kind_' + p.kind }), p.answered ? [' ', h('span', { class: 'pill', i18n: 'search.answered' })] : null,
-      h('div', { class: 'hint', text: [p.board, p.author, dayOf(p.created_at), t(p.replies === 1 ? 'boards.n_replies_one' : 'boards.n_replies', { count: p.replies })].filter(Boolean).join(' · ') }),
-      p.snippet ? h('div', { class: 'snip' }, mark(snippet(p.snippet))) : null),
-    notes: c => { const href = noteHref(c); return h('li', { class: 'result' },
-      h('div', { class: 'when' }, dayOf(c.happened_on), (c.links || []).filter(l => l.name).length ? ' · ' : null,
-        (c.links || []).filter(l => l.name).map((l, i) => [i ? ', ' : null, h('a', { href: refHref(KIND_CODE[l.kind], l.id), text: l.name })])),
-      href ? h('a', { href, class: 'snip' }, mark(snippet(c.body))) : h('div', {}, mark(snippet(c.body)))); },
-    help: a => h('li', { class: 'result' }, h('a', { href: '#/help/' + a.slug }, h('strong', {}, mark(a.title))))
+    people: p => { const work = [p.roles, p.company].filter(Boolean).join(' · ');
+      return withOpen(avatar(p), text(mark(p.title), mark(lineFor(p.title, [work, [work, p.city].filter(Boolean).join(' · '), p.sub, p.met && t('search.met_at', { place: p.met }), p.handle && '@' + p.handle])),
+        p.blocked ? [blockedPill()] : null), p.kind === 'member' ? memberHref(p) : '#/person/' + p.id); },
+    notes: c => { const names = (c.links || []).map(l => l.name).filter(Boolean).join(', '), said = snippet(c.body);
+      return withOpen(null, text([mark(names), names ? ' · ' : null, dayMonth(c.happened_on + 'T12:00:00')], said ? withNode('search.quote', 'text', mark(said)) : null), noteHref(c)); },
+    businesses: b => withOpen(navLogo(b, 'sm'), text(mark(b.name), mark(b.city)), '#/b/' + b.handle),
+    events: eventRow,
+    wires: w => link('#/wire/p/' + w.id + '/search', text(mark(w.title), [w.sender ? [mark(w.sender), ' · '] : null, dayMonth(w.published_at)])),
+    boards: p => link('#/post/' + p.id, text(mark(p.title), [p.board ? [mark(p.board), ' · '] : null, t('boards.n_replies', { count: p.replies || 0 })])),
+    help: a => link('#/help/' + a.slug, text(mark(a.title)))
   };
 
-  // The shell: back, the field, the kind chips, filters, results
-  const sf = searchField(t('search.placeholder'), v => { st.q = v; st.off = 0; sync(); run(); }, st.q);
-  const chips = h('div', { class: 'chiprow searchkinds', role: 'tablist', 'aria-label': t('search.kinds') });
-  const tools = h('div', { class: 'searchtools' });
-  const sheet = h('div', { class: 'filtersheet', hidden: true });
-  const results = h('div', { class: 'results', 'aria-live': 'polite' });
-  const form = h('form', { class: 'search', role: 'search', onsubmit: e => { e.preventDefault(); st.q = sf.input.value.trim(); if (st.q) rememberSearch(st.q); sync(); run(); } }, sf);
-  page(h('a', { class: 'backlink', href: '#', onclick: e => { e.preventDefault(); if (history.length > 1) history.back(); else location.hash = '#/profile'; } }, icon('back', 18), h('span', { i18n: 'common.back' })), h('section', { class: 'card pinned searchpage' }, h('h1', { class: 'sr-only', i18n: 'search.heading' }), form, chips, tools, sheet, results));
-  sf.input.focus();
-  sf.input.addEventListener('blur', () => { if (st.q.length > 1) rememberSearch(st.q); });
+  // ---- what is known: the last answer for these words, the rows of a picked kind, and the person a whole @handle names ----
+  let seq = 0, phase = 'loading', ans = null, items = [], more = '', hand = null, sheetOpen = false;
+  const asked = () => { const q = st.q.normalize('NFKC'); return isHandle(q) ? q : null; };   // the words are one @handle, and nothing else
+  // Not already among the rows. Someone you can't see in full has no city here, and nothing says how you're linked.
+  const named = () => {
+    const p = hand && hand.row, rows = !p ? [] : st.kind === 'people' ? items : ((ans && ans.results) || {}).people || [];
+    return p && !rows.some(x => x.id === p.id) && !st.f.linked && (!st.f.city || searchFold(p.city).join('') === searchFold(st.f.city).join('')) ? p : null;
+  };
+  // Before new-look 111 part 1's database there was no `found`: only a picked kind could be filtered, and its number was `total`
+  const alone = k => ((ans && ans.counts) || {})[k] || 0;
+  const found = k => (!ans ? 0 : ans.found ? ans.found[k] || 0 : k === st.kind ? ans.total || 0 : alone(k)) + (k === 'people' && named() ? 1 : 0);
+  const foundAll = () => SEARCH_KINDS.reduce((n, k) => n + found(k), 0);
+  const numberOf = (k, n) => t(k === 'all' ? 'search.count' : 'search.count_' + k, { count: n });
 
-  const optLabel = (k, v, facets) => {
-    const list = (facets || {})[{ city: 'cities', met_at: 'met_at', tag: 'tags', host: 'hosts', board: 'boards', about: 'about' }[k]] || [];
-    const hit = list.find(x => (x && typeof x === 'object' ? String(x.id) : x) === String(v));
-    if (k === 'met_at' && !(hit && hit.title)) return t('notes.an_event');   // chosen before you lost sight of the event (hidden events 08)
-    if (hit) return typeof hit === 'object' ? (hit.title || hit.name) : hit;
-    return t('search.f_' + k + '_' + v);
-  };
-  let lastFacets = null;
-  const drawChips = counts => {
-    chips.replaceChildren(...['all', ...SEARCH_KINDS].map(k => {
-      const n = k === 'all' ? null : (counts || {})[k];
-      return h('button', { type: 'button', role: 'tab', 'aria-selected': String(st.kind === k), class: 'fchip' + (st.kind === k ? ' on' : ''),
-        onclick: () => { st.kind = k; st.f = {}; st.sort = ''; st.off = 0; sheet.hidden = true; sync(); run(); } },
-        h('span', { i18n: 'search.k_' + k }), n != null && st.q.trim() ? h('span', { class: 'n', text: String(n) }) : null);
-    }));
-  };
-  const drawTools = (facets, total) => {
-    if (st.kind === 'all' || !SEARCH_FILTERS[st.kind].length) { tools.replaceChildren(); return; }
-    const chosen = Object.entries(st.f).map(([k, v]) => h('button', { type: 'button', class: 'fchip on removable', 'aria-label': t('search.remove_filter', { name: optLabel(k, v, facets) }),
-      onclick: () => { delete st.f[k]; st.off = 0; sync(); run(); } }, h('span', { text: optLabel(k, v, facets) }), icon('x', 14)));
-    const sorts = SEARCH_SORTS[st.kind];
-    tools.replaceChildren(
-      h('button', { type: 'button', class: 'btn small ghost withicon', 'aria-expanded': String(!sheet.hidden), onclick: () => openSheet(facets) }, icon('list', 16), h('span', { i18n: 'search.filters' })),
-      ...chosen,
-      sorts ? h('label', { class: 'sortpick' }, h('span', { class: 'sr-only', i18n: 'search.sort' }),
-        h('select', { onchange: e => { st.sort = e.target.value; st.off = 0; sync(); run(); } },
-          sorts.map(v => h('option', { value: v, selected: st.sort === v, text: t('search.sort_' + (v || 'best')) })))) : null);
-  };
-  // The filter sheet: pick, see the count, then show
-  const openSheet = facets => {
-    const draft = Object.assign({}, st.f);
-    const go = h('button', { type: 'button', class: 'btn' });
-    const count = async () => {
-      go.textContent = '…';
-      const { data } = await sb.rpc('search_v2', { q: st.q, p_kind: st.kind, p_filters: draft, p_sort: st.sort || null, off: 0, lim: 1 });
-      const n = data ? data.total : 0;
-      go.textContent = t(n === 1 ? 'search.show_n_one' : 'search.show_n', { count: n, kind: t('search.k_' + st.kind).toLowerCase() });
-    };
-    const fields = SEARCH_FILTERS[st.kind].map(([k, src]) => {
-      const opts = Array.isArray(src) ? src.map(v => ({ v, label: t('search.f_' + k + '_' + v) }))
-        : ((facets || {})[src] || []).filter(x => src !== 'met_at' || x.title).map(x => typeof x === 'object' ? { v: String(x.id), label: x.title || x.name } : { v: x, label: x });
-      if (!opts.length) return null;
-      const sel = h('select', { onchange: e => { if (e.target.value) draft[k] = e.target.value; else delete draft[k]; count(); } },
-        h('option', { value: '', text: t('search.any') }), opts.map(o => h('option', { value: o.v, selected: String(draft[k] || '') === o.v, text: o.label })));
-      return field('search.f_' + k, sel);
-    });
-    go.onclick = () => { st.f = draft; st.off = 0; sheet.hidden = true; sync(); run(); };
-    sheet.replaceChildren(h('div', { class: 'headrow' }, h('h2', { i18n: 'search.filters' }),
-        h('button', { type: 'button', class: 'iconbtn', 'aria-label': t('common.close'), onclick: () => { sheet.hidden = true; } }, icon('x', 18))),
-      ...fields.filter(Boolean),
-      h('div', { class: 'btns' }, go, h('button', { type: 'button', class: 'link', i18n: 'search.clear_filters', onclick: () => { for (const k of Object.keys(draft)) delete draft[k]; sheet.querySelectorAll('select').forEach(x => { x.value = ''; }); count(); } })));
-    sheet.hidden = false; count();
+  // ---- the page ----
+  const sf = searchField(t('search.placeholder'), v => typed(v), st.q);
+  sf.input.placeholder = t('search.heading');
+  const chips = h('div', { class: 'chiprow searchkinds', role: 'group', 'aria-label': t('search.kinds') });
+  const count = h('span', { class: 'hint' });
+  const said = h('p', { class: 'sr-only', role: 'status' });   // the outcome, read out: always on the page, or a screen reader misses the first
+  const filterBtn = h('button', { type: 'button', class: 'btn small ghost withicon', 'aria-expanded': 'false', onclick: () => { sheetOpen = !sheetOpen; draw(); } }, icon('filter', 14), h('span'));
+  const line = h('div', { class: 'searchline' }, count, filterBtn);
+  const picks = h('div', { class: 'chiprow picks' });
+  const results = h('div', { class: 'results', tabindex: '-1' });
+  const pick = (k, v) => { if (k === 'sort') st.sort = v; else if (v) st.f[k] = v; else delete st.f[k]; sync(); run(); };
+  const option = (v, label) => h('option', { value: v, text: label });
+  const choice = (k, opts) => h('select', { name: k, onchange: e => pick(k, e.target.value) }, opts.map(([v, label]) => option(v, label)));
+  const pickName = (k, v) => k === 'city' ? v : t(k === 'sort' ? 'search.sort_' + v : k === 'linked' ? 'search.linked_' + v : 'search.f_when_' + v);
+  const fields = { sort: choice('sort', [['', t('search.sort_best')], ...SEARCH_SORTS.map(v => [v, pickName('sort', v)])]), city: choice('city', []),
+    when: choice('when', [['', t('search.any_when')], ...SEARCH_PICKS.when.map(v => [v, pickName('when', v)])]),
+    linked: choice('linked', [['', t('search.any_linked')], ...SEARCH_PICKS.linked.map(v => [v, pickName('linked', v)])]) };
+  const clearPicks = () => { st.f = {}; st.sort = ''; sync(); run(); };
+  const sheet = h('div', { class: 'editp filtersheet', role: 'group', 'aria-label': t('search.filter'), hidden: true },
+    h('div', { class: 'pair' }, field('search.sort', fields.sort), field('search.f_city', fields.city), field('search.f_when', fields.when), field('search.f_linked', fields.linked)),
+    h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.clear', onclick: clearPicks }),
+      h('button', { type: 'button', class: 'btn', i18n: 'common.done', onclick: () => { sheetOpen = false; draw(); filterBtn.focus(); } })));
+  let cities = null;
+  const drawCities = () => {
+    const from = (ans && (ans.cities || (ans.facets || {}).cities)) || [], same = c => c.toLowerCase() === (st.f.city || '').toLowerCase();
+    const list = [...from, ...(st.f.city && !from.some(same) ? [st.f.city] : [])];
+    if (JSON.stringify(list) !== cities) { cities = JSON.stringify(list); fields.city.replaceChildren(option('', t('search.any_city')), ...list.map(c => option(c, c))); }
+    fields.city.value = st.f.city ? list.find(same) : '';
   };
 
-  let seq = 0;
-  async function run(more) {
-    const my = ++seq;
-    if (!more) results.replaceChildren(h('p', { class: 'hint', i18n: 'common.loading' }));
-    // All with no words: recent searches, and a nudge to pick a kind to browse
-    if (st.kind === 'all' && !st.q.trim()) {
-      drawChips(null); drawTools(null, 0);
-      const rec = recentSearches();
-      results.replaceChildren(
-        rec.length ? [h('h2', { i18n: 'search.recent' }), h('ul', { class: 'plain recent' }, rec.map(q => h('li', {},
-          h('a', { href: '#/search/' + encodeURIComponent(q), onclick: e => { e.preventDefault(); st.q = q; sf.input.value = q; sync(); run(); } }, icon('search', 14), h('span', { text: q })))))] : null,
-        h('p', { class: 'hint', i18n: 'search.browse_hint' }));
-      return;
-    }
-    const { data, error } = await sb.rpc('search_v2', { q: st.q, p_kind: st.kind, p_filters: st.f, p_sort: st.sort || null, off: st.off, lim: 20 });
-    if (my !== seq) return;   // a newer search has started
-    if (error) return fail(error);
-    const d = data || {};
-    drawChips(d.counts); lastFacets = d.facets; drawTools(d.facets, d.total);
-    if (st.kind === 'all') {
-      const groups = SEARCH_KINDS.map(k => {
-        const list = (d.results || {})[k] || [], n = (d.counts || {})[k] || 0;
-        if (!list.length) return null;
-        return h('div', { class: 'resultgroup' },
-          h('div', { class: 'headrow' }, h('h2', { i18n: 'search.k_' + k }),
-            n > list.length ? h('a', { href: '#', class: 'iconlink', onclick: e => { e.preventDefault(); st.kind = k; st.off = 0; sync(); run(); } },
-              h('span', { text: t('search.all_n', { count: n }) }), h('span', { class: 'flip', 'aria-hidden': 'true' }, icon('back', 14))) : null),
-          h('ul', { class: 'plain' }, list.map(row[k])));
-      }).filter(Boolean);
-      if (groups.length) return results.replaceChildren(...groups);
-      // nothing exact: close matches (typos), from the older search
-      results.replaceChildren(h('p', { class: 'typed', text: t('search.nothing', { q: st.q }) }));
-      if (st.q.trim().length >= 3) {
-        const { data: old } = await sb.rpc('search_all', { q: st.q });
-        if (my !== seq) return;
-        const close = (old || {}).close || {}, cp = close.people || [], cb = close.businesses || [];
-        if (cp.length || cb.length) results.append(h('h2', { i18n: 'search.close' }), h('ul', { class: 'plain' }, cp.map(row.people), cb.map(row.businesses)));
-      }
-      return;
-    }
-    const list = (d.results || {})[st.kind] || [];
-    st.items = more ? st.items.concat(list) : list;
-    const moreBtn = st.items.length < (d.total || 0) ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.show_more',
-      onclick: () => { st.off = st.items.length; run(true); } }) : null;
-    results.replaceChildren(
-      h('p', { class: 'hint', text: t((d.total || 0) === 1 ? 'search.count_one' : 'search.count', { count: d.total || 0 }) }),
-      st.items.length ? h('ul', { class: 'plain' }, st.items.map(row[st.kind])) : h('p', { class: 'typed', text: st.q.trim() ? t('search.nothing', { q: st.q }) : t('search.nothing_filters') }),
-      moreBtn,
-      // a list never dead-ends: widen to everything
-      st.q.trim() && Object.keys(st.f).length ? h('p', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); st.f = {}; sync(); run(); }, text: t('search.without_filters') })) : null);
+  const button = (key, onclick, cls = 'btn small ghost') => h('button', { type: 'button', class: cls, i18n: key, onclick });
+  const seeAll = (k, n) => h('button', { type: 'button', class: 'btn small ghost', text: t('search.see_all', { what: numberOf(k, n) }), onclick: () => {
+    st.kind = k; sync(); run(); const chip = chips.querySelector(`[data-kind="${k}"]`); if (chip) chip.focus({ preventScroll: true }); window.scrollTo(0, 0); } });
+  const head = (k, side) => h('div', { class: 'sechead' }, h('h2', { i18n: k === 'notes' ? 'search.h_notes' : 'search.k_' + k }), side);
+  const nothing = () => {
+    const typedWords = words(), near = ((ans && ans.near) || []).filter(w => !typedWords.includes(searchFold(w).join('')));
+    return h('div', { class: 'searchnone' }, h('p', { text: t('search.none', { q: st.q }) }),
+      near.length ? [h('p', { class: 'mean', i18n: 'search.mean' }), h('div', { class: 'chiprow' }, near.map(w => h('button', { type: 'button', class: 'fchip', text: w, onclick: () => searchFor(w) })))] : null,
+      h('div', { class: 'byhandle' }, h('strong', { i18n: 'search.person' }), h('p', { class: 'hint', i18n: 'search.person_hint' })));
+  };
+  const start = () => {
+    const last = mine() ? lastSearches(uid) : [];
+    return [h('p', { class: 'hint searchnote', i18n: 'search.finds' }), last.length ? [
+      h('div', { class: 'sechead' }, h('h2', { i18n: 'search.last' }), button('common.clear', () => { if (mine()) dropSearches(); draw(); sf.input.focus(); })),
+      h('ul', { class: 'plain' }, last.map(q => h('li', { class: 'lastrow' },
+        h('a', { href: '#/search/' + encodeURIComponent(q), text: q, onclick: e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); searchFor(q); } }),
+        h('button', { type: 'button', class: 'iconbtn', 'aria-label': t('search.take_off', { name: q }), onclick: () => { if (mine()) dropSearch(uid, q); draw(); sf.input.focus(); } }, icon('x', 12)))))] : null];
+  };
+  const failure = again => h('div', { class: 'searchbox', role: 'alert' }, h('strong', { i18n: 'search.failed' }), h('p', { i18n: 'search.failed_body' }), button('common.try_again', again, 'btn small'));
+  // Nothing under this kind, or with these filters, though the words found something
+  const lost = () => picked().length > 0 && (!foundAll() || alone(st.kind) > 0);
+  const empty = () => {
+    const n = foundAll();
+    return h('div', { class: 'searchempty' }, lost() ? [h('p', { i18n: 'search.none_filtered' }), button('common.clear', () => { clearPicks(); sf.input.focus({ preventScroll: true }); })]
+      : st.q ? seeAll('all', n) : h('p', { i18n: 'notes.none' }));
+  };
+
+  // What was pressed among the results can go as they change (Try again, Show more): the keyboard stays with them, not at the top
+  function draw() {
+    if (!nav.live()) return;
+    const within = results.contains(document.activeElement);
+    drawAll();
+    if (within && !results.contains(document.activeElement)) results.focus({ preventScroll: true });
   }
-  run();
+  function drawAll() {
+    const atStart = !st.q && st.kind === 'all', any = SEARCH_KINDS.some(k => alone(k) > 0) || !!(hand && hand.row);
+    const waiting = phase === 'loading' || (phase === 'ready' && st.q && !any && hand && hand.state === 'asking');
+    const bar = !atStart && !!ans && (!st.q || any);   // the chips and the filter: once the words have found something
+    const canFilter = bar && (!!ans.found || st.kind !== 'all');
+    const onChip = chips.contains(document.activeElement) && document.activeElement.dataset.kind, onPick = picks.contains(document.activeElement);
+    chips.replaceChildren(...(!bar ? [] : ['all', ...SEARCH_KINDS].filter(k => k === 'all' || k === st.kind || (st.q ? alone(k) || found(k) : k in (ans.counts || {}))).map(k =>
+      h('button', { type: 'button', class: 'fchip', 'data-kind': k, 'aria-pressed': String(st.kind === k), onclick: () => { if (st.kind === k) return; st.kind = k; sync(); run(); } },
+        t('search.k_' + k), st.q ? ' ' + (k === 'all' ? foundAll() : found(k)) : null))));
+    if (onChip) (chips.querySelector(`[data-kind="${onChip}"]`) || sf.input).focus({ preventScroll: true });
+    line.hidden = !bar; filterBtn.hidden = !canFilter; sheet.hidden = !(canFilter && sheetOpen);
+    const total = st.kind === 'all' ? foundAll() : found(st.kind), what = numberOf(st.kind, total);
+    said.textContent = '';
+    count.textContent = !bar || waiting || phase !== 'ready' ? '' : st.q ? t('search.for', { what, q: st.q }) : what;
+    filterBtn.lastChild.textContent = picked().length ? t('search.filter_n', { count: picked().length }) : t('search.filter');
+    filterBtn.setAttribute('aria-expanded', String(!sheet.hidden));
+    picks.replaceChildren(...(!canFilter ? [] : ['city', 'when', 'linked', 'sort'].filter(k => picked().includes(k)).map(k => { const name = pickName(k, k === 'sort' ? st.sort : st.f[k]);
+      return h('button', { type: 'button', class: 'fchip pick', 'aria-label': t('search.take_filter_off', { name }), onclick: () => pick(k, '') }, h('span', { text: name }), icon('x', 12)); })));
+    if (onPick) filterBtn.focus({ preventScroll: true });
+    drawCities(); fields.sort.value = st.sort; fields.when.value = st.f.when || ''; fields.linked.value = st.f.linked || '';
+
+    const lookup = hand && hand.state === 'failed' ? h('div', { class: 'searchempty', role: 'alert' }, h('p', { text: t('search.handle_failed', { handle: hand.q }) }), button('common.try_again', () => { lookUp(); draw(); })) : null;
+    if (atStart) return results.replaceChildren(...start().filter(Boolean));
+    if (waiting) return results.replaceChildren(h('p', { class: 'hint searchnote', i18n: 'common.loading' }));
+    if (phase === 'failed') return results.replaceChildren(failure(() => { if (hand && hand.state === 'failed') lookUp(); run(); }));
+    if (st.q && !any) { if (!lookup) said.textContent = t('search.none', { q: st.q }); return results.replaceChildren(lookup || nothing()); }   // a handle that couldn't be looked up is never "nothing"
+    const p = named(), kinds = st.kind === 'all' ? SEARCH_KINDS : [st.kind];
+    const rows = kinds.map(k => {
+      const list = [...(k === 'people' && p ? [p] : []), ...(st.kind === 'all' ? (ans.results || {})[k] || [] : items)], shown = st.kind === 'all' ? list.slice(0, 3) : list;
+      return shown.length ? h('section', {}, head(k, st.kind === 'all' && found(k) > shown.length ? seeAll(k, found(k)) : null), shown.map(row[k])) : null;
+    }).filter(Boolean);
+    said.textContent = !rows.length && lost() ? t('search.none_filtered') : count.textContent;
+    const left = st.kind !== 'all' && items.length < found(st.kind) - (st.kind === 'people' && p ? 1 : 0);
+    results.replaceChildren(lookup, ...(rows.length ? rows : [empty()]),
+      more === 'failed' ? failure(() => run('more')) : left ? h('button', { type: 'button', class: 'btn ghost block more', i18n: more ? 'common.loading' : 'common.show_more', disabled: !!more, onclick: () => run('more') }) : null);
+  }
+
+  // ---- asking ----
+  // An answer belongs to the words, kind and filters it was asked with: once any of them has changed, or the member has, it's dropped
+  async function run(how) {
+    const my = ++seq, still = () => my === seq && mine() && nav.live();
+    if (how === 'more') more = 'busy'; else { phase = 'loading'; items = []; more = ''; }
+    if (!st.q && st.kind === 'all') { ans = null; phase = 'ready'; return draw(); }
+    draw();
+    const had = items.length;
+    const r = await read(s => sb.rpc('search_v2', { q: st.q, p_kind: st.kind, p_filters: st.f, p_sort: st.sort || null, off: had, lim: had ? SEARCH_MORE : SEARCH_FIRST }).abortSignal(s), null, still);
+    if (!still()) return;
+    if (r.state === 'refused' && st.kind === 'wires' && /unknown kind/.test((r.error || {}).message || '')) { st.kind = 'all'; sync(); return run(); }   // the database from before wires
+    const ok = r.state === 'answered' && !!r.data;
+    if (r.error) console.error(r.error);
+    if (how === 'more') more = ok ? '' : 'failed'; else phase = ok ? 'ready' : 'failed';
+    if (ok) { ans = r.data; if (st.kind !== 'all') items = items.concat((ans.results || {})[st.kind] || []); }
+    draw();
+    const next = how === 'more' && ok && results.querySelectorAll('.hitrow')[had + (named() ? 1 : 0)];   // Show more has gone: on to the first new row
+    if (next) land(next.matches('a') ? next : next.querySelector('a'), results);
+  }
+  // One person, by the whole of what was typed, asked beside the search. asked() says which words count: a whole @handle and
+  // nothing else today. Nothing else is sent, and only the row for that handle is used.
+  async function lookUp() {
+    const q = asked(), it = hand = q ? { q, state: 'asking', row: null } : null;
+    if (!q) return;
+    const still = () => hand === it && mine() && nav.live();
+    const r = await read(s => sb.rpc('find_member', { q }).abortSignal(s), null, still);
+    const p = r.state === 'answered' && still() ? handleMatch(r.data, cleanHandle(q).toLowerCase()) : null, blocks = p ? await blocksSoon() : null;
+    if (!still()) return;
+    if (r.error) console.error(r.error);
+    it.state = r.state === 'answered' ? 'done' : 'failed';
+    if (p) it.row = { ...p, kind: 'member', title: [p.first_name, p.last_name].filter(Boolean).join(' '), sub: p.aka ? 'aka ' + p.aka : null, blocked: !!blocks && blocks.has(p.id) };
+    draw();
+  }
+  function typed(v, again) {
+    if (v === st.q && !again) return;
+    st.q = v; ans = null; sync(); lookUp(); run();
+  }
+  // Kept once they've typed, submitted or pressed the words. Ones that only came with the address may be somebody else's: a link,
+  // or the page another member's sign-in ran out on.
+  let theirs = false;
+  const remember = () => { if (theirs && mine()) keepSearch(uid, sf.input.value.trim()); };
+  const searchFor = q => { theirs = true; Object.assign(st, { kind: 'all', f: {}, sort: '' }); sf.set(q); remember(); typed(q, true); sf.input.focus({ preventScroll: true }); };
+
+  const form = h('form', { role: 'search', onsubmit: e => { e.preventDefault(); theirs = true; remember(); typed(sf.input.value.trim(), true); } }, sf);
+  page(h('section', { class: 'card searchpage' }, h('h1', { i18n: 'search.heading' }), form, said, chips, line, picks, sheet, results));
+  // Whoever was signed in has gone: their words leave the address, and what they found leaves the screen. With nobody signed in
+  // now the sign-in screen follows; for another member the page starts again as theirs.
+  dropOpen = () => { if (!nav.live()) return; nav.address('#/search'); if (session) nav.run(() => searchView()); };
+  sf.input.focus();
+  sf.input.addEventListener('input', () => { theirs = true; });
+  sf.input.addEventListener('blur', remember);
+  lookUp(); run();
 }
 
 // ---------- recurring events ----------
@@ -7075,8 +7134,9 @@ const helpPage = nav => (...kids) => me ? nav.page(...kids) : nav.run(() => { cl
 async function helpHomeView() {
   const nav = here(), page = helpPage(nav);
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const list = await loadHelp();
-  if (!list) return page(h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'help.load_failed' }), h('button', { class: 'btn', i18n: 'common.try_again', onclick: () => nav.run(helpHomeView) })));
+  const articles = await loadHelp();
+  if (!articles) return page(h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'help.load_failed' }), h('button', { class: 'btn', i18n: 'common.try_again', onclick: () => nav.run(helpHomeView) })));
+  const list = me ? [...articles, iconsRow()] : articles;   // signed out, Help lists only what opens signed out
   const results = h('div');
   let missedFor = '', timer = null;
   const input = h('input', { type: 'search', placeholder: t('help.search_ph'), 'aria-label': t('help.search'), oninput: () => {
@@ -7104,6 +7164,13 @@ async function helpHomeView() {
     me ? null : h('p', { class: 'hint' }, t('help.members_more') + ' ', h('a', { href: '#/', i18n: 'signin.heading' })),
     h('p', { class: 'hint' }, t('help.still_stuck') + ' ', h('a', { href: 'mailto:support@familiarstrangers.org', text: 'support@familiarstrangers.org' }))));
   input.focus();
+}
+
+// What the icons mean (icons.js). Members only, as most articles are: signed out, it asks for sign-in and comes back
+function iconsView() {
+  const nav = here();
+  if (!me) { rememberReturn(); return nav.run(signInView); }
+  if (helpPage(nav)(h('div', { class: 'iconspage' }, backLink('#/help', t('help.heading')), iconsCard(speakerIcon)))) window.scrollTo(0, 0);
 }
 
 async function helpArticleView(slug, anchor) {
@@ -7424,7 +7491,7 @@ async function deleteAccountNow() {
 }
 async function accountDeleted() {
   flash(t('settings.deleted'));
-  try { ['fs_face', 'fs_return'].forEach(k => localStorage.removeItem(k)); dropPendingCard(); dropDetour(); } catch (e) {}
+  try { ['fs_face', 'fs_return'].forEach(k => localStorage.removeItem(k)); dropPendingCard(); dropSearches(); dropDetour(); } catch (e) {}
   await sb.auth.signOut();
 }
 
@@ -7890,7 +7957,7 @@ const ROUTES = [
   { path: 'feedback', view: () => yourFeedbackView() },
   { path: 'settings/feedback', view: () => yourFeedbackView() },
   { path: 'settings/:sub?', view: p => { const nav = here(); return settingsView().then(() => { if (['emails', 'privacy'].includes(p.sub) && nav.live()) { const el = document.getElementById(p.sub); if (el) el.scrollIntoView(); } }); } },
-  { path: 'help/:slug?/:anchor?', open: true, office: true, view: p => p.slug ? helpArticleView(p.slug, p.anchor) : helpHomeView() },
+  { path: 'help/:slug?/:anchor?', open: true, office: true, view: p => p.slug === 'icons' ? iconsView() : p.slug ? helpArticleView(p.slug, p.anchor) : helpHomeView() },
 ];
 function matchRoute(parts) {
   for (const row of ROUTES) {
@@ -7918,11 +7985,11 @@ const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions
   rpc: askFirst(adminAwake, rpcTwice) };
 function rpcWithin(fn, args, signal) { return sb.rpc(fn, args).abortSignal(signal); }   // for db.js's read and sendSame, which end a slow try
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20270101090901'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20270101103146'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20270101090901'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20270101103146'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
-  areports: { load: () => import('./areports.js?v=20270101090901'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
+  areports: { load: () => import('./areports.js?v=20270101103146'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
     here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {
@@ -8015,8 +8082,9 @@ async function render() {
     if (onCard()) return toCardPage(onCard());
     if (linked()) return location.replace(linked());
   }
-  const { data } = await sb.auth.getSession();
+  const { data, error: unsure } = await sb.auth.getSession();
   session = data.session;
+  if (!session && !unsure) dropSearches();   // the sign-in ran out, or ended on another page
   if (session) {
     const card = onCard();
     if (!card) await untilLoaded(firstReads, readsShow); else if (!await firstReads()) return toCardPage(card);
@@ -8029,7 +8097,7 @@ async function render() {
   sb.auth.onAuthStateChange(async (event, s) => {
     if (session && !(s && s.user.id === session.user.id)) { memberLeft(); notHeld(); }
     if (event === 'TOKEN_REFRESHED') { session = s; return; }
-    if (event === 'SIGNED_OUT') dropSignedInPendingCard();   // an expired session, another tab: a card kept signed out stays
+    if (event === 'SIGNED_OUT') { dropSearches(); dropSignedInPendingCard(); }   // an expired session, another tab: a card kept signed out stays
     const was = !!session; session = s;
     if (s) closed = false;   // somebody has signed in here since
     if (dropOpen && !(s && me && s.user.id === me.id)) dropOpen();   // another member, or none: what the last one had open leaves the screen

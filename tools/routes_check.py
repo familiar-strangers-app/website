@@ -135,6 +135,7 @@ SIGNED_IN = {
     '#/help': ['#/help', ['helpHomeView']],
     '#/help/getting-started': ['#/help/getting-started', ['helpArticleView', 'getting-started', None]],
     '#/help/getting-started/x': ['#/help/getting-started/x', ['helpArticleView', 'getting-started', 'x']],
+    '#/help/icons': ['#/help/icons', ['iconsView']],
 }
 # Signed out
 SIGNED_OUT = {
@@ -142,6 +143,7 @@ SIGNED_OUT = {
     '#/help': ['#/help', ['helpHomeView']],
     '#/help/getting-started': ['#/help/getting-started', ['helpArticleView', 'getting-started', None]],
     '#/help/getting-started/x': ['#/help/getting-started/x', ['helpArticleView', 'getting-started', 'x']],
+    '#/help/icons': ['#/help/icons', ['iconsView']],
     '#/event/' + EV: ['event.html?id=' + EV, None],
     '#/event/e1': ['#/event/e1', ['signInView', None]],
     '#/profile': ['#/profile', ['signInView', None]],
@@ -338,6 +340,8 @@ with sync_playwright() as p:
             pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(700)
             pg.evaluate('window.__stayed = 1')
             pg.goto(BASE + '/app/' + hsh); pg.wait_for_timeout(2000)
+            try: pg.locator(drawn).first.wait_for(timeout=8000)   # it reloads first; the check below says if it never came
+            except Exception: pass
             check('%s.js from a newer release: never runs beside the old files' % f, not any('two copies' in e for e in pe), pe)
             check('%s.js from a newer release: the page reloads' % f, pg.evaluate('window.__stayed') is None)
             check('%s.js from a newer release: then opens' % f, pg.locator(drawn).count() >= 1, mtext(pg))
