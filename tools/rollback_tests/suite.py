@@ -26,6 +26,7 @@ from blockcheck import refuse
 # functions as they are now.
 NO_REPLAY = {
     'cities_store',  # its migration adds each main city again without the region cities_main gave it, so every name would be on the list twice
+    'contacts_filter',  # its migration puts back the my_contacts_table from before own_contacts_search, without found_by, so its before and after would differ
     'hidden_events_follow',  # its before section reads what the migration changes before it; replayed, it would be rerun over later tickets' versions
     'hidden_events_helper',  # its migration puts back the trigger that holds 'hidden' shut and the first read rule and helper, over what later tickets change
     'team_invites',  # its migration puts back a team_invite that reads the opt-outs table under the name it had before lists_old_names_gone
