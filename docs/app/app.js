@@ -4003,7 +4003,7 @@ function searchView(raw, kindArg, fArg) {
     const lookup = hand && hand.state === 'failed' ? h('div', { class: 'searchempty', role: 'alert' }, h('p', { text: t('search.handle_failed', { handle: hand.q }) }), button('common.try_again', () => { lookUp(); draw(); })) : null;
     if (atStart) return results.replaceChildren(...start().filter(Boolean));
     if (waiting) return results.replaceChildren(h('p', { class: 'hint searchnote', i18n: 'common.loading' }));
-    if (phase === 'failed') return results.replaceChildren(failure(() => { if (hand && hand.state === 'failed') lookUp(); run(); sf.input.focus({ preventScroll: true }); }));
+    if (phase === 'failed') return results.replaceChildren(failure(() => { if (hand && hand.state === 'failed') lookUp(); run(); }));
     if (st.q && !any) { if (!lookup) said.textContent = t('search.none', { q: st.q }); return results.replaceChildren(lookup || nothing()); }   // a handle that couldn't be looked up is never "nothing"
     const p = named(), kinds = st.kind === 'all' ? SEARCH_KINDS : [st.kind];
     const rows = kinds.map(k => {

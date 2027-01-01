@@ -160,7 +160,7 @@ with sync_playwright() as p:
         check('× takes one off', kept(pg) == {'by': 'u1', 'list': ['wine cellar', 'Ted Bern']} and pg.locator('.lastrow').count() == 2, kept(pg))
         pg.locator('.lastrow a', has_text='Ted Bern').click(); pg.wait_for_timeout(300)
         check('a last search is searched again, and is the newest', asks(pg)[-1]['q'] == 'Ted Bern' and pg.url.endswith('#/search/Ted%20Bern') and kept(pg)['list'] == ['Ted Bern', 'wine cellar'], (pg.url, kept(pg)))
-        for typed_, keeps in (('ana@post.example', False), ('ana@', False), ('jo ana@post', False), ('＠ana＠post.example', False), ('x', False), ('021 555 0100', False), ('+64 (21) 555-0100', False), ('021.555.0100', False), ('０２１５５５０１００', False), ('5550100', False), ('\u202a+64 21 555 0100\u202c', False), ('021–555–0100', False), ('021\u2011555\u20110100', False), ('021/555/0100', False), ('tel:+64215550100', False), ('AC/DC 2026', True), ('555 010', True), ('2026', True), ('Studio 54', True), ('Studio 5550100', True), ('@jomarsh', True), ('night market', True)):
+        for typed_, keeps in (('ana@post.example', False), ('ana@', False), ('jo ana@post', False), ('＠ana＠post.example', False), ('x', False), ('021 555 0100', False), ('+64 (21) 555-0100', False), ('021.555.0100', False), ('０２１５５５０１００', False), ('5550100', False), ('\u202a+64 21 555 0100\u202c', False), ('021–555–0100', False), ('021\u2011555\u20110100', False), ('021/555/0100', False), ('tel:+64215550100', False), ('sms:0215550100', False), ('０９０ー１２３４ー５６７８', False), ('021·555·0100', False), ('021, 555, 0100', False), ('[021] 555_0100 ext 5', False), ('Ana 021 555 0100', False), ('AC/DC 2026', True), ('24 hours of 2026 in 12 rooms', True), ('555 010', True), ('2026', True), ('Studio 54', True), ('Studio 5550100', False), ('@jomarsh', True), ('night market', True)):
             type_(pg, typed_); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
             check(f'{typed_}: ' + ('kept' if keeps else 'not kept'), (typed_ in kept(pg)['list']) == keeps, kept(pg))
         type_(pg, ''); pg.locator('.searchpage .sechead .btn').click(); pg.wait_for_timeout(100)
@@ -247,8 +247,10 @@ with sync_playwright() as p:
         c, pg = start({'search_v2': WINE}, '#/search/wine', init="window.__rpcFailIf = n => n === 'search_v2';")
         wait_until(pg, "!!document.querySelector('.searchbox')")
         check('a failed read says so, never "nothing"', text(pg, '.results') == 'Couldn’t load this It’s probably your connection. Nothing’s been lost. Try again', text(pg)); shot(pg, 'failed')
-        pg.evaluate('window.__rpcFailIf = null'); pg.locator('.searchbox .btn').click(); pg.wait_for_timeout(300)
-        check('Try again reads it', len(rows(pg)) == 9, text(pg)); c.close()
+        pg.locator('.searchbox .btn').press('Enter'); pg.wait_for_timeout(500)
+        check('Try again there, failing again: the keyboard stays with the results', 'Couldn’t load this' in text(pg) and pg.evaluate("document.querySelector('.results').contains(document.activeElement)"), pg.evaluate('document.activeElement.tagName'))
+        pg.evaluate('window.__rpcFailIf = null'); pg.locator('.searchbox .btn').press('Enter'); pg.wait_for_timeout(300)
+        check('Try again reads it, and the keyboard is still there', len(rows(pg)) == 9 and pg.evaluate("document.querySelector('.results').contains(document.activeElement)"), (text(pg), pg.evaluate('document.activeElement.tagName'))); c.close()
         c, pg = start({'search_v2': None}, '#/search/wine')
         check('no answer at all is a failure too', 'Couldn’t load this' in text(pg) and 'Nothing for' not in text(pg), text(pg)); c.close()
         c, pg = start({'search_v2': NIGHT}, '#/search/night/events')
