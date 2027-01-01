@@ -40,13 +40,10 @@ ALLOW = [
     ('docs/*', r'\boptgroup\b', 'HTML <optgroup>'),
     ('docs/*', r'''role[:=]\s*['"](radio)?group['"]''', 'ARIA role group / radiogroup'),
     ('*', r'\bnavgroup\b', "the menu's section headings (CSS class)"),
-    ('*', r'\bresultgroup\b', "search results by kind (CSS class)"),
     ('docs/style.css', r'\.topic-group\b', "the website's help-topic headings"),
     ('docs/index.html', r'\bgroup events\b|another group\b', "the website's mingling tips, prose"),
     # help topics, the menu, search, sponsors: not this feature
-    ('docs/app/app.js', r'results grouped by kind|const groups = SEARCH_KINDS|\(groups\.length\) return results\.replaceChildren\(\.\.\.groups\)', 'search results by kind'),
     ('docs/app/media.js', r"const group = kind =>|\bgroup\('(sponsor|collaborator)'\)", 'sponsors and collaborators, by kind'),
-    ('tools/search_check.py', r'grouped by kind|groups for people, boards and notes', 'search results by kind'),
     ('tools/feedback_check.py', r'Group chat would be nice', 'sample feedback text'),
     # the "hear from" filter's groups (types, genres, territories): not this feature
     ('docs/app/app.js', r"saveList = async \(group, list\)|'p_' \+ group\b|cur\[group\]|'wire_filters', group\)|\bgroupEl\b|\(group, choices, label\)|'hear\.f_' \+ group\b|\{ group: t\('hear\.f_'|group === 'types'|saveList\(group,", 'the "hear from" filter\'s groups'),

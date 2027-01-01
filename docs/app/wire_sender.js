@@ -8,7 +8,7 @@
 //    links, who was into it and who wrote a note (names and profile line, never emails; Not for me is a count only).
 //    Three CSV exports, built in the browser from wire_stats_export.
 // Everything a sender or member wrote is drawn with h(), as text.
-import { sb, h, icon, backLink, dropPendingCard } from './lib.js?v=20270101170525';
+import { sb, h, icon, backLink, dropPendingCard, dropSearches } from './lib.js?v=20270101170525';
 import { t, formatDate, locale } from './i18n.js?v=20270101170525';
 import { track } from './activity.js?v=20270101170525';
 import { avatar } from './media.js?v=20270101170525';
@@ -47,7 +47,7 @@ function whoLine(me, sender, tk) {
   const who = me.handle ? '@' + me.handle : [me.first_name, me.last_name].filter(Boolean).join(' ');
   return h('p', { class: 'hint claimwho' }, h('span', { text: t('claim.signed_in_as', { who }) }), ' ',
     h('button', { type: 'button', class: 'link', i18n: 'claim.not_you', onclick: async () => {
-      try { const { error } = await sb.auth.signOut() || {}; if (!error) dropPendingCard(); } catch (e) {}
+      try { const { error } = await sb.auth.signOut() || {}; if (!error) { dropPendingCard(); dropSearches(); } } catch (e) {}
       location.replace(tk ? 'claim.html?s=' + sender + '&k=' + tk : './');
     } }));
 }

@@ -46,6 +46,7 @@ export const isGone = e => !!e && e.code === '42501' && /this account was delete
 // The same refusal, for an account the app owner closed (new-look 58 part 4): the app says so (app.js, closedView)
 export const isClosed = e => isGone(e) && e.details === 'closed';
 export async function forgetGoneSession() {
+  dropSearches();
   try { for (const k of Object.keys(localStorage)) if (/^sb-.+-auth-token/.test(k)) localStorage.removeItem(k); } catch (e) {}
   try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {}
 }
@@ -314,6 +315,35 @@ export function pendingCard(uid) {
   return p;
 }
 
+// A member's last searches (new-look 111), newest first, in this browser only and only for whoever made them: { by, list }.
+// Another member's are thrown away, never shown, and so is a list from before they had a name on it. Signing out clears them, and so
+// does an account that's deleted. Words with an email address in them, or half of one, aren't kept, and
+// nor is a phone number: they're somebody else's details. A whole @handle is, and so is a year.
+const SEARCHES = 'fs_recent_searches', SEARCHES_MAX = 8;
+export const isHandle = w => /^@[a-z0-9_]{2,30}$/i.test(w.normalize('NFKC'));
+// One whole email address, as the database reads one (find_member, member_by_email)
+export const isAddress = w => w.length <= 254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(w);
+// Seven digits or more with no word between them, whatever else is: +64 (21) 555-0100, 090ー1234ー5678, tel:, or a name in front.
+// Some dates go the same way (31/12/2026), which costs nothing.
+const isPhone = q => /\p{Nd}(?:[^\p{L}\p{Nd}]*\p{Nd}){6}/u.test(q.replace(/ー/g, '-'));
+export function dropSearches() { try { localStorage.removeItem(SEARCHES); } catch (e) {} }
+export function lastSearches(uid) {
+  let kept = null; try { kept = JSON.parse(localStorage.getItem(SEARCHES) || 'null'); } catch (e) {}
+  if (kept && kept.by === uid && Array.isArray(kept.list)) return kept.list.filter(q => q && typeof q === 'string');
+  if (kept) dropSearches();
+  return [];
+}
+const writeSearches = (uid, list) => { try { localStorage.setItem(SEARCHES, JSON.stringify({ by: uid, list })); } catch (e) {} };
+export function keepSearch(uid, q) {
+  const plain = q.normalize('NFKC');   // full-width letters and digits are the same ones
+  if ([...q].length < 2 || isPhone(plain) || plain.split(/\s+/).some(w => w.includes('@') && !isHandle(w))) return;
+  writeSearches(uid, [q, ...lastSearches(uid).filter(x => x !== q)].slice(0, SEARCHES_MAX));
+}
+export function dropSearch(uid, q) { writeSearches(uid, lastSearches(uid).filter(x => x !== q)); }
+
+// What stands in for a missing picture: the first letters of the first two words, or the one letter of a one-word name
+export const initials = name => (name || '?').trim().split(/\s+/).slice(0, 2).map(w => [...w][0] || '').join('').toUpperCase();
+
 // A random share tag: 10 letters and digits
 export function newTag() {
   const a = 'abcdefghijklmnopqrstuvwxyz0123456789', b = crypto.getRandomValues(new Uint8Array(10));
@@ -335,6 +365,7 @@ export const ICONS = {
   belloff: 'M6 16v-5a6 6 0 0 1 9-5.2M18 11v5l2 2H4M10 21h4M3 3l18 18', back: 'M15 5l-7 7 7 7', more: 'M5 12h.01M12 12h.01M19 12h.01',
   help: 'M12 21a9 9 0 1 1 0-18a9 9 0 0 1 0 18M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 1-1 1.7M12 17h.01', plus: 'M12 5v14M5 12h14',
   feedback: 'M4 5h16v11H8l-4 4zM8 9h8M8 12h5', info: 'M12 21a9 9 0 1 1 0-18a9 9 0 0 1 0 18M12 11v6M12 7.5h.01', down: 'M6 9l6 6 6-6',
+  filter: 'M4 6h16M7 12h10M10 18h4',
   sax: 'M17.2 4.4L19 5.7L12.6 18Q9.6 22.6 6 19.2Q4.9 14.6 1.2 13L8 10.4Q7.6 13.4 9.2 15.4ZM18 5.2L19.8 3L22.4 5.4L19.8 3M18.5 12.2a.5 .5 0 1 0-1 0a.5 .5 0 1 0 1 0M16.6 15.8a.5 .5 0 1 0-1 0a.5 .5 0 1 0 1 0',
   mail: 'M3 6h18v12H3zM3 7l9 7 9-7',
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
@@ -474,5 +505,6 @@ export function searchField(placeholder, onInput, value) {
   clear.onclick = () => { input.value = ''; clear.hidden = true; onInput(''); input.focus(); };
   const el = h('div', { class: 'searchfield' }, icon('search', 16), input, clear);
   el.input = input;
+  el.set = v => { clearTimeout(timer); input.value = v; clear.hidden = !v; };   // words put in for the person: nothing is asked by it
   return el;
 }
