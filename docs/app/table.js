@@ -9,8 +9,8 @@
 // Sorting, filtering, search and paging happen on the server: `fetch` gets { status, q, filters, sort, dir, limit, offset }
 // (and still(), false once a later pick has asked again) and returns { counts, total, rows }. Everything is drawn with h(),
 // so nothing from the database is put on the page as HTML.
-import { h, icon } from './lib.js?v=20270101171601';
-import { t } from './i18n.js?v=20270101171601';
+import { h, icon } from './lib.js?v=20270101180526';
+import { t } from './i18n.js?v=20270101180526';
 
 const memory = {};    // per table id and member: status, search, filters, sort, dir (kept while the app is open)
 const PHONE = '(max-width: 700px)';

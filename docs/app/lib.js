@@ -1,6 +1,6 @@
 import { createClient } from './vendor/supabase-js-2.49.4.js';
-import { t, locale } from './i18n.js?v=20270101171601';
-import { nextMember, sameMember } from './db.js?v=20270101171601';
+import { t, locale } from './i18n.js?v=20270101180526';
+import { nextMember, sameMember } from './db.js?v=20270101180526';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
