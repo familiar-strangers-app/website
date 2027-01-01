@@ -31,10 +31,11 @@ def mock(role=None, count=1, adm=None, logo=None, notes=0, name=None):
     mine = [biz(U(i + 1), n, hd) for i, (n, hd) in enumerate(NAMES[:count])] if role else []
     if mine: mine[0]['logo_path'] = logo; mine[0]['name'] = name or mine[0]['name']
     return {'session': {'user': {'id': 'u1', 'email': 'tim@example.com'}}, 'adm': adm or {},
+            'notes': [{'id': n + 1, 'kind': 'board_approved', 'created_at': f'2026-12-0{n + 1}T09:00:00+00:00', 'seen': False, 'board_id': 'bd1', 'board': 'Sync rights'} for n in range(notes)],
             'tables': {'profiles': [me], 'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {}}], 'businesses': mine + [biz(OTHER, 'Radio Sur', 'radiosur')],
                        'business_members': [{'business_id': b['id'], 'profile_id': 'u1', 'role': role} for b in mine], 'business_follows': [], 'events': [], 'rsvps': [],
                        'event_organizers': [], 'connections': [], 'offline_contacts': [], 'work_emails': [], 'lists': [], 'list_members': []},
-            'rpc': {'am_i_admin': bool(adm), 'my_notification_count': notes, 'my_signup': None, 'intros_for_me': [], 'my_contact_tag_names': [], 'business_follower_count': 1, 'business_boards': [],
+            'rpc': {'am_i_admin': bool(adm),  'my_signup': None, 'intros_for_me': [], 'my_contact_tag_names': [], 'business_follower_count': 1, 'business_boards': [],
                     'business_wire_summary': None, 'my_boards': {'mine': [], 'others': [], 'invites': []}, 'wire_sender_stats': {'totals': {}, 'rows': [], 'total': 0}, 'my_feedback': [], 'admin_stats': STATS, 'business_contacts_table': {'counts': {}, 'total': 0, 'rows': []}, 'admin_signups': [], 'admin_wire_counts': {}, 'admin_wire_pen': [],
                     'business_inbox_page': {'counts': {'open': 2, 'done': 0, 'all': 2}, 'total': 0, 'kinds': {}, 'rows': []},
                     'my_network': {'me': 'u1', 'people': [], 'contacts': [], 'events': [], 'met': [], 'intros': []}}}
@@ -75,7 +76,7 @@ lit = lambda pg, to: black(pg) == [to + '|true|page']
 FIND = ['[Search everything]'] if not PHONE else []
 END = ['<English>', 'Sign out', 'Terms', 'Privacy']
 YOU = ['# You', 'Profile and card']
-REST = ['Updates', '# Network', 'Contacts', 'Businesses', '# What’s on', 'Events', 'Boards', 'News wire', '---', 'Help', 'Send us a message', 'Settings']
+REST = ['Inbox', '# Network', 'Contacts', 'Businesses', '# What’s on', 'Events', 'Boards', 'News wire', '---', 'Help', 'Send us a message', 'Settings']
 curly = lambda xs: [x.replace("'", '’') for x in xs]
 is_menu = lambda pg, want: curly(read(pg)) == curly(want)
 def middle(pg):
@@ -98,7 +99,7 @@ with sync_playwright() as p:
         check('member: a search button in the header', searchbtn(pg) == 1)
     menu(pg, 'member')
     check('member, no business: the menu, in order', is_menu(pg, FIND + YOU + ['Add a business'] + REST + END), read(pg))
-    check('member: the count beside Updates', pg.locator('#side a[href="#/notes"] .navcount').all_inner_texts() == ['3'])
+    check('member: the count beside Inbox', pg.locator('#side a[href="#/notes"] .navcount').all_inner_texts() == ['3'])
     check('member: no App admin, no switch, no "+"', pg.locator('#side a[href^="#/admin"], #side #switch-account, #side .navbiz-plus').count() == 0)
     check('member: Profile and card is black', lit(pg, '#/profile'), black(pg))
     top_says(pg, 'member')
@@ -111,7 +112,7 @@ with sync_playwright() as p:
                      ('#/b/radiosur', '#/contacts/businesses'), ('#/events', '#/events'), ('#/boards', '#/boards'), ('#/wire', '#/wire'), ('#/notes', '#/notes'), ('#/help', '#/help'),
                      ('#/feedback', '#/feedback'), ('#/settings', '#/settings')):
         go(pg, at); check(f'member: {at} lights {want}, and nothing else', lit(pg, want), black(pg))
-    if PHONE: go(pg, '#/events'); check('member: the dot on the menu button, with updates waiting', pg.locator('.mbar .menu .navdot').count() == 1)
+    if PHONE: go(pg, '#/events'); check('member: the dot on the menu button, with something unread', pg.locator('.mbar .menu .navdot').count() == 1)
     go(pg, '#/feedback'); check('Send us a message is also its page’s heading', pg.locator('main h1').inner_text() == 'Send us a message')
     ctx.close()
 
@@ -128,7 +129,7 @@ with sync_playwright() as p:
     check('a business with a logo shows it', pg.locator('#side .navbiz-item .logo img').count() == 1); ctx.close()
     ctx, pg = open_page(b, mock('admin', count=5), '#/profile')
     menu(pg)
-    check('five businesses: three, "2 more" and the "+"', read(pg)[len(FIND):len(FIND) + 8] == YOU + ['Apple Club', 'Blue Room', 'Coda Nights', '2 more', '+', 'Updates'], read(pg))
+    check('five businesses: three, "2 more" and the "+"', read(pg)[len(FIND):len(FIND) + 8] == YOU + ['Apple Club', 'Blue Room', 'Coda Nights', '2 more', '+', 'Inbox'], read(pg))
     pg.locator('.navbiz-more').click(); pg.wait_for_timeout(200)
     check('unfolded: all five and "Show fewer"', read(pg)[len(FIND) + 2:len(FIND) + 9] == ['Apple Club', 'Blue Room', 'Coda Nights', 'Delta Sound', 'Northside Records', 'Show fewer', '+'], read(pg))
     ctx.close()

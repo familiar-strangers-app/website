@@ -19,7 +19,7 @@ const columns = speaker => [
   ['menu', [
     ['menu', pic('menu')],
     ['profile', pic('profile')],
-    ['inbox', pic('inbox'), SOON],   // the menu still says Updates (new-look 106 part 2)
+    ['inbox', pic('inbox')],
     ['contacts', pic('contacts')],
     ['businesses', pic('building')],
     ['events', pic('events')],

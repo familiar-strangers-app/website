@@ -372,7 +372,7 @@ with sync_playwright() as p:
     check('just after a release: Sign in too', pg.locator('.old').count() == 0 and pg.locator('input[type=email]').count() == 1, pg.url); c.close()
     # one read that never answers, or one of the app's files that never comes: the card opens all the same
     drawn = lambda pg: pg.locator('.scancard .connect').count() == 1 and 'Sam Ito' in text(pg)
-    for f in ('admin_status', 'feedback_notices', 'work_emails', 'work_email_requests', 'my_businesses', 'my_notification_count'):
+    for f in ('admin_status', 'feedback_notices', 'work_emails', 'work_email_requests', 'my_businesses', 'inbox_count'):
         c, pg = page_for(mock(), "window.__rpcHang = {%s: true}; window.__tableHang = {%s: true};" % (f, f)); pg.goto(LINK)
         ok = until_true(pg, "!!document.querySelector('.scancard .connect')", 4000)
         check(f'{f} never answers: the card isn’t held up', ok and '/app/?v=' in pg.url, (pg.url, text(pg, 'body')[:120])); c.close()
