@@ -18,6 +18,7 @@ If the vault isn't connected to the chat, ask Tim to connect it. Never write tic
 - Tickets keep their long form (Tim, 29 Dec). A build splits a part into smaller chunks when it hands it to workers; it doesn't shorten the ticket.
 - A ticket cut from a design brief points to the brief's group and screen names, and to rules 2 and 6 of `CLAUDE.md` on the day. It holds only what differs: what is held, which ticket owns it, and facts read from the code.
 - Cite a note whose lines move (the status board, its archive, `wording.md`, a spec, a brief) by its date and first words, or by its heading: `Status.md`, 12 Dec, "The first few words". Cite code by file and line. Line numbers already in the tickets stay as they are; the top of the board says which copy they mean.
+- A brief names the part, not the ticket: a ticket cut into parts is read with `python3 tools/part.py "<ticket file>" <part>`, which prints that part with the ticket's Status, Screens, Drawings opened and Blocked by lines, and names every section it left out by its lines. The lead, each worker and each reviewer read that; a section is opened only when the work touches it.
 
 The roadmap (`App/Roadmap.md`) still decides what gets built and in what order, and the status board (`App/Status.md`) is still where decisions, pushes and migrations are posted. Tickets are the working detail under a roadmap step; they don't replace either.
 
