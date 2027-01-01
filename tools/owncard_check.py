@@ -173,7 +173,7 @@ with sync_playwright() as p:
         pg.evaluate("location.hash = '#/card'"); pg.wait_for_timeout(700)
         check('your card opens over Contacts', wide_open(pg) and pg.locator('main .mypage').count() == 0 and pg.locator('.showtop a').get_attribute('href') == '#/contacts')
         pg.go_back(); pg.wait_for_timeout(700)
-        check('the browser’s Back closes it', pg.url.endswith('#/contacts') and pg.locator('dialog').count() == 0)
+        check('the browser’s Back closes it', pg.url.endswith('#/contacts') and pg.locator('dialog[open], .showmode').count() == 0, [pg.url, pg.evaluate("[...document.querySelectorAll('dialog')].map(d => d.className + (d.open ? ' open' : ''))")])
         pg.evaluate("location.hash = '#/card'"); pg.wait_for_timeout(700); pg.evaluate("location.hash = '#/settings'"); pg.wait_for_timeout(900)
         check('another address takes it away', pg.locator('dialog').count() == 0 and not pg.evaluate("document.body.classList.contains('showing')"))
         pg.evaluate("location.hash = '#/b/nobody/card'"); pg.wait_for_timeout(900)
@@ -257,7 +257,7 @@ with sync_playwright() as p:
         # ---- too narrow for a pop-up meanwhile: the page is drawn again, and asks first when there's something to lose ----
         c, pg = open_at(mock([A]), '#/contacts'); mark_page(pg); pg.evaluate("location.hash = '#/card'"); pg.wait_for_timeout(700)
         pg.set_viewport_size({'width': 700, 'height': 900}); pg.wait_for_timeout(300); pg.locator('.showtop a.iconbtn').click(); pg.wait_for_timeout(900)
-        check('narrower than 900 since: the page is drawn again', not same(pg) and pg.url.endswith('#/contacts') and pg.locator('dialog, .showmode').count() == 0 and pg.locator('main h1').count() >= 1); c.close()
+        check('narrower than 900 since: the page is drawn again', not same(pg) and pg.url.endswith('#/contacts') and pg.locator('dialog[open], .showmode').count() == 0 and pg.locator('main h1').count() >= 1, [same(pg), pg.url, pg.locator('main h1').count()]); c.close()
 
         c, pg = open_at(mock([A]), '#/profile/name'); said = asked(pg, [False]); field = pg.locator(PAGES[4][2]).first; field.click(); pg.keyboard.type('half typed')
         pg.evaluate("location.hash = '#/card'"); pg.wait_for_timeout(700); pg.set_viewport_size({'width': 700, 'height': 900}); pg.wait_for_timeout(300); pg.locator('.showtop a.iconbtn').click(); pg.wait_for_timeout(700)

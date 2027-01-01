@@ -299,6 +299,16 @@ with sync_playwright() as p:
     c, pg = opened(full(), '#/m/' + TED); check('by id, and the way back is to Contacts', 'Ted Bell' in text(pg) and text(pg, '.backlink') == 'Contacts'); c.close()
     c, pg = opened(full(), '#/search/ted'); pg.evaluate("location.hash = '#/m/ted'"); pg.wait_for_timeout(500); check('from a search, back to it', text(pg, '.backlink') == 'Search' and pg.locator('.backlink').get_attribute('href') == '#/search/ted', pg.locator('.backlink').get_attribute('href')); c.close()
 
+    # words typed on the search page are its address too: back to them, and never for the next member on this page
+    back = lambda pg: pg.locator('.backlink').get_attribute('href') if pg.locator('.backlink').count() else None
+    c, pg = opened(full(), '#/search'); pg.locator('.searchpage input[type=search]').fill('ted'); pg.wait_for_timeout(700); pg.evaluate("location.hash = '#/m/ted'"); pg.wait_for_selector('.personpage'); pg.wait_for_timeout(500)
+    check('words typed, then a person: back to those words', back(pg) == '#/search/ted', back(pg)); c.close()
+    c, pg = opened(full(), '#/search/ted'); pg.evaluate("location.hash = '#/m/ted'"); pg.wait_for_selector('.personpage'); pg.wait_for_timeout(500); had = back(pg)
+    pg.evaluate("window.__samePage = 1; window.__MOCK.session = null; window.__authCb('SIGNED_OUT', null)"); pg.wait_for_timeout(400)
+    pg.evaluate("w => { window.__MOCK.session = { user: { id: w, email: 'jo@example.com' } }; window.__authCb('SIGNED_IN', window.__MOCK.session); }", JO); pg.wait_for_timeout(1500)
+    if pg.evaluate("location.hash") != '#/m/ted': pg.evaluate("location.hash = '#/m/ted'"); pg.wait_for_timeout(1200)
+    check('the next member on this page: the way back holds no words of the last one', had == '#/search/ted' and pg.evaluate('window.__samePage') == 1 and back(pg) == '#/contacts', [had, back(pg), pg.url, text(pg)[:200]]); c.close()
+
     # ---------- the database without the new calls, and signing out ----------
     MISSING = "window.__rpcError = Object.fromEntries(['boards_together', 'other_roles_of'].map(f => [f, { code: 'PGRST202', message: 'Could not find the function', status: 404 }]));"
     c, pg = opened(full(contact_notes=[{'owner': ME, 'contact': TED, 'how_met': 'At the pier'}]), init=MISSING); check('a database without them: the page, and nothing claims to have failed', pg.locator('.partfailed').count() == 0 and 'Booker at Loud Cousins' in text(pg) and 'Boards' not in str(sections(pg)), text(pg)); c.close()
