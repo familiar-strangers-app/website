@@ -364,6 +364,11 @@ def write_record(path, line, heading='## Backend', once=False, skip=None):
             text = f.read()
     except FileNotFoundError:
         text = ''
+    replace_file(path, with_record(text, line, heading, once, skip))
+
+
+def with_record(text, line, heading='## Backend', once=False, skip=None):
+    """The file's text with the line put in, as write_record says."""
     lines = text.splitlines(keepends=True)
     out = skip(lines) if skip else ()
     at = [i for i, ln in enumerate(lines) if ln.rstrip('\r\n') == heading and i not in out]
@@ -374,12 +379,10 @@ def write_record(path, line, heading='## Backend', once=False, skip=None):
         if not lines[at[0]].endswith(('\n', '\r')):
             lines[at[0]] += nl
         lines.insert(at[0] + 1, line.replace('\n', nl) + nl)
-        text = ''.join(lines)
-    else:
-        if text and not text.endswith('\n'):
-            text += '\n'
-        text += line + '\n'
-    replace_file(path, text)
+        return ''.join(lines)
+    if text and not text.endswith('\n'):
+        text += '\n'
+    return text + line + '\n'
 
 
 def replace_file(path, text):

@@ -5,6 +5,14 @@ command line, run from another folder. Usage, from anywhere: python3 tools/board
   2. read: the first entries of a section, by its exact name or a start of it; none or several, and a heading in a fence
   3. post: byte for byte under its heading, whatever the line endings; every refusal leaves the board as it was
   4. replace: one post, found by words in its heading; a yes or a decision of Tim's, and a staging line, are never replaced
+  5. now: every entry in full, then the board's size
+  6. find: the entries with any of the words, whole and in any case, on the board and in other files
+  7. done: one post goes into the archive, then off the board; no other byte of either changes
+  8. decide: a decision goes first in the log, when it says who it is for; the board isn't written
+  9. a post of 400 characters is the longest the board takes
+  10. a board of 12000 characters is the longest post and replace leave; the other commands work on any size
+  11. post refuses a decision of Tim's and names decide
+Every refusal is checked to be one line with exit 2, with every file as it was.
 Ends 'errors: []'."""
 import os, re, subprocess, sys, tempfile
 
@@ -225,11 +233,6 @@ with tempfile.TemporaryDirectory() as T:
     refused(run(gone, 'post', '--section', 'Messages', stdin='- x'), 'post, no such board', gone)
     want(not os.path.exists(gone), 'post makes no board')
     want(run(board, 'post', stdin='- x')[0] == 2, 'post without --section')
-    put(board, BOARD)
-    want(post('- ' + 'é' * 1198)[0] == 0, 'post, 1200 characters')
-    put(board, BOARD)
-    refused(post('- ' + 'é' * 1199), 'post, 1201 characters', '1201', '1200')
-    want(get(board) == old, 'post, too long: the board is untouched')
 
     # ---------- 4. replace ----------
     def swap(text, words, section='Backend'):
@@ -277,7 +280,7 @@ with tempfile.TemporaryDirectory() as T:
             ('a post that says staging is held', '- x', 'garden 10 part 12', 'Backend', whole),
             ('a post that says staging is free', '- x', 'garden 10 part 12', 'Backend', whole.replace('STAGING IS HELD by garden 10 part 12', 'STAGING IS FREE')),
             ('a new text that says staging is free', '- x STAGING IS FREE', 'garden 10 part 1', 'Backend', whole), ('words that end inside a word', '- x', 'arden 10 part 1', 'Backend', whole), ('a staging line in the new text', '- x STAGING IS HELD by x', 'garden 10 part 1', 'Backend', whole),
-            ('too long', '- ' + 'x' * 1199, 'garden 10 part 1', 'Backend', whole), ('no "- "', 'x', 'garden 10 part 1', 'Backend', whole),
+            ('too long', '- ' + 'x' * 399, 'garden 10 part 1', 'Backend', whole), ('no "- "', 'x', 'garden 10 part 1', 'Backend', whole),
             ('no text', '', 'garden 10 part 1', 'Backend', whole), ('no such section', '- x', 'garden 10 part 1', 'Cellar', whole),
             ('the section twice', '- x', 'garden 10 part 1', 'Backend', whole + '## Backend\n')):
         put(board, start)
@@ -295,6 +298,169 @@ with tempfile.TemporaryDirectory() as T:
     refused(swap('- x', 'garden 10 part 1'), 'replace, a post of Tim\'s counts as one that fits', '2 posts')
     refused(run(gone, 'replace', '--section', 'Backend', '--post', 'x', stdin='- x'), 'replace, no such board', gone)
     want(run(board, 'replace', '--section', 'Backend', stdin='- x')[0] == 2, 'replace without --post')
+    want(not [f for f in os.listdir(T) if f.endswith('.tmp')], f'no temporary file left: {os.listdir(T)}')
+
+    # ---------- 5. now ----------
+    archive, log = os.path.join(T, 'Archive.md'), os.path.join(T, 'Log.md')
+    def untouched(r, what, *words):
+        """refused, and the board, the archive and the log are as `files` holds them"""
+        refused(r, what, *words)
+        for p, held in files.items():
+            want(get(p) == held, f'{what}: {os.path.basename(p)} is untouched')
+    put(board, '- Loose.\n' + BOARD)
+    size = len('- Loose.\n' + BOARD)
+    want(run(board, 'now') == (0, '\n'.join([
+        '[no section] - Loose.', tulips, '[Messages] - Beans need string.', '[Kitchen (soup owner)] - Leek soup on Monday.',
+        '[Kitchen (soup owner)] - Same line twice.', '[Kites] - Long tail: ' + 'z' * 400, '[Shed] - a fenced line',
+        '[Shed] - Rake is broken.', f'board: {size} of 12000 characters']) + '\n', ''), f'now: {run(board, "now")}')
+    put(board, '')
+    want(run(board, 'now') == (0, 'board: 0 of 12000 characters\n', ''), 'now, an empty board')
+    put(board, '## é\r\n')
+    want(run(board, 'now')[1] == 'board: 6 of 12000 characters\n', 'now counts characters, not bytes, line endings included')
+    refused(run(gone, 'now'), 'now, no such board', gone)
+
+    # ---------- 6. find ----------
+    OLD = '# Old\n\n## Finished posts, newest first\n- **Hoe**: sold.\n  with the rake\n- Beans came up.\n'
+    put(board, BOARD); put(archive, OLD); put(log, '## Decisions\n- Beans for all.\n')
+    beans = '[Messages] - Beans need string.'
+    came = '[Finished posts, newest first] - Beans came up.'
+    for args, lines in (
+            (('BEANS',), [beans, '1 entry printed']), (('bean',), ['nothing found for: bean']),
+            (('pump', 'bean'), ['nothing found for: pump, bean']),
+            (('beans', 'string', 'rake'), [beans, '[Shed] - Rake is broken.', '2 entries printed']),
+            (('tail',), ['[Kites] - Long tail: ' + 'z' * 400, '1 entry printed']),
+            (('red ones',), [tulips, '1 entry printed']), (('first then',), ['nothing found for: first then']),
+            (('leek soup', 'rake', '--also', archive), ['[Kitchen (soup owner)] - Leek soup on Monday.', '[Shed] - Rake is broken.',
+                '[Finished posts, newest first] - **Hoe**: sold.   with the rake', '3 entries printed']),
+            (('beans', '--also', archive, '--also', log), [beans, came, '[Decisions] - Beans for all.', '3 entries printed']),
+            (('beans', '--also', archive, board, archive), [beans, came, '2 entries printed'])):
+        code, out, err = run(board, 'find', *args)
+        want((code, out.splitlines(), err) == (0, lines, ''), f'find {args}: {(code, out, err)}')
+    files = {p: get(p) for p in (board, archive, log)}
+    untouched(run(board, 'find', 'beans', '--also', gone), 'find, another file that is not there', gone)
+    untouched(run(board, 'find', 'beans', ' '), 'find, no words')
+    refused(run(gone, 'find', 'beans'), 'find, no such board', gone)
+    want(run(board, 'find')[0] == 2, 'find without words')
+
+    # ---------- 7. done ----------
+    def done(words, section='Backend', to=archive):
+        return run(board, 'done', '--section', section, '--post', words, '--archive', to)
+    FH = '## Finished posts, newest first\n'
+    for name, post_, words in (('a post of several lines, not part 12', A, 'garden 10 part 1'), ('a staging line', B, 'garden 10 part 12'),
+                               ('a yes of Tim\'s', C, 'Tim’s yes'), ('any case, no bold', F, 'plain POND 9')):
+        put(board, whole); put(archive, OLD)
+        r = done(words)
+        want(r == (0, '[Backend] done: ' + ' '.join(post_.splitlines())[:80] + '\n', ''), f'done, {name}: {r}')
+        want(get(board).decode() == whole.replace(post_, ''), f'done, {name}: only the post leaves the board')
+        want(get(archive).decode() == OLD.replace(FH, FH + post_), f'done, {name}: first in the archive')
+    # line endings are each file's own, blank lines under the post stay, and the file's last line
+    put(board, whole.replace('\n', '\r\n')); put(archive, OLD); done('garden 10 part 1')
+    want(get(board) == whole.replace(A, '').replace('\n', '\r\n').encode() and get(archive).decode() == OLD.replace(FH, FH + A), 'done, from CRLF')
+    put(board, whole); put(archive, OLD.replace('\n', '\r\n')); done('garden 10 part 1')
+    want(get(archive) == OLD.replace(FH, FH + A).replace('\n', '\r\n').encode(), 'done, to CRLF')
+    put(board, '## Backend\n- **a**: 1\n- **b**: 2'); put(archive, OLD); done('b')
+    want(get(board) == b'## Backend\n- **a**: 1\n', f'done, the last line: {get(board)}')
+    put(board, '## Backend\n- **a**: 1\n\n- **b**: 2\n'); done('a')
+    want(get(board) == b'## Backend\n\n- **b**: 2\n', f'done, a blank line stays: {get(board)}')
+
+    for name, words, section, start, to, text, says in (
+            ('none', 'garden 11', 'Backend', whole, archive, OLD, '0 posts'),
+            ('words only in the body', 'On it', 'Backend', whole, archive, OLD, '0 posts'),
+            ('several', 'garden 10', 'Backend', whole, archive, OLD, 'garden 10 part 1: digging'),
+            ('no words', ' ', 'Backend', whole, archive, OLD, '--post'),
+            ('no such section', 'pond 7', 'Cellar', whole, archive, OLD, 'Cellar'),
+            ('no archive', 'pond 7', 'Backend', whole, gone, OLD, gone), ('a folder', 'pond 7', 'Backend', whole, away, OLD, away),
+            ('no heading in the archive', 'pond 7', 'Backend', whole, archive, '# Old\n', '0 times'),
+            ('the heading twice', 'pond 7', 'Backend', whole, archive, OLD + FH, '2 times'),
+            ('the heading only in a fence', 'pond 7', 'Backend', whole, archive, '```\n' + FH + '```\n', '0 times'),
+            ('the board as the archive', 'pond 7', 'Backend', whole + FH, board, OLD, 'the board itself')):
+        put(board, start); put(archive, text)
+        files = {p: get(p) for p in (board, archive)}
+        untouched(done(words, section, to), f'done, {name}', says)
+    want(not os.path.exists(gone), 'done makes no archive')
+    link = os.path.join(T, 'Linked3.md'); os.symlink(board, link); put(board, whole + FH)
+    files = {board: get(board)}
+    untouched(done('pond 7', to=link), 'done, a link to the board as the archive', 'the board itself')
+    # a board that can't be written: the archive is put back
+    shut = os.path.join(T, 'shut'); os.mkdir(shut)
+    fixed = os.path.join(shut, 'Board.md'); put(fixed, whole); put(archive, OLD)
+    files = {fixed: get(fixed), archive: get(archive)}
+    os.chmod(shut, 0o500)
+    untouched(run(fixed, 'done', '--section', 'Backend', '--post', 'pond 7', '--archive', archive), 'done, a board that can\'t be written')
+    os.chmod(shut, 0o700)
+
+    # ---------- 8. decide ----------
+    def decide(text, to=log):
+        return run(board, 'decide', '--log', to, stdin=text)
+    LOG = '# Log\n\n## Decisions\n- **Everyone: old.** x\n'
+    put(board, whole)
+    for text in ('- **Everyone: paint it.** Tim\'s yes (2 May): "é"\n  - and the gate\n', '- **Only pond 7: fill it.**\n',
+                 '- **Only the /shed `team`: sweep.**\n', '- **Everyone: ' + 'x' * 1186 + '\n'):
+        put(log, LOG)
+        r = decide(text)
+        want(r == (0, '[Decisions] ' + ' '.join(text.splitlines())[:80] + '\n', ''), f'decide: {r}')
+        want(get(log).decode() == LOG.replace('## Decisions\n', '## Decisions\n' + text), f'decide {text[:30]!r}: first in the log')
+    want(get(board) == whole.encode(), 'decide leaves the board as it was')
+    who = ('- **Everyone: ', '- **Only <something>: ')
+    for name, text, to, start, says in (
+            ('no reach', '- **Paint it.**', log, LOG, who), ('not bold', '- Everyone: paint it', log, LOG, who),
+            ('no colon', '- **Everyone paints.**', log, LOG, who), ('Only nothing', '- **Only : paint.**', log, LOG, who),
+            ('Only with no colon', '- **Only pond 7.** Paint: red', log, LOG, who), ('another case', '- **everyone: x**', log, LOG, who),
+            ('no space after the colon', '- **Everyone:x**', log, LOG, who),
+            ('no "- "', '**Everyone: x**', log, LOG, ('"- "',)), ('a second entry', '- **Everyone: x**\n- y', log, LOG, ('indented',)),
+            ('no text', '', log, LOG, ('no text',)), ('too long', '- **Everyone: ' + 'x' * 1187, log, LOG, ('1201', '1200')),
+            ('no such log', '- **Everyone: x**', gone, LOG, (gone,)), ('no heading', '- **Everyone: x**', log, '# Log\n', ('0 times',)),
+            ('the heading twice', '- **Everyone: x**', log, LOG + '## Decisions\n', ('2 times',)),
+            ('the board as the log', '- **Everyone: x**', board, LOG, ('the board itself',))):
+        put(log, start); put(board, whole + '\n## Decisions\n')
+        files = {p: get(p) for p in (board, log)}
+        untouched(decide(text, to), f'decide, {name}', *says)
+    want(not os.path.exists(gone), 'decide makes no log')
+
+    # ---------- 9. a post's size ----------
+    put(board, whole)
+    want(post('- ' + 'é' * 398)[0] == 0, 'post, 400 characters')
+    put(board, whole)
+    want(swap('- ' + 'é' * 398, 'garden 10 part 1')[0] == 0, 'replace, 400 characters')
+    put(board, whole); files = {board: get(board)}
+    untouched(post('- ' + 'é' * 399), 'post, 401 characters', '401', '400')
+    untouched(swap('- ' + 'é' * 399, 'garden 10 part 1'), 'replace, 401 characters', '401', '400')
+
+    # ---------- 10. the board's size ----------
+    def sized(n, nl='\n'):
+        """A board of n characters whose Backend has one post, `- **a**: 1`."""
+        start = nl.join(['## Backend', '- **a**: 1', '', '## Rest', '- é'])
+        return start + 'é' * (n - len(start) - len(nl)) + nl
+    advice = 'move a finished post with done, or put the detail in a file and point to it'
+    for nl in ('\n', '\r\n'):
+        text = '- x\n  y\n'                   # with its line ends: 8 characters, or 10
+        full = 12000 - len(text.replace('\n', nl))
+        put(board, sized(full, nl))
+        want(post(text, 'Backend')[0] == 0 and len(get(board).decode()) == 12000, f'post, to 12000 characters, {nl!r}')
+        put(board, sized(full + 1, nl)); files = {board: get(board)}
+        untouched(post(text, 'Backend'), f'post, to 12001 characters, {nl!r}', '12001', '12000', advice)
+        put(board, sized(11999, nl))
+        want(swap('- **a**: 12', 'a')[0] == 0 and len(get(board).decode()) == 12000, f'replace, to 12000 characters, {nl!r}')
+        put(board, sized(12000, nl)); files = {board: get(board)}
+        untouched(swap('- **a**: 12', 'a'), f'replace, to 12001 characters, {nl!r}', '12001', '12000', advice)
+    put(board, sized(13000)); files = {board: get(board)}
+    untouched(swap('- a', 'a'), 'replace, a shorter text on a board that is still over after it', '12993', advice)
+    put(board, sized(12003))
+    want(swap('- a', 'a')[0] == 0 and len(get(board).decode()) == 11996, 'replace, a shorter text that brings the board under')
+    put(board, sized(13000)); put(archive, OLD); os.remove(state)
+    for args in (('now',), ('find', 'a'), ('since', '--state', state), ('read', '--section', 'Backend', '--head', '1'),
+                 ('done', '--section', 'Backend', '--post', 'a', '--archive', archive)):
+        r = run(board, *args)
+        want(r[0] == 0 and r[2] == '', f'{args[0]} works on a board that is over: {r[0], r[2]}')
+    want(run(board, 'now')[1].endswith('\nboard: 12989 of 12000 characters\n'), 'now says by how much it is over')
+
+    # ---------- 11. a decision of Tim's ----------
+    put(board, whole); files = {board: get(board)}
+    for text in ('- **Tim\'s yes (2 May): paint it.**', '- **Shed → all, Tim’s decision:** x', '- Tim decided: paint it'):
+        untouched(post(text), f'post, {text}', 'refused: a decision of Tim\'s goes in the decisions log, with decide --log <file>')
+    for text in ('- **pond 7: built, waits for Tim\'s yes.**', '- **pond 7: done.** Tim\'s yes (3 May) is in the log.'):
+        put(board, whole)
+        want(post(text)[0] == 0, f'post, {text}: a mention is not a decision')
     want(not [f for f in os.listdir(T) if f.endswith('.tmp')], f'no temporary file left: {os.listdir(T)}')
 
 print('errors:', errors)

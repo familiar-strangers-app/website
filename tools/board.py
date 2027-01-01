@@ -13,23 +13,37 @@
       line) has those words, as "new-look 104 part 1". None or several is refused; add words from the heading, such as
       its date. The post stays where it is. Refused: a post that records a yes or a decision of Tim's, and a post, or a
       new text, with a STAGING IS HELD or STAGING IS FREE line. Those are read newest first, so each goes in with `post`.
-`post` and `replace` refuse a text over LIMIT characters.
+  python3 tools/board.py <board file> now
+      every entry of every section in full, then the board's size.
+  python3 tools/board.py <board file> find <words> [<words> ...] [--also <file> ...]
+      every entry, in full, that has any of the words, whole and in any case: the board's, then each other file's.
+  python3 tools/board.py <board file> done --section <name> --post <words> --archive <file>
+      moves one post, found as `replace` finds it, off the board: it goes into the archive first, as the first entry
+      under `## Finished posts, newest first`.
+  python3 tools/board.py <board file> decide --log <file>  < text
+      puts a decision of Tim's into the log, as the first entry under `## Decisions`. It starts `- **Everyone: ` or
+      `- **Only <something>: `, which says how far it reaches. The board is not written.
+`post` and `replace` refuse a text over LIMIT characters, and a board that would be over MOST after the write; `decide`
+refuses a text over DECISION characters. `post` refuses a decision of Tim's, which goes in with `decide`.
 
-The board is a markdown file: a section is a `## ` heading, an entry is a `- ` line at the left edge and the indented
-lines under it. Its path is always given; there is no default, and none belongs in this repo, which is public. The state
+The board is a markdown file, and the archive and the log are read the same way: a section is a `## ` heading, an entry is a `- ` line at the left edge and the indented
+lines under it. Every path is always given; there is no default, and none belongs in this repo, which is public. The state
 file holds one sha256 per entry and none of the board's words, and is refused inside the repo.
-Entries print as `[section] text`, cut to 300 characters. Exits 2, with one line on stderr, when it did nothing.
+Entries print as `[section] text`, which `since` and `read` cut to 300 characters. Exits 2, with one line on stderr, when it did nothing.
 """
 import argparse, collections, hashlib, os, re, sys, tempfile
 
-from deploy_functions import Failed, replace_file, write_record      # importing it runs nothing
+from deploy_functions import Failed, replace_file, with_record, write_record      # importing it runs nothing
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WIDTH = 300
-LIMIT = 1200
+LIMIT, DECISION = 400, 1200               # the most characters in a post, and in a decision
+MOST = 12000                              # and in the whole board
+FINISHED, DECISIONS = '## Finished posts, newest first', '## Decisions'
 FENCE = re.compile(r' {0,3}(`{3,}(?=[^`]*$)|~{3,})')
 HASHES = re.compile(r'(?:[0-9a-f]{64}\n)*')
 TIMS = re.compile(r"(?<!for )(?<!needs )\bTim['’]s (?:yes|decisions?|answers?)\b|\bTim (?:decided|answered|said yes)\b", re.I)
+REACH = re.compile(r'- \*\*(?:Everyone|Only (?![\s:])[^*\n]*\w[^*\n]*): ')
 STAGING = re.compile(r'STAGING IS (?:HELD|FREE)\b')
 
 
@@ -86,24 +100,37 @@ def parse(text):
     return names, [(at, e) for at, e, _ in entries]
 
 
-def read_board(path):
+def read_text(path):
     if not os.path.isfile(path):
         raise Refused(f'{path} is not a file')
     with open(path, encoding='utf-8', newline='') as f:
-        return parse(f.read())
+        return f.read()
+
+
+def read_board(path):
+    return parse(read_text(path))
+
+
+def named(names, entries):
+    """[(section name, text)]"""
+    return [('no section' if at is None else names[at], text) for at, text in entries]
 
 
 def count(n):
     return f'{n} entry' if n == 1 else f'{n} entries'
 
 
-def show(entries, o):
-    """entries: [(section name, text)]"""
+def show(entries, width=None):
+    """entries: [(section name, text)]; without a width, in full"""
     for name, text in entries:
         text = ' '.join(text.splitlines())
-        if not o.full and len(text) > o.width:
-            text = text[:o.width] + '…'
+        if width and len(text) > width:
+            text = text[:width] + '…'
         print(f'[{name}] {text}')
+
+
+def show_counted(entries, width=None):
+    show(entries, width)
     print(count(len(entries)), 'printed')
 
 
@@ -148,7 +175,7 @@ def write_state(path, hashes):
 def since(o):
     names, entries = read_board(o.board)
     path = state_path(o.state, o.board)
-    entries = [('no section' if at is None else names[at], text) for at, text in entries]
+    entries = named(names, entries)
     hashes = [hashlib.sha256(f'{name}\n{text}'.encode('utf-8')).hexdigest() for name, text in entries]
     there = os.path.exists(path)
     seen = read_state(path) if there else None
@@ -163,7 +190,7 @@ def since(o):
             seen[h] -= 1
         else:
             new.append(entry)
-    show(new, o)
+    show_counted(new, None if o.full else o.width)
     sys.stdout.flush()                        # printed first: what couldn't be printed isn't recorded as seen
     write_state(path, hashes)
 
@@ -174,7 +201,31 @@ def read(o):
           or [i for i, n in enumerate(names) if n.startswith(o.section)])
     if len(at) != 1:
         raise Refused(f'{"more than one" if at else "no"} section fits {o.section!r}; the headings are: {", ".join(names)}')
-    show([(names[i], text) for i, text in entries if i == at[0]][:o.head], o)
+    show_counted([(names[i], text) for i, text in entries if i == at[0]][:o.head], None if o.full else o.width)
+
+
+def now(o):
+    text = read_text(o.board)
+    show(named(*parse(text)))
+    print(f'board: {len(text)} of {MOST} characters')
+
+
+def whole_words(words):
+    return re.compile(r'(?<!\w)' + re.escape(words) + r'(?!\w)', re.I)
+
+
+def find(o):
+    asked = [' '.join(w.split()) for w in o.words]
+    if not all(asked):
+        raise Refused('refused: find needs words to look for')
+    fits = [whole_words(w) for w in asked]
+    entries = [e for path in [o.board] + o.also for e in named(*read_board(path))]
+    # words are looked for across an entry's line breaks; an entry that is there twice, or in two files, prints once
+    found = list(dict.fromkeys(e for e in entries if any(f.search(' '.join(e[1].split())) for f in fits)))
+    if found:
+        show_counted(found)
+    else:
+        print('nothing found for: ' + ', '.join(asked))
 
 
 def not_headings(lines):
@@ -183,7 +234,7 @@ def not_headings(lines):
     return code_lines(lines) | {i for i in range(1, len(lines)) if not lines[i - 1].endswith('\n')}
 
 
-def new_text(o):
+def new_text(o, limit):
     """The post on standard input, or Refused."""
     if not os.path.isfile(o.board):
         raise Refused(f'{o.board} is not a file')
@@ -199,18 +250,24 @@ def new_text(o):
     if not all(ln[:1] in (' ', '\t') for ln in lines[1:]):
         raise Refused('refused: every line after the first must be indented')
     text = '\n'.join(lines)
-    if len(text) > LIMIT:
-        raise Refused(f'refused: the post is {len(text)} characters and the most is {LIMIT}; put the detail in the '
+    if len(text) > limit:
+        raise Refused(f'refused: the post is {len(text)} characters and the most is {limit}; put the detail in the '
                       'ticket, the changelog or a file, and point to it')
     return text
 
 
+def write_board(o, text):
+    if len(text) > MOST:
+        raise Refused(f'refused: the board would be {len(text)} characters and the most is {MOST}; '
+                      'move a finished post with done, or put the detail in a file and point to it')
+    replace_file(os.path.realpath(o.board), text)
+
+
 def post(o):
-    text = new_text(o)
-    try:
-        write_record(os.path.realpath(o.board), text, '## ' + o.section, once=True, skip=not_headings)
-    except Failed as e:
-        raise Refused(str(e))
+    text = new_text(o, LIMIT)
+    if TIMS.search(heading(text)):
+        raise Refused('refused: a decision of Tim\'s goes in the decisions log, with decide --log <file>')
+    write_board(o, with_record(read_text(o.board), text, '## ' + o.section, once=True, skip=not_headings))
     print(f'[{o.section}] ' + ' '.join(text.splitlines())[:80])
 
 
@@ -221,21 +278,25 @@ def heading(entry):
     return m[1] if m else first[2:]
 
 
-def replace(o):
-    new = new_text(o)
+def find_post(o):
+    """(the board's text, the one post of the section with the words in its heading, its first line's number)"""
     if not o.post.strip():
         raise Refused('refused: --post needs words from the post\'s heading')
-    with open(o.board, encoding='utf-8', newline='') as f:
-        text = f.read()
+    text = read_text(o.board)
     names, entries = places(text)
     if names.count(o.section) != 1:
         raise Refused(f'refused: `## {o.section}` is there {names.count(o.section)} times, not once; nothing written')
-    words = re.compile(r'(?<!\w)' + re.escape(o.post.strip()) + r'(?!\w)', re.I)
+    words = whole_words(o.post.strip())
     fits = [(e, i) for at, e, i in entries if at == names.index(o.section) and words.search(heading(e))]
     if len(fits) != 1:
         raise Refused(f'refused: {len(fits)} posts in {o.section} have {o.post.strip()!r} in their heading, not one'
                       + ''.join(f' | {heading(e)[:70]}' for e, _ in fits))
-    old, first = fits[0]
+    return text, *fits[0]
+
+
+def replace(o):
+    new = new_text(o, LIMIT)
+    text, old, first = find_post(o)
     if any(TIMS.search(part) for part in [heading(old)] + re.findall(r'\*\*.+?\*\*|\bTim[\'’]s (?:yes|decisions?) \(', old)):
         raise Refused('refused: that post records a yes or a decision of Tim\'s, which is never replaced')
     if STAGING.search(old) or STAGING.search(new):
@@ -247,8 +308,41 @@ def replace(o):
     if after == len(lines):                   # the board ends with this post and no newline
         fresh[-1] = fresh[-1].rstrip('\r')
     lines[first:after] = fresh
-    replace_file(os.path.realpath(o.board), '\n'.join(lines))
+    write_board(o, '\n'.join(lines))
     print(f'[{o.section}] replaced: ' + ' '.join(new.splitlines())[:80])
+
+
+def other_file(path, o, what):
+    """The real path of a file to write that isn't the board, or Refused."""
+    if not os.path.isfile(path):
+        raise Refused(f'{path} is not a file')
+    if os.path.samefile(path, o.board):
+        raise Refused(f'refused: {what} is the board itself')
+    return os.path.realpath(path)
+
+
+def done(o):
+    text, old, first = find_post(o)
+    archive = other_file(o.archive, o, 'the archive')
+    before = read_text(archive)
+    lines = re.findall(r'[^\n]*\n|[^\n]+', text)
+    del lines[first:first + old.count('\n') + 1]
+    replace_file(archive, with_record(before, old, FINISHED, once=True, skip=not_headings))
+    try:
+        replace_file(os.path.realpath(o.board), ''.join(lines))
+    except OSError:                           # still on the board, so not in the archive; only for a write that failed
+        replace_file(archive, before)
+        raise
+    print(f'[{o.section}] done: ' + ' '.join(old.splitlines())[:80])
+
+
+def decide(o):
+    text = new_text(o, DECISION)
+    if not REACH.match(text):
+        raise Refused('refused: the text must start with "- **Everyone: " or "- **Only <something>: " '
+                      '(a colon after at least one word)')
+    write_record(other_file(o.log, o, 'the log'), text, DECISIONS, once=True, skip=not_headings)
+    print(f'[{DECISIONS[3:]}] ' + ' '.join(text.splitlines())[:80])
 
 
 def number(text):
@@ -261,7 +355,7 @@ def number(text):
 def arguments(argv):
     p = argparse.ArgumentParser(prog='board.py', allow_abbrev=False, description='Reads the status board and posts to it.')
     p.add_argument('board', metavar='<board file>')
-    commands = p.add_subparsers(dest='command', required=True, metavar='since|read|post|replace')
+    commands = p.add_subparsers(dest='command', required=True, metavar='since|read|post|replace|now|find|done|decide')
     a = commands.add_parser('since', allow_abbrev=False)
     a.add_argument('--state', required=True, metavar='<file>')
     a.set_defaults(run=since)
@@ -276,6 +370,19 @@ def arguments(argv):
     d.add_argument('--section', required=True, metavar='<name>')
     d.add_argument('--post', required=True, metavar='<words>')
     d.set_defaults(run=replace)
+    commands.add_parser('now', allow_abbrev=False).set_defaults(run=now)
+    e = commands.add_parser('find', allow_abbrev=False)
+    e.add_argument('words', nargs='+', metavar='<words>')
+    e.add_argument('--also', nargs='+', action='extend', default=[], metavar='<file>')
+    e.set_defaults(run=find)
+    f = commands.add_parser('done', allow_abbrev=False)
+    f.add_argument('--section', required=True, metavar='<name>')
+    f.add_argument('--post', required=True, metavar='<words>')
+    f.add_argument('--archive', required=True, metavar='<file>')
+    f.set_defaults(run=done)
+    g = commands.add_parser('decide', allow_abbrev=False)
+    g.add_argument('--log', required=True, metavar='<file>')
+    g.set_defaults(run=decide)
     for c in (a, b):
         c.add_argument('--width', type=number, default=WIDTH, metavar='<n>')
         c.add_argument('--full', action='store_true')
@@ -289,7 +396,7 @@ def main(argv):
         o.run(o)
         sys.stdout.flush()
         return 0
-    except Refused as e:
+    except (Refused, Failed) as e:
         print(e, file=sys.stderr)
     except BrokenPipeError:
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())   # or Python complains as it closes
