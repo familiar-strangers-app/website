@@ -7,6 +7,7 @@
 import { h, icon, star } from './lib.js?v=20270101180526';
 import { t, sentenceGap } from './i18n.js?v=20270101180526';
 import { badge } from './scan.js?v=20270101180526';
+import { avatar } from './media.js?v=20270101180526';
 
 const SOON = true;
 const pic = name => () => icon(name, 20);
@@ -14,6 +15,8 @@ const pic = name => () => icon(name, 20);
 const columns = speaker => [
   [['people', [
     ['connected', () => badge('link', 15)],
+    ['on_app', () => badge('onapp', 15)],
+    ['not_on_app', () => h('span', { class: 'mark-not_on_app' }, avatar({ name: 'A B' })), SOON],   // nobody can be invited to the app from your contacts yet
     ['follow', () => star(false, 20)],
     ['new', () => h('span', { class: 'navdot' })]]],
   ['menu', [
@@ -33,7 +36,7 @@ const columns = speaker => [
     ['add', pic('plus')],
     ['edit', pic('pen')],
     ['share', pic('share')],
-    ['filter', pic('list')],
+    ['filter', pic('filter')],
     ['more', pic('more')],
     ['save', pic('save')],
     ['listen', pic('play')],

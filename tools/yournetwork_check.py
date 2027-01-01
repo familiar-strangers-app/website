@@ -65,7 +65,7 @@ with sync_playwright() as p:
     check('Network has two items, Contacts and Businesses', items == ['#/contacts', '#/contacts/businesses'], items)
     check('The old Network, Following, Lists and Businesses addresses are not in the menu', pg.locator('.side a[href="#/network"], .side a[href="#/following"], .side a[href="#/groups"], .side a[href="#/businesses"]').count() == 0)
     bar = lambda: [' '.join(x.split()) for x in pg.locator('main .seg.views .segbtn').all_inner_texts()]
-    check('views bar: People, Businesses, Lists with a count, Birthdays', bar() == ['People', 'Businesses', 'Lists 3', 'Birthdays'], bar())
+    check('views bar: People, Businesses, Lists', bar() == ['People', 'Businesses', 'Lists'], bar())
     onview = lambda: pg.evaluate("(document.querySelector('main .seg.views .segbtn.on') || {}).dataset?.view || ''")
     check('People is on', onview() == 'people')
     boxes = pg.evaluate("[...document.querySelectorAll('main .seg.views .segbtn')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.height]; })")
@@ -73,11 +73,10 @@ with sync_playwright() as p:
     check('no sideways scrolling (views bar)', nowide(pg), pg.evaluate('document.documentElement.scrollWidth'))
     pg.screenshot(path=f'/tmp/k/viewsbar_{W}.png')
     for view, want, sel in (('lists', '#/contacts/lists', '.listsempty'), ('businesses', '#/contacts/businesses', '[data-table="businesses"]'),
-                            ('dates', '#/contacts/dates', '.cal-cell'), ('people', '#/contacts', '.contacts7c')):
+                            ('people', '#/contacts', '.contacts7c')):
         pg.click(f'main .seg.views .segbtn[data-view="{view}"]'); pg.wait_for_timeout(900)
         check(f'tapping {view} opens it, lit in the bar and the menu', pg.evaluate('location.hash') == want and onview() == view and navon(pg) == ('Businesses' if view == 'businesses' else 'Contacts')
               and pg.locator('main ' + sel).count() >= 1 and pg.locator('main h1').inner_text() == 'Contacts', [pg.evaluate('location.hash'), onview(), navon(pg)])
-        check(f'{view}: bar still says Lists 3', 'Lists 3' in bar(), bar())
     # the Web view is hidden for now (dec-design 01): its address opens People, lit in the bar and the menu
     pg.evaluate("location.hash = '#/contacts/web'"); pg.wait_for_timeout(900)
     check('the Web address opens People', pg.evaluate('location.hash') == '#/contacts' and onview() == 'people' and navon(pg) == 'Contacts'

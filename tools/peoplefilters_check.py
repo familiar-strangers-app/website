@@ -1,6 +1,6 @@
 # Ticket 09: People filters by role and by events attended, and Last invited on the Lists table.
-#  - People has Role and Events attended filters beside City and List, and they combine (each one asks the database
-#    with all the chosen filters together)
+#  - People's filter has Role and Events attended beside City and List, and they combine (each pick asks the database
+#    with everything picked together)
 #  - Role lists every role among your contacts: profile roles split at commas, a business link's role, your own
 #    contacts' roles
 #  - Events attended lists the events by name and date; picking one shows who went (as far as you could already see)
@@ -68,11 +68,16 @@ rpcs = lambda pg, fn: [r.get('args') for r in pg.evaluate('window.__rpcs || []')
 last = lambda pg, fn: (rpcs(pg, fn) or [None])[-1]
 nowide = lambda pg: pg.evaluate('document.documentElement.scrollWidth') <= W + 1
 names = lambda pg: sorted(x.strip() for x in pg.locator('.dt[data-table="contacts"] .ct-who strong').all_inner_texts())
-chip = lambda pg, key: pg.locator(f'.dt-filter[data-filter="{key}"]')
-menu = lambda pg: [' '.join(x.split()) for x in pg.locator('.dt-menu:visible .dt-menuitem').all_inner_texts()]
+filters = lambda pg: {k: v for k, v in last(pg, 'my_contacts_table')['p_filters'].items() if k != 'choices'}
+heads = {'city': 'City', 'list': 'List', 'role': 'Role', 'attended': 'Events attended'}
+def menu(pg, key):   # a heading's choices, without their counts
+    pg.click('.dt-pickbtn'); pg.wait_for_timeout(200)
+    got = [' '.join(x.split()) for x in pg.locator(f'.pickpart[aria-label="{heads[key]}"] .pickrow span:not(.hint)').all_inner_texts()]
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(150); return got
 def pick(pg, key, label):
-    chip(pg, key).click(); pg.wait_for_timeout(150)
-    pg.locator('.dt-menu:visible .dt-menuitem', has_text=label).first.click(); pg.wait_for_timeout(500)
+    pg.click('.dt-pickbtn'); pg.locator(f'.pickpart[aria-label="{heads[key]}"] .pickrow', has_text=label).first.click(); pg.wait_for_timeout(500)
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
+def drop(pg, label): pg.locator('.pick', has_text=label).first.click(); pg.wait_for_timeout(500)
 rowtext = lambda pg: [' '.join(x.split()) for x in pg.locator('.dt[data-table="lists"] [data-id]').all_inner_texts()]
 
 with sync_playwright() as p:
@@ -81,53 +86,46 @@ with sync_playwright() as p:
     # 1. People: the four filters, in order
     ctx, pg = open_page(b, mock(), '#/contacts')
     check('everyone first: Bea, Cal, Dee, Olga (never Eve)', names(pg) == ['Bea Ruiz', 'Cal Ng', 'Dee Moss', 'Olga Petrova'], names(pg))
-    keys = pg.evaluate("[...document.querySelectorAll('.dt-filter')].map(e => e.dataset.filter)")
-    check('filters: City, List, Role, Events attended', keys == ['city', 'list', 'role', 'attended'], keys)
-    labels = [' '.join(x.replace('▾', '').split()) for x in pg.locator('.dt-filter').all_inner_texts()]
-    check('filter names', labels == ['City', 'List', 'Role', 'Events attended'], labels)
+    pg.click('.dt-pickbtn'); pg.wait_for_timeout(200)
+    labels = pg.evaluate("[...document.querySelectorAll('.pickpart')].map(e => e.getAttribute('aria-label'))"); pg.keyboard.press('Escape')
+    check('headings: how they’re linked, City, Role, List, Events attended', labels == ['How they’re linked', 'City', 'Role', 'List', 'Events attended'], labels)
 
     # 2. Role: every role, split, any case, from the profile, a business link and your own contacts
-    chip(pg, 'role').click(); pg.wait_for_timeout(150)
-    check('Role lists each role once', menu(pg) == ['Any', 'A&R', 'DJ', 'Host', 'Producer', 'Sync'], menu(pg))
-    pg.keyboard.press('Escape'); pg.locator('main h1').first.click(); pg.wait_for_timeout(100)
+    check('Role lists each role once', menu(pg, 'role') == ['A&R', 'DJ', 'Host', 'Producer', 'Sync'], menu(pg, 'role'))
     pick(pg, 'role', 'Sync')
-    check('Role asks the database', last(pg, 'my_contacts_table')['p_filters'] == {'role': 'Sync'}, last(pg, 'my_contacts_table'))
+    check('Role asks the database', filters(pg) == {'role': ['Sync']}, last(pg, 'my_contacts_table'))
     check('Role Sync: Bea (profile), Cal (business link), Olga (your contact)', names(pg) == ['Bea Ruiz', 'Cal Ng', 'Olga Petrova'], names(pg))
-    check('the chip shows what was picked', 'Role: Sync' in chip(pg, 'role').inner_text(), chip(pg, 'role').inner_text())
+    check('a chip shows what was picked', pg.locator('.pick').all_inner_texts() == ['Sync'], pg.locator('.pick').all_inner_texts())
 
     # 3. Events attended combines with it
-    chip(pg, 'attended').click(); pg.wait_for_timeout(150)
-    opts = menu(pg)
+    opts = menu(pg, 'attended')
     check('Events attended: past events you can see, newest first, with dates; never one still to come',
-          len(opts) == 3 and opts[1].startswith('Tim night') and opts[2].startswith('Lima showcase') and not any('Coming soon' in o for o in opts), opts)
-    pg.locator('.dt-menu:visible .dt-menuitem', has_text='Lima showcase').click(); pg.wait_for_timeout(500)
-    check('both filters go to the database together', last(pg, 'my_contacts_table')['p_filters'] == {'role': 'Sync', 'attended': EV1}, last(pg, 'my_contacts_table'))
+          len(opts) == 2 and opts[0].startswith('Tim night') and opts[1].startswith('Lima showcase') and not any('Coming soon' in o for o in opts), opts)
+    pick(pg, 'attended', 'Lima showcase')
+    check('both filters go to the database together', filters(pg) == {'role': ['Sync'], 'attended': [EV1]}, last(pg, 'my_contacts_table'))
     check('Sync and at the Lima showcase: Bea and Olga', names(pg) == ['Bea Ruiz', 'Olga Petrova'], names(pg))
     pick(pg, 'city', 'Lima')
-    check('and Lima too: Bea', names(pg) == ['Bea Ruiz'] and last(pg, 'my_contacts_table')['p_filters'] == {'role': 'Sync', 'attended': EV1, 'city': 'Lima'}, [names(pg), last(pg, 'my_contacts_table')])
-    pick(pg, 'role', 'Any')
-    pick(pg, 'city', 'Any')
-    check('Role back to Any: everyone at the showcase you could see (Dee\'s RSVP was hidden)', names(pg) == ['Bea Ruiz', 'Olga Petrova'] and last(pg, 'my_contacts_table')['p_filters'] == {'attended': EV1}, names(pg))
-    pick(pg, 'attended', 'Tim night')
+    check('and Lima too: Bea', names(pg) == ['Bea Ruiz'] and filters(pg) == {'role': ['Sync'], 'attended': [EV1], 'city': ['Lima']}, [names(pg), last(pg, 'my_contacts_table')])
+    drop(pg, 'Sync'); drop(pg, 'Lima')
+    check('Role dropped: everyone at the showcase you could see (Dee\'s RSVP was hidden)', names(pg) == ['Bea Ruiz', 'Olga Petrova'] and filters(pg) == {'attended': [EV1]}, names(pg))
+    drop(pg, 'Lima showcase'); pick(pg, 'attended', 'Tim night')
     check('your own event: who went, hidden RSVPs too', names(pg) == ['Dee Moss'], names(pg))
     pick(pg, 'list', 'Showcase regulars')
-    check('with a list', names(pg) == ['Dee Moss'] and last(pg, 'my_contacts_table')['p_filters'] == {'attended': EV2, 'list': G1}, last(pg, 'my_contacts_table'))
+    check('with a list', names(pg) == ['Dee Moss'] and filters(pg) == {'attended': [EV2], 'list': [G1]}, last(pg, 'my_contacts_table'))
     pick(pg, 'role', 'Producer')
     main = pg.locator('main').inner_text()
-    check('nobody matches: says so, and the filters stay to change', names(pg) == [] and chip(pg, 'role').count() == 1 and chip(pg, 'attended').count() == 1, main[:300])
+    check('nobody matches: says so, and the picks stay to drop', names(pg) == [] and pg.locator('.pick').count() == 3 and 'None of your contacts match' in main, main[:300])
     check('fits the screen (People)', nowide(pg))
     ctx.close()
 
     # 1b. Lists (lists-rename): the database answers rows' and facets' `lists` and reads the filter `list`. The List
     # filter offers your lists, picks the people on one, and each row shows its lists.
     ctx, pg = open_page(b, mock(), '#/contacts')
-    chip(pg, 'list').click(); pg.wait_for_timeout(150)
-    check('the List filter offers your lists', {'Anna and friends', 'Showcase regulars'} <= set(menu(pg)), menu(pg))
-    pg.keyboard.press('Escape'); pg.locator('main h1').first.click(); pg.wait_for_timeout(100)
+    check('the List filter offers your lists', {'Anna and friends', 'Showcase regulars'} <= set(menu(pg, 'list')), menu(pg, 'list'))
     pick(pg, 'list', 'Showcase regulars')
-    check('picking a list shows who is on it', names(pg) == ['Bea Ruiz', 'Dee Moss'] and last(pg, 'my_contacts_table')['p_filters'] == {'list': G1}, [names(pg), last(pg, 'my_contacts_table')])
+    check('picking a list shows who is on it', names(pg) == ['Bea Ruiz', 'Dee Moss'] and filters(pg) == {'list': [G1]}, [names(pg), last(pg, 'my_contacts_table')])
     if not PHONE:
-        pills = pg.locator('.dt[data-table="contacts"] a.pill.listpill', has_text='Showcase regulars')
+        pills = pg.locator('.dt[data-table="contacts"] a.listpill', has_text='Showcase regulars')
         check('each row shows its lists', pills.count() == 2, pills.count())
     ctx.close()
 

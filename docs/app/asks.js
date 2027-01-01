@@ -7,7 +7,7 @@ import { h, icon, fullName, land, noSuchFn, serverTime } from './lib.js?v=202701
 import { t } from './i18n.js?v=20270101180526';
 import { avatar } from './media.js?v=20270101180526';
 import { read, sameMember } from './db.js?v=20270101180526';
-import { badged, detail, startedBy, waitBox, unavailableBox, sayBox } from './scan.js?v=20270101180526';
+import { sayBox, badged, detail, startedBy, waitBox, unavailableBox } from './scan.js?v=20270101180526';
 import { throwAway } from './notes.js?v=20270101180526';
 import { dropIn } from './contactnotes.js?v=20270101180526';
 
