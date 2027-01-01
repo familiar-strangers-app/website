@@ -185,7 +185,11 @@ with sync_playwright() as p:
     pg.keyboard.type('Met at the bar'); pg.keyboard.press('Escape'); go(pg, 300); lost = pg.locator('dialog.notelost')
     check('a note that’s been started isn’t lost to a press: it asks, with Keep writing first', lost.count() == 1 and 'Keep writing' in at(pg), at(pg)); shot(pg, 'Scanyes-note-ask')
     pg.keyboard.press('Enter'); go(pg, 300); check('Keep writing keeps it', lost.count() == 0 and ed.inner_text().strip() == 'Met at the bar', text(pg))
-    pg.keyboard.press('Escape'); go(pg, 300); lost.locator('.btn.danger').click(); go(pg, 300); check('thrown away: the card', pg.locator('dialog[open].asksheet').count() == 0); c.close()
+    pg.keyboard.press('Escape'); go(pg, 300); lost.locator('.btn.danger').click()
+    for _ in range(40):   # once the question's answer has landed. Failed once on GitHub with 300 ms (1 Jan), never again on the Mac: if it does, it says what was open
+        go(pg, 200)
+        if pg.locator('dialog[open].asksheet').count() == 0: break
+    check('thrown away: the card', pg.locator('dialog[open].asksheet').count() == 0, pg.evaluate("[...document.querySelectorAll('dialog[open]')].map(x => x.className + ': ' + x.innerText.slice(0, 200))")); c.close()
     c, pg = opened(mock([ask()])); press(pg, 'Accept'); press(pg, 'Add a note'); pg.keyboard.type('Met at the bar'); pg.keyboard.press('Escape'); go(pg, 300); pg.evaluate("location.hash = '#/contacts'"); go(pg, 1500)
     check('leaving the card takes that question too', pg.locator('dialog[open]:not(.showdlg)').count() == 0); c.close()
     c, pg = opened(mock([ask()])); press(pg, 'Accept'); press(pg, 'Add a note'); pg.keyboard.type('Met at the bar')

@@ -1,35 +1,36 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20270101090901';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20270101090901';
-import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270101090901';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20270101090901';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20270101090901';
-import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270101090901';
-import { placePicker } from './places.js?v=20270101090901';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20270101090901';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20270101090901';
-import { plainNote, refHref, KIND_CODE } from './notes.js?v=20270101090901';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270101090901';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270101090901';
-import { businessWireSection } from './wire_biz.js?v=20270101090901';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270101090901';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270101090901';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270101090901';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20270101090901';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270101090901';
-import { addPeopleButton } from './bizimport.js?v=20270101090901';
-import { noteDoor } from './doors.js?v=20270101090901';
-import { pubHeader, withNode, dayMonth, deletedOn, fullDay } from './pubhead.js?v=20270101090901';
-import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270101090901';
-import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE } from './roles.js?v=20270101090901';
-import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, detail as detailRow, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20270101090901';
-import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270101090901';
-import { watchAsks } from './asks.js?v=20270101090901';
-import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, partFailed, drawnSoon } from './person.js?v=20270101090901';
-import { initNotes, notesBlock, tagsRow, typedIn } from './contactnotes.js?v=20270101090901';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20270101103146';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20270101103146';
+import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270101103146';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20270101103146';
+import { iconsCard, iconsRow } from './icons.js?v=20270101103146';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate, sentenceGap } from './i18n.js?v=20270101103146';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270101103146';
+import { placePicker } from './places.js?v=20270101103146';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20270101103146';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20270101103146';
+import { plainNote, refHref, KIND_CODE } from './notes.js?v=20270101103146';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270101103146';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270101103146';
+import { businessWireSection } from './wire_biz.js?v=20270101103146';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270101103146';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270101103146';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270101103146';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20270101103146';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270101103146';
+import { addPeopleButton } from './bizimport.js?v=20270101103146';
+import { noteDoor } from './doors.js?v=20270101103146';
+import { pubHeader, withNode, dayMonth, deletedOn, fullDay } from './pubhead.js?v=20270101103146';
+import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270101103146';
+import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE } from './roles.js?v=20270101103146';
+import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, detail as detailRow, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20270101103146';
+import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270101103146';
+import { watchAsks } from './asks.js?v=20270101103146';
+import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, partFailed, drawnSoon } from './person.js?v=20270101103146';
+import { initNotes, notesBlock, tagsRow, typedIn } from './contactnotes.js?v=20270101103146';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20270101090901';
+const STAMP = '20270101103146';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -51,7 +52,6 @@ const partsOf = hash => (hash.replace(/^#\/?/, '') || 'profile').split('/');
 // While a card is over a page (new-look 04), that page and its menu still go by the page's own address
 const route = () => partsOf(navNow && navNow.base ? navNow.base.at : location.hash);
 
-const sentenceGap = () => locale() === 'ja' ? '' : ' ';   // two sentences side by side: Japanese has no space there
 function flash(msg, kind, ms = 3500) {
   const el = h('p', { class: 'flash ' + (kind || ''), role: 'status', text: msg });
   (document.querySelector('dialog.asksheet[open]') || showing || document.body).append(el);   // an open card, or what it asks, is over everything else, so it's said in there
@@ -140,6 +140,11 @@ function navLogo(b, size) {
 // The speaker at the top of every menu (new-look 104 part 3): one setting with the switch in Settings. A save that fails
 // leaves it as it was and says so under the row it's in, or by the ordinary message when that's no longer on screen.
 Object.assign(ICONS, { speaker: 'M3 9v6h4l5 4V5L7 9z', speakeroff: 'M3 9v6h4l5 4V5L7 9zM15.5 9l6 6M21.5 9l-6 6', waves: 'M15.5 9.2a4 4 0 0 1 0 5.6M18.3 6.4a8 8 0 0 1 0 11.2' });
+function speakerIcon(on) {
+  const ic = icon(on ? 'speaker' : 'speakeroff', 20);
+  if (on) { const waves = icon('waves').firstChild; waves.setAttribute('class', 'waves'); ic.append(waves); }
+  return ic;
+}
 // Saves a change to it: true when it worked, false when it didn't, null when there's nothing to say here (notKept, or
 // whoever pressed has gone and someone else may be signed in)
 async function keepSounds(change) {
@@ -158,10 +163,9 @@ function speaker(row) {
     else if (ok) track('setting_sounds' + (sounds().on ? '_on' : '_off'));
   } });
   b.draw = () => {
-    const { on } = sounds(), ic = icon(on ? 'speaker' : 'speakeroff', 20);
-    if (on) { const waves = icon('waves').firstChild; waves.setAttribute('class', 'waves'); ic.append(waves); }
+    const { on } = sounds();
     b.setAttribute('aria-label', t(on ? 'sounds.turn_off' : 'sounds.turn_on')); b.title = t(on ? 'sounds.is_on' : 'sounds.is_off');
-    b.replaceChildren(ic);
+    b.replaceChildren(speakerIcon(on));
   };
   b.draw();
   return b;
@@ -2358,11 +2362,13 @@ async function loadMyWork() {
 }
 
 async function findBusiness(handle) {
-  const { data } = await sb.from('businesses').select('id,name,handle,logo_path').ilike('handle', cleanHandle(handle)).limit(1);
+  const { data } = await sb.from('businesses').select('id,name,handle,logo_path').ilike('handle', exactly(cleanHandle(handle))).limit(1);
   return data && data[0];
 }
 // An exact @handle (ticket 32): the person, by name and picture, if they let an exact handle find them, else nothing
 // (the same answer as for a handle that doesn't exist). Your own handle is you.
+// A handle looked up with ilike, capitals aside: every character stands for itself (_, % and * would match others)
+const exactly = handle => handle.replace(/[\\%_*]/g, '\\$&');
 const handleMatch = (rows, want) => (rows || []).find(p => p.matched === 'handle' && (p.handle || '').toLowerCase() === want) || null;
 async function profileByHandle(handle) {
   const want = cleanHandle(handle).toLowerCase();
@@ -2836,7 +2842,10 @@ function lateBox(who, connection, nav, redraw) {
 // What a member sees of someone who isn't available for now, asked only where the page would be "not found" or a bare name.
 // { state }: 'details' (connected or saved), 'request' (they asked you), 'asked' (you asked them), each with id, first_name
 // and last_name; or 'card'. null is no, and so is no answer, or a database without it: the page is what it would have been.
-const awayRead = ({ id = null, handle = null }) => read(s => sb.rpc('member_away', { p_member: id, p_handle: handle }).abortSignal(s), { tries: 1, limitMs: 3000 });
+// own: {} for the usual tries, where only its answer can say there's nobody
+const awayRead = ({ id = null, handle = null }, own = { tries: 1, limitMs: 3000 }) => read(s => sb.rpc('member_away', { p_member: id, p_handle: handle }).abortSignal(s), own);
+// It didn't say: neither an answer, nor a database without the call
+const unsaid = r => r.state !== 'answered' && !(r.error && r.error.code === 'PGRST202');
 const awayCard = () => cardOnHold('#/contacts', t('nav.back_to', { name: t('contacts.heading') }));
 // Someone whose profile you can't read (not listed, and not connected to you), who is in your contacts or has a request
 // between you, or whom you've blocked: their name and picture, where you stand, what you wrote, and nothing else of
@@ -2881,7 +2890,7 @@ const theirWords = at => at.theirs && typeof at.theirs.message === 'string' && a
 async function keptContactView(id) {
   const nav = here(), { page } = nav;
   const fm = await read(s => sb.rpc('former_members', { p_ids: [id] }).abortSignal(s));
-  if (fm.state === 'failed') return 'failed';
+  if (unsaid(fm)) return 'failed';
   if (fm.state !== 'answered' || !(fm.data || []).some(x => (typeof x === 'string' ? x : x && (x.former_members || x.id)) === id)) return false;
   const [names, words] = await Promise.all([
     read(s => sb.from('former_contacts').select('name').eq('owner', me.id).eq('member', id).abortSignal(s)), yourWords(id)]);
@@ -2922,10 +2931,10 @@ async function memberView(x, say, typing, start) {
     if (now) now.replaceWith(typing); else if (under) under.append(typing);   // a page with no notes on it: what's typed still shows
     typing.dispatchEvent(new Event('counted', { bubbles: true })); };
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const failed = () => page(h('section', { class: 'card pinned', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
-    h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => memberView(x, say, typing, start)) }))));
+  const failed = () => { page(h('section', { class: 'card pinned', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
+    h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => memberView(x, say, typing, start)) })))); putBack(); };
   const [got, blocks] = await Promise.all([read(s => { const q = sb.from('profiles').select('id,handle,first_name,last_name,aka,city,roles,company,linkedin,avatar_path');
-    return (isUuid(x) ? q.eq('id', x) : q.ilike('handle', x)).limit(1).abortSignal(s); }), blocksNow()]);
+    return (isUuid(x) ? q.eq('id', x) : q.ilike('handle', exactly(x))).limit(1).abortSignal(s); }), blocksNow()]);
   if (got.state !== 'answered' || !blocks) return failed();
   const p = (got.data || [])[0];
   if (!p && isUuid(x)) { const kept = await nav.run(() => keptContactView(x)); if (kept === 'failed') return failed(); if (kept) return putBack(); }
@@ -2936,7 +2945,8 @@ async function memberView(x, say, typing, start) {
     if (r.state !== 'answered') return failed();
     const named = (isUuid(x) ? (r.data || []).find(n => n.id === x) : handleMatch(r.data, want)) || blocks.get(x);
     if (named) return await nav.run(() => savedContactView(named, redraw, blocks.get(named.id), say, null, start)) === 'failed' ? failed() : putBack();
-    const { data: away } = await awayRead(isUuid(x) ? { id: x } : { handle: want });
+    const off = await awayRead(isUuid(x) ? { id: x } : { handle: want }, {}), away = off.data;
+    if (unsaid(off)) return failed();
     if (away && away.id) return await nav.run(() => savedContactView(away, redraw, undefined, say, away, start)) === 'failed' ? failed() : putBack();
     if (away) return page(awayCard());
     return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
@@ -2970,7 +2980,7 @@ async function drawPerson({ p, at, saved, block, say, redraw, start, named, bare
   const introduce = async () => {
     let box = under.querySelector('.newpanel');
     if (!box) {
-      box = await introducePanel(p.id, () => redraw());
+      box = await introducePanel(p.id, () => { under.replaceChildren(); parts.remade(); land(introBtn); });
       if (!box) return flash(t('ask.email_failed'), 'bad');
       under.replaceChildren(box);
     }
@@ -3005,7 +3015,7 @@ async function drawPerson({ p, at, saved, block, say, redraw, start, named, bare
   const know = section(t(connected ? 'sec.how_known' : 'ask.might'), connected
     ? [parts.since(conn), parts.face(conn), parts.through(), parts.howMet(), parts.together(), parts.metAt(), parts.boards(), parts.made(), parts.bothKnow()]
     : [mine ? parts.sent(conn, mine) : box2 ? null : parts.notYet(), parts.through(), known ? parts.howMet() : null, known ? parts.metAt() : null,
-      ...(bare ? [bare === 'unsure' ? partFailed(() => redraw(p.id)) : null] : [parts.bothKnow(), parts.boards(), parts.bothGoing()]), parts.made()]);
+      ...(bare ? [bare === 'unsure' ? partFailed(() => redraw(p.id)) : null] : box ? [parts.boards()] : [parts.bothKnow(), parts.boards(), parts.bothGoing()]), parts.made()]);
   const right = [know, hintLast ? hint : null, connected ? parts.lists() : null];
   const tags = parts.tags(x => tagsRow(p.id, x, connected)), notes = notesBlock({ kind: 'member', id: p.id }, { tags });
   const aboutBox = h('div', { class: 'pabout' }, late ? h('div', { class: 'pask' }, lateBox(who, conn.id, nav, redraw)) : null, h('div', { class: 'ptwo' }, h('div', {}, left), h('div', {}, right)));
@@ -4081,7 +4091,7 @@ async function businessNetworkView(handle) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const failed = (b, key) => page(b ? backLink('#/b/' + b.handle + '/manage', b.name) : null, h('section', { class: 'card pinned bnetfailed', role: 'alert' },
     h('p', { class: 'typed', i18n: key }), h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => businessNetworkView(handle)) })));
-  const { data: rows, error: bErr } = await sb.from('businesses').select('id,name,handle,logo_path').ilike('handle', handle).limit(1);
+  const { data: rows, error: bErr } = await sb.from('businesses').select('id,name,handle,logo_path').ilike('handle', exactly(handle)).limit(1);
   if (bErr) { console.error(bErr); return failed(null, 'net.biz_failed'); }
   const b = rows && rows[0]; if (!b) return nav.run(() => bizMissing(handle, hd => '#/b/' + encodeURIComponent(hd) + '/network', () => nav.run(() => businessNetworkView(handle))));
   const [{ data, error }, { data: cities, error: cErr }] = await Promise.all([sb.rpc('business_network', { b: b.id }), sb.rpc('business_follower_cities', { b: b.id })]);
@@ -5221,7 +5231,7 @@ function dateBlock(iso, tz) {
 async function eventsByView(handle) {
   const nav = here(), { page } = nav;
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const { data: rows, error } = await sb.from('businesses').select('id,name,handle').ilike('handle', handle).limit(1);
+  const { data: rows, error } = await sb.from('businesses').select('id,name,handle').ilike('handle', exactly(handle)).limit(1);
   if (error) return fail(error);
   const b = rows && rows[0]; if (!b) return nav.run(() => bizMissing(handle, hd => '#/events/by/' + encodeURIComponent(hd), () => nav.run(() => eventsByView(handle))));
   const from = new Date(Date.now() - 12 * 3600e3).toISOString();
@@ -6053,7 +6063,7 @@ async function bizMissing(handle, rest, retry, card) {   // card: its card's add
 async function businessView(handle, mode) {
   const nav = here(), { page } = nav;
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const { data: rows, error } = await (isUuid(handle) ? sb.from('businesses').select('*').eq('id', handle) : sb.from('businesses').select('*').ilike('handle', handle)).limit(1);
+  const { data: rows, error } = await (isUuid(handle) ? sb.from('businesses').select('*').eq('id', handle) : sb.from('businesses').select('*').ilike('handle', exactly(handle))).limit(1);
   if (error && mode === 'card') return nav.instead(t('biz.showing', { name: decodeOr(handle) || '' }), h('section', { class: 'card pinned', role: 'alert' }, h('p', { class: 'typed', i18n: 'bizpage.load_failed' }),
     h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => businessView(handle, mode)) })));
   if (error) return fail(error);
@@ -6771,20 +6781,18 @@ const shortDay = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month:
 const decidedLine = (by, at) => at ? h('div', { class: 'hint small', text: [by ? t('table.by', { name: by }) : null, shortDay(at)].filter(Boolean).join(' · ') }) : null;
 
 // ---------- a contact's card, passed on; connections in common ----------
-async function profileFor(x) {
-  const q = sb.from('profiles').select('id,handle,first_name,last_name,aka,city,roles,avatar_path');
-  for (let i = 0; i < 3; i++) {
-    const { data, error } = await (isUuid(x) ? q.eq('id', x) : q.ilike('handle', x)).limit(1);
-    if (!error) return (data || [])[0] || null;
-    await new Promise(r => setTimeout(r, 700 * (i + 1)));
-  }
-  return null;
-}
 async function passCardView(x) {
   const nav = here();
   const instead = (who, ...kids) => nav.instead(t('member.showing_card', { name: who }), ...kids);
-  const p = await profileFor(x);
-  if (!p) return instead(decodeOr(x) || '', h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
+  const given = decodeOr(x) || '', failed = () => instead(given, loadFailedCard(() => nav.run(() => passCardView(x))));
+  const got = await read(s => { const q = sb.from('profiles').select('id,handle,first_name,last_name,aka,city,roles,avatar_path'); return (isUuid(x) ? q.eq('id', x) : q.ilike('handle', exactly(x))).limit(1).abortSignal(s); });
+  if (got.state !== 'answered') return failed();
+  const p = (got.data || [])[0];
+  if (!p) {
+    const off = await awayRead(isUuid(x) ? { id: x } : { handle: cleanHandle(x).toLowerCase() }, {});
+    if (unsaid(off)) return failed();
+    return instead(given, off.data ? awayCard() : h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
+  }
   const name = p.first_name || p.handle, back = '#/m/' + encodeURIComponent(p.handle);
   let pass = null;
   for (let i = 0; i < 3; i++) {
@@ -6814,12 +6822,12 @@ async function commonView(x) {
   const nav = here(), { page } = nav;
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const failed = () => page(loadFailedCard(() => nav.run(() => commonView(x))));
-  const want = cleanHandle(x).toLowerCase(), got = await read(s => { const q = sb.from('profiles').select('id,handle,first_name,last_name'); return (isUuid(x) ? q.eq('id', x) : q.ilike('handle', x)).limit(1).abortSignal(s); });
+  const want = cleanHandle(x).toLowerCase(), got = await read(s => { const q = sb.from('profiles').select('id,handle,first_name,last_name'); return (isUuid(x) ? q.eq('id', x) : q.ilike('handle', exactly(x))).limit(1).abortSignal(s); });
   if (got.state !== 'answered') return failed();
   let p = (got.data || [])[0];
   if (!p) {   // their name only, as on their page; when their details aren't available for now, their page says so
-    const off = await awayRead(isUuid(x) ? { id: x } : { handle: want });
-    if (off.state === 'failed') return failed();
+    const off = await awayRead(isUuid(x) ? { id: x } : { handle: want }, {});
+    if (unsaid(off)) return failed();
     if (off.data) return nav.swap(memberHref(isUuid(x) ? { id: x } : { handle: want }));
     const r = await read(s => (isUuid(x) ? sb.rpc('member_names', { p_ids: [x] }) : sb.rpc('find_member', { q: '@' + want })).abortSignal(s));
     if (r.state !== 'answered') return failed();
@@ -6874,8 +6882,9 @@ const helpPage = nav => (...kids) => me ? nav.page(...kids) : nav.run(() => { cl
 async function helpHomeView() {
   const nav = here(), page = helpPage(nav);
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const list = await loadHelp();
-  if (!list) return page(h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'help.load_failed' }), h('button', { class: 'btn', i18n: 'common.try_again', onclick: () => nav.run(helpHomeView) })));
+  const articles = await loadHelp();
+  if (!articles) return page(h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'help.load_failed' }), h('button', { class: 'btn', i18n: 'common.try_again', onclick: () => nav.run(helpHomeView) })));
+  const list = me ? [...articles, iconsRow()] : articles;   // signed out, Help lists only what opens signed out
   const results = h('div');
   let missedFor = '', timer = null;
   const input = h('input', { type: 'search', placeholder: t('help.search_ph'), 'aria-label': t('help.search'), oninput: () => {
@@ -6903,6 +6912,13 @@ async function helpHomeView() {
     me ? null : h('p', { class: 'hint' }, t('help.members_more') + ' ', h('a', { href: '#/', i18n: 'signin.heading' })),
     h('p', { class: 'hint' }, t('help.still_stuck') + ' ', h('a', { href: 'mailto:support@familiarstrangers.org', text: 'support@familiarstrangers.org' }))));
   input.focus();
+}
+
+// What the icons mean (icons.js). Members only, as most articles are: signed out, it asks for sign-in and comes back
+function iconsView() {
+  const nav = here();
+  if (!me) { rememberReturn(); return nav.run(signInView); }
+  if (helpPage(nav)(h('div', { class: 'iconspage' }, backLink('#/help', t('help.heading')), iconsCard(speakerIcon)))) window.scrollTo(0, 0);
 }
 
 async function helpArticleView(slug, anchor) {
@@ -7691,7 +7707,7 @@ const ROUTES = [
   { path: 'feedback', view: () => yourFeedbackView() },
   { path: 'settings/feedback', view: () => yourFeedbackView() },
   { path: 'settings/:sub?', view: p => { const nav = here(); return settingsView().then(() => { if (['emails', 'privacy'].includes(p.sub) && nav.live()) { const el = document.getElementById(p.sub); if (el) el.scrollIntoView(); } }); } },
-  { path: 'help/:slug?/:anchor?', open: true, office: true, view: p => p.slug ? helpArticleView(p.slug, p.anchor) : helpHomeView() },
+  { path: 'help/:slug?/:anchor?', open: true, office: true, view: p => p.slug === 'icons' ? iconsView() : p.slug ? helpArticleView(p.slug, p.anchor) : helpHomeView() },
 ];
 function matchRoute(parts) {
   for (const row of ROUTES) {
@@ -7719,11 +7735,11 @@ const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions
   rpc: askFirst(adminAwake, rpcTwice) };
 function rpcWithin(fn, args, signal) { return sb.rpc(fn, args).abortSignal(signal); }   // for db.js's read and sendSame, which end a slow try
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20270101090901'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20270101103146'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20270101090901'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20270101103146'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
-  areports: { load: () => import('./areports.js?v=20270101090901'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
+  areports: { load: () => import('./areports.js?v=20270101103146'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
     here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {

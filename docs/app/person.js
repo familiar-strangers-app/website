@@ -3,14 +3,14 @@
 //
 // Each part reads for itself. A read that fails says so in its own place, with Try again, and never looks like "none";
 // a part with nothing to show isn't there, and neither is the heading over parts with nothing to show.
-import { h, icon, ICONS, fullName, isFormer, channelLink, CHANNELS, noSuchFn, safeUrl, land, field } from './lib.js?v=20270101090901';
-import { t, locale } from './i18n.js?v=20270101090901';
-import { read, sendSame, sameMember } from './db.js?v=20270101090901';
-import { track } from './activity.js?v=20270101090901';
-import { avatar } from './media.js?v=20270101090901';
-import { dayMonth, withNode } from './pubhead.js?v=20270101090901';
-import { badged, detail, startedBy } from './scan.js?v=20270101090901';
-import { roleOf, midLine } from './roles.js?v=20270101090901';
+import { h, icon, ICONS, fullName, isFormer, channelLink, CHANNELS, noSuchFn, safeUrl, land, field } from './lib.js?v=20270101103146';
+import { t, locale } from './i18n.js?v=20270101103146';
+import { read, sendSame, sameMember } from './db.js?v=20270101103146';
+import { track } from './activity.js?v=20270101103146';
+import { avatar } from './media.js?v=20270101103146';
+import { dayMonth, withNode } from './pubhead.js?v=20270101103146';
+import { badged, detail, startedBy } from './scan.js?v=20270101103146';
+import { roleOf, midLine } from './roles.js?v=20270101103146';
 
 // ctx, from app.js: sb(); me() the signed-in member's id; flash(); pop(…) a pop-up about a person, dialogError(error) what it says
 // when its save fails; birthday(day, month) in words; titleOf(event); card(id) one of the member's own work emails, as { name };
@@ -37,7 +37,9 @@ async function all(asks) {
 // A read more than one part waits for: sent once, and again only after it failed
 function shared(ask) {
   let asked = null;
-  return () => asked = asked || ask().then(r => { if (r.state !== 'answered') asked = null; return r; });
+  const get = () => asked = asked || ask().then(r => { if (r.state !== 'answered') asked = null; return r; });
+  get.again = () => { asked = null; };   // the next one that needs it reads it again
+  return get;
 }
 // Names of people in lines of history: { id: person }. One who isn't there any more is { former: true }
 async function peopleById(ids) {
@@ -231,7 +233,8 @@ export function personParts(p, { connected, named, name, both }) {
   const through = () => part(intros, ({ here, who }) => here.filter(i => i.introducer !== me && i.introducer !== p.id)
     .map(i => detail(t('person.met_through'), withNode('person.introduced_you', 'name', person(who[i.introducer]), { date: dayMonth(i.created_at) }))), { label: t('person.met_through') });
   // Introductions one of you made with the other in them. A failure is said once, by Met through.
-  const made = () => part(async () => { const r = await intros(); return r.state === 'answered' ? r : answered({ here: [], who: {} }); }, ({ here, who }) => {
+  let madeBy = null;
+  const made = () => madeBy = part(async () => { const r = await intros(); return r.state === 'answered' ? r : answered({ here: [], who: {} }); }, ({ here, who }) => {
     const x = here.filter(i => i.introducer === me || i.introducer === p.id).map(i => i.introducer === me
       ? t('net.you_introduced_to', { name: fullName(who[i.person_a === p.id ? i.person_b : i.person_a] || { former: true }) })
       : t('net.they_introduced_you', { name: fullName(who[[i.person_a, i.person_b].find(z => z !== me)] || { former: true }) }));
@@ -317,7 +320,7 @@ export function personParts(p, { connected, named, name, both }) {
     return { ...p, email: m.email, work_emails: m.work_emails, channels: m.channels };
   };
   const tags = () => get(s => ctx.sb().from('contact_tags').select('tag').eq('contact', p.id).abortSignal(s));
-  return { under, works, birthday, reach, records, reread: ext.load, sent, since, face, through, made, howMet, metAt, together, bothGoing, boards, bothKnow, notYet, lists, forPhone,
+  return { under, works, birthday, reach, records, reread: ext.load, remade: () => { intros.again(); if (madeBy) madeBy.load(); }, sent, since, face, through, made, howMet, metAt, together, bothGoing, boards, bothKnow, notYet, lists, forPhone,
     tags: draw => part(tags, d => draw((d || []).map(x => x.tag)), { label: t('ctags.heading') }) };
 }
 // Your own records about someone whose page is only what you wrote
