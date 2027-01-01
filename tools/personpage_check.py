@@ -119,8 +119,9 @@ with sync_playwright() as p:
     tab(pg, 'Notes'); m = text(pg).replace('BOOKER', 'booker').replace('VENUES', 'venues')
     check('the Notes tab: tags and notes, the main one first', all(x in m for x in ('booker', 'venues', 'big room', 'small rooms')) and m.index('big room') < m.index('small rooms') and 'ted@post' not in m, m); fits(pg, 'notes'); shot(pg, 'Contactnotes')
     # nothing typed goes when the tab changes
+    btn(pg, 'Tag').click(); pg.locator('.ctags input').fill('drums')
     btn(pg, 'Add a note').click(); pg.locator('.convform [contenteditable=true]').first.click(); pg.keyboard.type('Plays bass')
-    btn(pg, 'Tag').click(); pg.locator('.ctags input').fill('drums'); tab(pg, 'About'); btn(pg, 'Edit').click(); pg.locator('.phow input').fill('On the ferry'); tab(pg, 'Notes')
+    tab(pg, 'About'); btn(pg, 'Edit').click(); pg.locator('.phow input').fill('On the ferry'); tab(pg, 'Notes')
     check('a note and a tag being typed are there after the other tab', 'Plays bass' in text(pg, '.convform') and pg.locator('.ctags input').input_value() == 'drums')
     pg.locator('.convform').get_by_role('button', name='Save', exact=True).click(); pg.wait_for_timeout(500)
     check('a saved note counts', 'Plays bass' in text(pg, '.convs') and '3' in text(pg, '#tab-notes'), text(pg, '#tab-notes'))
