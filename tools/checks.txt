@@ -215,6 +215,7 @@ auth_probe_check.py
 deploy_functions_check.py
 email_words_check.py pr
 board_tool_check.py
+part_check.py
 check_quick_check.py
 stub_known_check.py
 ownsite_static_check.py
