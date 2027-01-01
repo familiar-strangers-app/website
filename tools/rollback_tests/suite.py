@@ -3,7 +3,8 @@
   python3 tools/rollback_tests/suite.py                 # writes the blocks, prints where and how big
   python3 tools/rollback_tests/suite.py --only a,b      # just these tests (names as listed by --list)
   python3 tools/rollback_tests/suite.py --list          # the test names
-  python3 tools/rollback_tests/suite.py --max-kb 40     # smaller blocks (default 60; one test bigger than that goes alone)
+  python3 tools/rollback_tests/suite.py --max-kb 40     # smaller blocks (default 60; one test bigger than that goes alone,
+                                                        # and so does a test in ALONE below, at any size)
   python3 tools/rollback_tests/suite.py --out DIR       # where the blocks go (default: a folder in the system temp)
   python3 tools/rollback_tests/suite.py --summary < results.txt   # reads what the blocks answered, says which failed
 
@@ -33,6 +34,12 @@ NO_REPLAY = {
     'who_can_find_you',  # its migration puts back the rules find_three_choices replaced, so its checks would test those
 }
 
+# Tests that get a block with nothing else in it, whatever --max-kb and --only say. One block is one transaction, and
+# these read something the whole transaction shares, so a test before them in the block would change their answer.
+ALONE = {
+    'team_invites',  # its first check reads pg_stat_xact_user_tables, which counts every business_members row the transaction updated or deleted, other tests' too
+}
+
 def tests():
     """name -> the test as one plpgsql block (declare … begin … raise exception 'TEST ok=…'; end)."""
     out = {}
@@ -50,6 +57,8 @@ def tests():
         if not body.endswith(';'): body += ';'
         refuse(body, f + ' (its --no-migration checks; line numbers count from the block)')
         out[name] = body
+    unknown = sorted(ALONE - set(out))
+    if unknown: raise SystemExit(f'ALONE in suite.py names no such test: {", ".join(unknown)}')
     return out
 
 def wrapped(name, body):
@@ -101,7 +110,7 @@ def main(argv):
     base = len(block([]).encode())
     for name, body in chosen.items():
         part = wrapped(name, body)
-        if cur and base + sum(len(p.encode()) for p, _ in cur) + len(part.encode()) > limit:
+        if cur and (name in ALONE or cur[-1][1] in ALONE or base + sum(len(p.encode()) for p, _ in cur) + len(part.encode()) > limit):
             chunks.append(cur); cur = []
         cur.append((part, name))
     if cur: chunks.append(cur)
@@ -110,6 +119,7 @@ def main(argv):
         sql = block([p for p, _ in c])
         open(path, 'w').write(sql)
         big = ' (over the limit: one test alone)' if len(sql.encode()) > limit else ''
+        if c[0][1] in ALONE: big += ' (alone on purpose: see ALONE in suite.py)'
         print(f'{path}  {len(sql.encode()) // 1024} KB  {", ".join(n for _, n in c)}{big}')
     print(f'{len(chosen)} tests in {len(chunks)} blocks. Run each with execute_sql on staging, then --summary on the answers.')
     return 0

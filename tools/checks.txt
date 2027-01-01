@@ -140,6 +140,8 @@ adminlock_check.py 390
 adminlock_check.py 1280
 adminreports_check.py 390
 adminreports_check.py 1280
+adminholds_check.py 390
+adminholds_check.py 1280
 adminidle_check.py 390
 adminidle_check.py 1280
 plans_check.py 390
@@ -221,3 +223,4 @@ seed_check.py
 welcome_run_check.py
 functions_pins_check.py
 functions_run_check.py
+repo_rules_check.py
