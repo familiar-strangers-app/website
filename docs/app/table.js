@@ -9,8 +9,8 @@
 // Sorting, filtering, search and paging happen on the server: `fetch` gets { status, q, filters, sort, dir, limit, offset }
 // (and still(), false once a later pick has asked again) and returns { counts, total, rows }. Everything is drawn with h(),
 // so nothing from the database is put on the page as HTML.
-import { h, icon } from './lib.js?v=20270101160852';
-import { t } from './i18n.js?v=20270101160852';
+import { h, icon } from './lib.js?v=20270101170525';
+import { t } from './i18n.js?v=20270101170525';
 
 const memory = {};    // per table id and member: status, search, filters, sort, dir (kept while the app is open)
 const PHONE = '(max-width: 700px)';
@@ -142,7 +142,7 @@ export function dataTable(o) {
     const counts = (data && data.counts) || {};
     const num = s => counts[s.key] != null ? h('span', { class: 'num', text: ' ' + counts[s.key] }) : null;
     const list = (o.statuses || []).map(s => s.still ? h('span', { class: 'chip dt-chip still', 'data-status': s.key }, s.label, num(s)) : h('button', { type: 'button', class: 'chip dt-chip' + (s.key === st.status ? ' on' : ''), 'aria-pressed': s.key === st.status ? 'true' : 'false', 'data-status': s.key,
-      onclick: () => { if (st.status === s.key) return; st.status = s.key; picked.clear(); load(true); } },
+      onclick: () => { if (st.status === s.key) return; st.status = s.key; untick(); load(true); } },
       s.label, num(s)));
     const filters = (o.filters || []).map(f => {
       const opts = data ? f.options(data) : [];
@@ -153,7 +153,7 @@ export function dataTable(o) {
       const menu = h('div', { class: 'dt-menu', hidden: true, role: 'menu' },
         [[null, t('table.any')], ...opts].map(([v, label]) => h('button', { type: 'button', class: 'dt-menuitem' + ((st.filters[f.key] || null) === v ? ' on' : ''), role: 'menuitemradio',
           'aria-checked': (st.filters[f.key] || null) === v ? 'true' : 'false',
-          onclick: () => { if (v == null) delete st.filters[f.key]; else st.filters[f.key] = v; menu.hidden = true; picked.clear(); load(true); } }, label)));
+          onclick: () => { if (v == null) delete st.filters[f.key]; else st.filters[f.key] = v; menu.hidden = true; untick(); load(true); } }, label)));
       btn.addEventListener('click', toggle(btn, menu));
       return h('span', { class: 'dt-menuwrap' }, btn, menu);
     });
@@ -172,6 +172,8 @@ export function dataTable(o) {
       onclick: e => e.stopPropagation(),
       onchange: e => { if (e.target.checked) picked.set(id, r); else picked.delete(id); drawBar(); markRows(); } });
   }
+  // Nobody stays ticked once the list is no longer the one they were ticked in
+  function untick() { if (!picked.size) return; picked.clear(); body.querySelectorAll('.dt-tick').forEach(x => { x.checked = false; }); drawBar(); markRows(); }
   function markRows() { body.querySelectorAll('[data-id]').forEach(el => el.classList.toggle('picked', picked.has(el.getAttribute('data-id')))); }
 
   // drag a heading's right edge to change the column's width
@@ -262,6 +264,7 @@ export function dataTable(o) {
 
   function draw() {
     drawChips(); drawColsMenu(); drawBar();
+    if (failed && o.picker) return;   // couldn't be read: that stays said, never the list from before
     const nobody = !rows.length && o.none ? o.none() : null;
     const onChip = !!nobody && [chips, find].some(x => x.contains(document.activeElement));   // they go, so the focus moves on
     root.classList.toggle('dt-nobody', !!nobody); root.classList.toggle('dt-nonefound', !rows.length && !!seen && !!o.noneFound);
@@ -302,7 +305,7 @@ export function dataTable(o) {
     busy = false; failed = !got; root.removeAttribute('aria-busy');
     seen = q; if (got && !q) whole = got;
     // a screen can say more, with Try again (o.failed gets the retry); a failed load never looks like an empty list
-    if (!got) { drawChips(); if (o.picker) more.replaceChildren(); root.classList.remove('dt-nonefound'); body.replaceChildren(o.failed ? o.failed(() => load(false)) : h('p', { class: 'typed', i18n: 'common.error' })); return; }
+    if (!got) { untick(); drawChips(); if (o.picker) more.replaceChildren(); root.classList.remove('dt-nonefound'); body.replaceChildren(o.failed ? o.failed(() => load(false)) : h('p', { class: 'typed', i18n: 'common.error' })); return; }
     data = got; total = got.total || 0;
     rows = append ? rows.concat(got.rows || []) : (got.rows || []);
     for (const id of [...picked.keys()]) if (!rows.some(r => idOf(r) === id)) picked.delete(id);
@@ -313,7 +316,7 @@ export function dataTable(o) {
   if (mq.addEventListener) mq.addEventListener('change', () => { if (root.isConnected) draw(); });
 
   if (o.picker) {
-    o.picker.start({ root, state: st, fresh: () => !busy && !failed, set: filters => { st.filters = filters; picked.clear(); load(true); drawChips(); } });
+    o.picker.start({ root, state: st, fresh: () => !busy && !failed, set: filters => { st.filters = filters; untick(); load(true); drawChips(); } });
     chips.append(...o.picker.row);
   }
   // with a picker the search comes first, over the chips

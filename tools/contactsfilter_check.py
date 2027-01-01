@@ -213,18 +213,50 @@ with sync_playwright() as p:
     none.get_by_role('button', name='Clear').click(); pg.wait_for_timeout(500); check('its Clear works too', len(texts(pg, '.pick')) == 2 and focus(pg) == 'dt-search')
     typed(pg, 'ki/ko & co'); none.get_by_role('link', name='Search the whole app').click(); pg.wait_for_timeout(900)
     check('Search the whole app: the menu’s search, with the same words', hash_(pg).startswith('#/search/') and pg.input_value('main input[type=search]') == 'ki/ko & co', hash_(pg)); ctx.close()
+    ctx, pg = open_page(b, mock(my_contact_dates=[{'id': LEO['id'], 'birth_day': 12, 'birth_month': 3}])); typed(pg, '12 march')
+    check('found by a birthday: the row says it', names(pg) == ['Leo Park'] and whys(pg) == ['Birthday: 12 March'], [names(pg), whys(pg)]); ctx.close()
     ctx, pg = open_page(b, dict(mock(), noFoundText=True)); typed(pg, 'kick mic')
     check('without the words that matched, no line', names(pg) == ['Ben Ortiz'] and whys(pg) == [], whys(pg))
     pg.evaluate("location.hash='#/contacts/connected'"); pg.wait_for_timeout(1200)
     check('an address with a kind isn’t held back by words typed before', pg.input_value('.dt-search') == '' and len(names(pg)) == 4, names(pg)); ctx.close()
 
-    # 4. The last pick wins, whichever answers last
-    ctx, pg = open_page(b, mock(), extra="window.__late=0;")
+    # 4. The last pick wins, whichever answers last: each pick's answer is held back less than the one before it
+    ctx, pg = open_page(b, mock())
     opened(pg)
-    pg.evaluate("""() => { const at = k => document.querySelector(`.pickbox [data-pick="${k}"]`); at('kind|connected').click(); at('city|auckland').click(); at('role|booker').click(); }""")
-    pg.wait_for_timeout(900)
-    check('three quick picks: all three count, and the list is theirs', names(pg) == ['Ted Bern'] and len(texts(pg, '.pick')) == 3 and texts(pg, '.dt-picks')[0].endswith('1 of 7'), [names(pg), texts(pg, '.dt-picks')])
+    pg.evaluate("""async () => { for (const [k, ms] of [['kind|connected', 1500], ['city|auckland', 900], ['role|booker', 50]]) {
+        window.__rpcSlow = { my_contacts_table: ms }; document.querySelector(`.pickbox [data-pick="${k}"]`).click(); await new Promise(r => setTimeout(r, 60)); } }""")
+    won = lambda: names(pg) == ['Ted Bern'] and len(texts(pg, '.pick')) == 3 and texts(pg, '.dt-picks')[0].endswith('1 of 7')
+    pg.wait_for_timeout(300); check('three quick picks: all three count, and the list is theirs', won(), [names(pg), texts(pg, '.dt-picks')])
+    pg.wait_for_timeout(2000); check('and still is once the earlier ones have answered', won() and pg.locator('.couldnt').count() == 0, [names(pg), texts(pg, '.dt-picks')])
     ctx.close()
+
+    # 4b. What one member picked and typed isn't there for the next to sign in on this page
+    ctx, pg = open_page(b, mock())
+    into = lambda who: (pg.evaluate("w => { const S = window.__MOCK; S.session = null; window.__authCb('SIGNED_OUT', null); S.session = { user: { id: w, email: w + '@example.com' } }; window.__authCb('SIGNED_IN', S.session); location.hash = '#/home'; }", who),
+                        pg.wait_for_timeout(900), pg.evaluate("location.hash = '#/contacts'"), wait_until(pg, "document.querySelector('.contacts7c .dt')"), pg.wait_for_timeout(900))
+    pg.evaluate("window.__samePage = 1"); opened(pg); tick(pg, 'city|auckland'); pg.keyboard.press('Escape'); typed(pg, 'booker')
+    into(ANA['id']); last = (rpcs(pg, 'my_contacts_table') or [{}])[-1]
+    check('the next member starts with nothing picked or typed', pg.evaluate('window.__samePage') == 1 and pg.input_value('.dt-search') == '' and texts(pg, '.pick') == [] and not last['p_q'] and last['p_filters'] == {'choices': True} and names(pg) == ['Tim Bern'], [last, names(pg), pg.input_value('.dt-search')])
+    into('u1'); check('and the first finds theirs again', pg.input_value('.dt-search') == 'booker', pg.input_value('.dt-search')); ctx.close()
+
+    # 4c. Nobody who isn't shown can be acted on: people ticked, then the list goes
+    FAIL = "window.__rpcFailIf = f => f === 'my_contacts_table'"
+    unbarred = lambda: not pg.locator('.dt-bar').is_visible() and pg.locator('.dt-bar button').count() == 0
+    for how, go in (('a pick', lambda: pg.locator('.dt-chip[data-status="connected"]').click()), ('a search', lambda: pg.fill('.dt-search', 'bern')), ('a sort', lambda: pg.locator('.dt-phonesort select').select_option('city:asc') if PHONE else pg.click('.dt-sort[data-sort="city"]'))):
+        ctx, pg = open_page(b, mock())
+        for n in (ANA, TED): pg.locator(f'.dt [data-id="{n["id"]}"] .dt-tick').check()
+        check(f'two ticked: the bar ({how})', '2 selected' in pg.locator('.dt-bar').inner_text())
+        pg.evaluate(FAIL); go(); wait_until(pg, "document.querySelector('.dt-body .couldnt')", 30000)
+        check(f'{how} that couldn’t be read: nobody is selected, and the bar has gone', unbarred(), pg.locator('.dt-bar').inner_text())
+        pg.evaluate('window.__rpcFailIf = null'); pg.locator('.dt-body .couldnt button').click(); wait_until(pg, "document.querySelector('.dt [data-id]')")
+        check(f'nor once Try again has read them ({how})', unbarred() and pg.locator('.dt-tick:checked').count() == 0); ctx.close()
+    ctx, pg = open_page(b, mock())
+    for n in (ANA, TED): pg.locator(f'.dt [data-id="{n["id"]}"] .dt-tick').check()
+    pg.evaluate("window.__rpcSlow = { my_contacts_table: 2500 }"); pg.locator('.dt-chip[data-status="connected"]').click(); pg.wait_for_timeout(200)
+    check('a pick unticks everyone at once, before its answer', len(names(pg)) == 7 and unbarred() and pg.locator('.dt-tick:checked').count() == 0 and pg.locator('.dt .picked').count() == 0, pg.locator('.dt-bar').inner_text()); ctx.close()
+    ctx, pg = open_page(b, mock())
+    for n in (ANA, TED): pg.locator(f'.dt [data-id="{n["id"]}"] .dt-tick').check()
+    typed(pg, 'ana'); check('a search keeps only the ticks of who it shows', '1 selected' in pg.locator('.dt-bar').inner_text(), pg.locator('.dt-bar').inner_text()); ctx.close()
 
     # 5. Nobody yet, and what couldn't be read
     ctx, pg = open_page(b, nobody())
@@ -236,6 +268,8 @@ with sync_playwright() as p:
     ctx, pg = open_page(b, mock(), extra='window.__rpcFailIf=f=>["my_contacts_table","my_requests"].includes(f);')
     wait_until(pg, "document.querySelector('.dt-body .couldnt')", 30000)
     check('the list couldn’t be read: says so, never that it’s empty', 'Couldn’t load this' in pg.locator('.dt-body').inner_text() and pg.locator('.ct-nobody,.dt-empty').count() == 0 and texts(pg, '.dt-chip')[:2] == ['All', 'Connected'], pg.locator('.dt').inner_text())
+    pg.set_viewport_size({'width': 1280 if PHONE else 390, 'height': 844}); pg.wait_for_timeout(300)
+    check('nor once the screen has been turned', pg.locator('.dt-body .couldnt').count() == 1 and pg.locator('.ct-nobody').count() == 0, pg.locator('.dt-body').inner_text()); pg.set_viewport_size({'width': W, 'height': 844 if PHONE else 832}); pg.wait_for_timeout(300)
     check('and that nothing’s been lost, in the search page’s box', all('Nothing’s been lost.' in x for x in texts(pg, '.searchbox')) and pg.locator('.searchbox').count() == 2, texts(pg, '.searchbox'))
     check('nor could the requests: the box says so', 'Couldn’t load this' in pg.locator('.waitbox').inner_text()); shot(pg, 'failed')
     pg.evaluate('window.__rpcFailIf=null')

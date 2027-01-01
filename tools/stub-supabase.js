@@ -540,6 +540,15 @@ const derived = {
     }
     return (S.tables.profiles || []).filter(p => p.id !== uid && !(S.heldMembers || []).includes(p.id) && (p.handle || '').toLowerCase() === s).map(p => Object.assign({}, p, { matched: 'handle' }));
   },
+  // New-look 111 part 1c: a whole email address. Each new one is written down first ('again'), then answered: S.byEmail[address],
+  // else someone whose "Find me by email" is on
+  member_by_email(a) {
+    const s = String(a.p_email || '').trim().toLowerCase(), uid = S.session && S.session.user.id, tries = S.emailTries = S.emailTries || [];
+    if (!tries.includes(s)) { tries.push(s); return { state: 'again' }; }
+    if (S.byEmail && S.byEmail[s]) return S.byEmail[s];
+    const id = foundByEmail(s), p = id && id !== uid && !(S.heldMembers || []).includes(id) && S.tables.profiles.find(x => x.id === id);
+    return p ? { state: 'found', person: { id: p.id, handle: p.handle, name: [p.first_name, p.last_name].filter(Boolean).join(' '), avatar_path: p.avatar_path || null } } : { state: 'nobody' };
+  },
   // Ticket 51: a work email waits in work_email_requests until its link is opened. S.workLimit makes the next
   // add or send answer 'limit'; work_email_confirm answers S.workConfirm (default: confirmed, the first waiting one).
   work_email_add(a) {
@@ -646,8 +655,11 @@ const derived = {
     const q = (a.p_q || '').toLowerCase().trim();
     // anything on their card, or written about them (own_contacts_search): the first word that isn't in the name says which field, and found_text its words
     const fold = x => String(x || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(), words = fold(q).split(/\s+/).filter(Boolean);
+    // a birthday you can see (my_contact_dates), as the page writes it in your language
+    const born = r => { const d = (Array.isArray(S.rpc.my_contact_dates) ? S.rpc.my_contact_dates : []).find(k => k.id === r.id && k.birth_day), at = (prof[uid] || {}).locale || 'en';
+      return r.kind === 'connected' && d ? new Intl.DateTimeFormat(at === 'en' ? 'en-GB' : at, { day: 'numeric', month: 'long' }).format(new Date(2024, d.birth_month - 1, d.birth_day)) : null; };
     const fieldsOf = r => { const pv = (r.kind === 'connected' && priv[r.id]) || {}, ch = pv.channels || {}, n = (T.contact_notes || []).find(k => k.owner === uid && k.contact === r.id) || {}, o = (T.offline_contacts || []).find(k => k.id === r.id) || {};
-      return [['handle', r.handle && '@' + r.handle], ['aka', r.aka], ['email', r.email], ['phone', r.phone], ['instagram', ch.instagram], ['telegram', ch.telegram], ['role', r.roles], ['business', r.business], ['city', r.city],
+      return [['handle', r.handle && '@' + r.handle], ['aka', r.aka], ['email', r.email], ['phone', r.phone], ['instagram', ch.instagram], ['telegram', ch.telegram], ['role', r.roles], ['business', r.business], ['city', r.city], ['birthday', born(r)],
         ['ext_id', n.ext_id || o.ext_id], ...r.lists.map(g => ['list', g.name]), ['met', n.how_met], ['note', n.note || o.notes]].filter(x => x[1]); };
     if (words.length) rows = rows.filter(r => words.every(w => fold(r.name).includes(w) || fieldsOf(r).some(x => fold(x[1]).includes(w)))).map(r => {
       const w = words.find(x => !fold(r.name).includes(x)), hit = w && fieldsOf(r).find(x => fold(x[1]).includes(w));
