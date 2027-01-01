@@ -218,6 +218,7 @@ board_tool_check.py
 part_check.py
 check_quick_check.py
 stub_known_check.py
+app_md_index_check.py
 ownsite_static_check.py
 policy_static_check.py
 seed_check.py

@@ -1,5 +1,117 @@
 > A description of the tables, not the source of truth: the migration files build them (20261201000001_baseline.sql holds everything from before the files began, including what the app_phase1 migrations below made).
 
+<!-- index: made by tools/app_md_index_check.py --write -->
+## Index of tables
+One line per table: the heading it is under, then the start of its entry, as the file has it. Find the entry with `grep -nF` on that start and read to the next line that starts `- ` or `## `; don't read the file whole. A table in the `private` schema is written `private.<name>`.
+- `activity_monthly`: A count for each member, each day (new-look 128 part 1, Dec 2026) › - `public.activity_monthly`
+- `board_bells`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - `board_bells`: a bell on
+- `board_favs`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - `board_bells`: a bell on
+- `board_invites`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - `boards` (public or private),
+- `board_members`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - `boards` (public or private),
+- `board_mentions`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - `board_posts` (kind rights,
+- `board_posts`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - `board_posts` (kind rights,
+- `board_replies`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - `board_posts` (kind rights,
+- `board_reports`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - `board_posts` (kind rights,
+- `board_requests`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - `boards` (public or private),
+- `board_tag_links`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - `boards` (public or private),
+- `board_tags`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - `boards` (public or private),
+- `board_useful`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - `board_posts` (kind rights,
+- `boards`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - `boards` (public or private),
+- `business_contacts`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - Business contacts and business
+- `business_follows`: Businesses and event log (Dec 2026) › - businesses (one level of
+- `business_imports`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - The directory, no spam
+- `business_inbox`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - `private.message_make(kind,
+- `business_members`: Businesses and event log (Dec 2026) › - businesses (one level of
+- `business_notes`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - Business contacts and business
+- `businesses`: Businesses and event log (Dec 2026) › - businesses (one level of
+- `cities`: Tables › - cities: the one list of
+- `connection_requests`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - The directory, no spam
+- `connections`: Tables › - connections: who's connected
+- `contact_notes`: Tables › - contact_notes: your own
+- `conversation_links`: Follows, conversations, search, recurring events (Dec 2026) › - conversations + conversation_links:
+- `conversations`: Follows, conversations, search, recurring events (Dec 2026) › - conversations + conversation_links:
+- `email_confirms`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - Invite emails (6 Dec 2026,
+- `email_consents`: Tables › - signups: the join list.
+- `event_handovers`: Deleting an account (ticket 28, Dec 2026) › - A business's events and
+- `event_invites`: Tables › - events: posted by members.
+- `event_organizers`: Businesses and event log (Dec 2026) › - Events belong to a business;
+- `event_series`: Follows, conversations, search, recurring events (Dec 2026) › - event_series makes each
+- `events`: Tables › - events: posted by members.
+- `first_links`: Tables › - first_links: the first
+- `guest_invites`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - Contacts › People and Lists
+- `hear_from`: Tables › - signups: the join list.
+- `industry_roles`: Tables › - What people do (new-look
+- `list_members`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - Lists: a member's or a
+- `list_optouts`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - Lists: a member's or a
+- `member_prefs`: Tables › - member_prefs: how a member
+- `member_roles`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - `member_roles`, `member_roles_log`:
+- `member_roles_log`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - `member_roles`, `member_roles_log`:
+- `met_at`: Businesses and event log (Dec 2026) › - Personal, private: my_log_events,
+- `my_log_events`: Businesses and event log (Dec 2026) › - Personal, private: my_log_events,
+- `notifications`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - `notifications`: a member's
+- `offline_contacts`: Businesses and event log (Dec 2026) › - Personal, private: my_log_events,
+- `person_follows`: Follows, conversations, search, recurring events (Dec 2026) › - person_follows: one-way
+- `private.account_delete_failures`: Deleting an account (ticket 28, Dec 2026) › - Failures are kept in `private.account_delete_failures`
+- `private.account_deletes_asked`: Tables › - **An account on hold**
+- `private.account_emails`: Tables › - **The app owner's reply
+- `private.account_holds`: Tables › - **An account on hold**
+- `private.admin_audit`: The admin log (new-look 126 part 2, 30 Dec 2026)
+- `private.admin_kind_can`: App admin: who may do what (new-look 126 part 1, 30 Dec 2026) › - An app admin is a row in
+- `private.admin_kinds`: App admin: who may do what (new-look 126 part 1, 30 Dec 2026) › - An app admin is a row in
+- `private.admins`: App admin: who may do what (new-look 126 part 1, 30 Dec 2026) › - An app admin is a row in
+- `private.adoption_settings`: A count for each member, each day (new-look 128 part 1, Dec 2026) › - `private.daily_count_days`:
+- `private.block_attempts`: Tables › - **A block between two members**
+- `private.business_follow_endings`: Tables › - private.business_follow_endings:
+- `private.business_handles`: Tables › - signup_doors: one row per
+- `private.connection_endings`: Tables › - private.connection_endings:
+- `private.connection_not_nows`: Tables › - connections: who's connected
+- `private.daily_count_days`: A count for each member, each day (new-look 128 part 1, Dec 2026) › - `private.daily_count_days`:
+- `private.daily_counts`: A count for each member, each day (new-look 128 part 1, Dec 2026) › - `private.daily_counts`:
+- `private.email_lookups`: Follows, conversations, search, recurring events (Dec 2026) › - One whole email address
+- `private.email_reporting`: Email tries and job answers (tickets 16 and 17, review fixes, Dec 2026) › - `email_reporting_on('emails'
+- `private.email_tries`: Email tries and job answers (tickets 16 and 17, review fixes, Dec 2026) › - `private.email_tries`:
+- `private.former_member_rules`: Tables › - profile_story (new-look
+- `private.job_calls`: Email tries and job answers (tickets 16 and 17, review fixes, Dec 2026) › - `private.call_edge(fn,
+- `private.job_latest`: Email tries and job answers (tickets 16 and 17, review fixes, Dec 2026) › - `private.call_edge(fn,
+- `private.job_problems`: Email tries and job answers (tickets 16 and 17, review fixes, Dec 2026) › - `private.call_edge(fn,
+- `private.join_form_settings`: Tables › - signups: the join list.
+- `private.kept_hold_reports`: Tables › - **A hold kept after the
+- `private.kept_hold_settings`: Tables › - **A hold kept after the
+- `private.kept_holds`: Tables › - **A hold kept after the
+- `private.member_city_adds`: Tables › - Other cities (new-look
+- `private.member_other_cities`: Tables › - Other cities (new-look
+- `private.member_other_roles`: Tables › - What people do (new-look
+- `private.member_plans`: Plans, part 1 (new-look 81, Dec 2026) › - `private.member_plans`:
+- `private.message_kinds`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - `notifications`: a member's
+- `private.person_blocks`: Tables › - **A block between two members**
+- `private.person_report_replies`: Tables › - **The app owner's reply
+- `private.person_reports`: Tables › - **A report one member makes
+- `private.plan_limits`: Plans, part 1 (new-look 81, Dec 2026) › - `private.plan_limits`:
+- `private.plans`: Plans, part 1 (new-look 81, Dec 2026) › - `private.plans`: five keys,
+- `private.real_start`: Sandbox members and businesses, part 1 (new-look 133, Dec 2026) › - `private.real_start`: the
+- `private.role_offers_answered`: Tables › - What people do (new-look
+- `private.sandbox_marks`: Sandbox members and businesses, part 1 (new-look 133, Dec 2026) › - `private.sandbox_marks`:
+- `private.search_text`: Follows, conversations, search, recurring events (Dec 2026) › - `search_v2(q, p_kind, p_filters,
+- `profile_private`: Tables › - profile_private: work email,
+- `profile_story`: Tables › - profile_story (new-look
+- `profiles`: Tables › - profiles: one per member.
+- `reminders_sent`: Follows, conversations, search, recurring events (Dec 2026) › - event_series makes each
+- `rsvps`: Tables › - rsvps: going / maybe /
+- `saved_contacts`: Tables › - connections: who's connected
+- `series_regulars`: Follows, conversations, search, recurring events (Dec 2026) › - series_regulars + edge
+- `signup_doors`: Tables › - signup_doors: one row per
+- `signups`: Tables › - signups: the join list.
+- `wire_audit`: The admin log (new-look 126 part 2, 30 Dec 2026) › - `private.admin_audit_add(action,
+- `wire_cover_reminders`: Email tries and job answers (tickets 16 and 17, review fixes, Dec 2026) › - The News wire's cover reminder
+- `wire_download_lists`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - Lists: a member's or a
+- `wire_promo_lists`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - Lists: a member's or a
+- `wire_promos`: Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026) › - Lists: a member's or a
+- `work_email_links`: Tables › - work_email_links (new-look
+- `work_email_requests`: Tables › - work_emails: a member's
+- `work_emails`: Tables › - work_emails: a member's
+- Made by a migration and not described below: `activity`, `business_inbox_notes`, `business_types`, `card_opens`, `card_shares`, `cards`, `contact_tags`, `email_blocks`, `email_links`, `feedback`, `feedback_tag_links`, `feedback_tags`, `former_contacts`, `guest_email_links`, `guest_email_stops`, `help_anon_reads`, `help_articles`, `help_missed_searches`, `introductions`, `lists`, `private.health_runs`, `private.retired_handles`, `team_invites`, `team_places_ended`, `visits`, `wire_audience_addresses`, `wire_business_settings`, `wire_claims`, `wire_covers`, `wire_disco_playlists`, `wire_events`, `wire_following_log`, `wire_images`, `wire_inbound`, `wire_issue_items`, `wire_notes`, `wire_prefs`, `wire_promo_tags`, `wire_reach`, `wire_reactions`, `wire_senders`, `wire_settings`, `wire_shares`, `wire_tag_values`, `work_email_messages`.
+<!-- index ends -->
+
 # Members app: what's in the database
 
 Applied to the "Familiar Strangers App" Supabase project as migrations
