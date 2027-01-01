@@ -6,33 +6,37 @@ opens only the tables a ticket names (working-notes 34). No browser, no network,
 
 The tables are the ones the migration files leave: made, and not dropped or renamed away since. A table's place is the entry of app.md that says
 most about it: an entry is a line starting `- ` at the left edge with the lines under it, or a heading's own lines. An
-entry that starts with the table's name wins; then one with a line under it that does; then the one that names it most
-often. A table no entry names is listed last, as not described. Ends 'errors: []'."""
+entry that starts with the table's name wins; then one with a line or a clause that starts with it and says what it
+is; then, for a name no sentence uses as a word, the one that names it most often. A table no entry does that for is
+listed last, as not described: a word like `activity` in backticks may be a column. Ends 'errors: []'."""
 import glob, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOC = os.path.join(ROOT, 'supabase', 'app.md')
 START, END = '<!-- index: made by tools/app_md_index_check.py --write -->', '<!-- index ends -->'
 HOW = ('## Index of tables\n'
-       'One line per table: the heading it is under, then the first words of its entry. Find an entry with '
-       '`grep -n` on those words and read to the next line that starts `- ` or `## `; don\'t read the file whole. '
-       'A table in the `private` schema is written `private.<name>`.\n')
+       'One line per table: the heading it is under, then the start of its entry, as the file has it. Find the entry '
+       'with `grep -nF` on that start and read to the next line that starts `- ` or `## `; don\'t read the file '
+       'whole. A table in the `private` schema is written `private.<name>`.\n')
 
 
 def tables():
     """The tables the migration files leave: made, and not dropped or renamed away by a later file."""
     out = set()
     full = lambda schema, name: name if schema in (None, 'public') else schema + '.' + name
+    name = r'(?:"?([a-z_0-9]+)"?\.)?"?([a-z_0-9]+)"?'
     for f in sorted(glob.glob(os.path.join(ROOT, 'supabase', 'migrations', '*.sql'))):
         sql = re.sub(r'--[^\n]*', '', open(f, encoding='utf-8').read())
-        for m in re.finditer(r'\b(create table|drop table|alter table)\s+(?:if (?:not )?exists\s+)?(?:only\s+)?(?:(public|private)\.)?([a-z_0-9]+)(?:\s+rename to\s+([a-z_0-9]+))?', sql, re.I):
-            verb, schema, name, to = m.group(1).lower(), m.group(2), m.group(3), m.group(4)
-            if verb == 'create table' and schema:
-                out.add(full(schema, name))
-            elif verb == 'drop table' or to:
-                out.discard(full(schema, name))
-                if to:
-                    out.add(full(schema, to))
+        for m in re.finditer(r'\b(create\s+(?:unlogged\s+)?table|drop\s+table|alter\s+table)\s+(?:if\s+(?:not\s+)?exists\s+)?(?:only\s+)?(' + name + r'(?:\s*,\s*' + name + r')*)(?:\s+rename\s+to\s+"?([a-z_0-9]+)"?)?', sql, re.I):
+            verb, to = ' '.join(m.group(1).lower().split()), m.group(7)
+            each = [full(x.group(1), x.group(2)) for x in re.finditer(name, m.group(2))]
+            if verb.startswith('create'):
+                out.add(each[0])
+            elif verb == 'drop table':
+                out.difference_update(each)
+            elif to:
+                out.discard(each[0])
+                out.add(full(each[0].split('.')[0] if '.' in each[0] else None, to))
         # a rename made in a loop: for x in … (values ('old', 'new'), …) v(o, n) … 'alter table public.%I rename to %I'
         if "alter table public.%I rename to %I" in sql:
             for block in re.findall(r"\(values (.*?)\) v\(o, n\)", sql, re.S):
@@ -52,7 +56,7 @@ def body(text):
 
 
 def entries(text):
-    """[(heading, first words or None, text)]"""
+    """[[heading, the entry's first line or None, its text]]"""
     out, head, cur = [], None, None
     for l in text.split('\n'):
         if l.startswith('#'):
@@ -60,42 +64,53 @@ def entries(text):
             cur = [head, None, '']
             out.append(cur)
         elif l.startswith('- '):
-            words = re.sub(r'[*`]', '', l[2:])
-            words = re.split(r'(?<=[a-z)])[:.] | \(', words)[0][:60].strip()
-            cur = [head, words, l + '\n']
+            cur = [head, l, l + '\n']
             out.append(cur)
         elif cur:
             cur[2] += l + '\n'
     return out
 
 
+def start(line, text):
+    """The shortest start of an entry's first line, cut at a space, that no other line of the file starts with."""
+    lines = text.split('\n')
+    for n in range(24, len(line) + 1):
+        if n < len(line) and line[n] != ' ':
+            continue
+        if sum(l.startswith(line[:n]) for l in lines) == 1:
+            return line[:n]
+    return line
+
+
 def place(table, ents):
+    """(heading, first line) of the entry that describes the table, or None: one that only names it in passing doesn't count."""
     bare = table.split('.')[-1]
     names = [table] if '.' in table else [table, 'public.' + table]
     alt = '(?:' + '|'.join(map(re.escape, names)) + ')'
     plain = '.' in table or '_' in table                    # a name no sentence uses as a word
     best, score = None, 0
-    for head, words, text in ents:
-        first = text.split('\n')[0]
-        s = 1000 if re.match(r'- (?:\*\*)?`?' + alt + r'`?[: ,(+]', first) else 0
-        s += 500 * len(re.findall(r'(?:^\s*- (?:\*\*)?|[.;] )`?' + alt + r'`?(?::| \()', text, re.M))
-        s += 3 * len(re.findall(r'`' + alt + r'(?:\.[a-z_]+)?`', text))
+    for head, first, text in ents:
+        s = 1000 if first and re.match(r'- (?:\*\*)?`?' + alt + r'`?[: ,(+]', first) else 0
+        # a line or a clause that starts with the name and says what it is: "- name: …", "; name (…)", ", name adds …"
+        s += 500 * len(re.findall(r'(?:^\s*- (?:\*\*)?|[.;,+] |^\s*)`?' + alt + r'`?(?::| \(| (?:adds|holds|keeps|is|has|records|lists|stores)\b)', text, re.M))
         if plain:
-            s += 2 * len(re.findall(r'(?<![\w.`])' + alt + r'(?![\w(`])', text))
+            s += 3 * len(re.findall(r'`' + alt + r'`', text)) + len(re.findall(r'`' + alt + r'\.[a-z_]+`', text))
+            s += 2 * len(re.findall(r'(?<![\w.`])' + alt + r'(?![\w(`.])', text))
         if '.' in table:
             s += len(re.findall(r'`' + re.escape(bare) + r'`', text))
         if s > score:
-            best, score = (head, words), s
+            best, score = (head, first), s
     return best
 
 
 def index(text):
-    ents = entries(body(text))
+    b = body(text)
+    ents = entries(b)
     lines, missing = [], []
     for t in tables():
         p = place(t, ents)
         if p:
-            lines.append(f'- `{t}`: {p[0]}' + (f', "{p[1]}"' if p[1] else ''))
+            lines.append(f'- `{t}`: {p[0]}' + (f' › {start(p[1], b)}' if p[1] else ''))
         else:
             missing.append(f'`{t}`')
     out = START + '\n' + HOW + '\n'.join(lines) + '\n'
@@ -113,6 +128,10 @@ def with_index(text):
 if __name__ == '__main__':
     text = open(DOC, encoding='utf-8').read()
     errors = []
+    if (text.count(START), text.count(END)) not in ((0, 0), (1, 1)):
+        print('FAIL supabase/app.md has %d index start lines and %d end lines; there is one of each, or none. Take the broken index out by hand, then --write' % (text.count(START), text.count(END)))
+        print('errors: [1]')
+        sys.exit(1)
     if '--write' in sys.argv:
         new = with_index(text)
         if body(new) != body(text):
