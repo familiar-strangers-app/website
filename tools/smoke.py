@@ -272,7 +272,6 @@ UNREAD_CALLS = {
     ('docs/app/admin.js', 'admin_feedback_set'): (1, 'setFb adds p_id to one change at a time (p_status or p_read)'),
     ('docs/app/app.js', 'wire_prefs_set'): (1, "the filters save sets p_types, p_genres or p_territories by name ('p_' + kind)"),
     ('docs/app/app.js', 'business_contacts_table'): (2, 'the bizcRead wrapper: its callers are read through bizcRead('),
-    ('docs/app/boards.js', 'notifications_seen'): (1, 'sends { p_all: true } or no arguments', ('p_all', '')),
     ('docs/app/boards.js', 'inviteToBoard'): (1, 'a list or picked people: one of two literals (p_board p_ids p_list p_as_moderator)'),
     ('docs/app/skipped.js', 'invite_people_to_event'): (1, 'the inviteToEvent wrapper: its callers are read through inviteToEvent('),
     ('docs/app/skipped.js', 'invite_to_event'): (1, 'the inviteToEvent wrapper: its callers are read through inviteToEvent('),
@@ -384,8 +383,10 @@ for fn in ('business_contacts_table', 'business_contact_remove', 'business_notes
            'connect_by_card'):   # new-look 120: only apps opened before a scan asked still call it, with these arguments
     calls.add((fn, None, False))
 calls.add(('connect_by_card', ('p_face', 'p_handle', 'p_tag', 'p_token'), False))
-# the inbox (new-look 106 part 1), by hand until its page calls it (part 2)
-for fn, names in (('inbox_page', 'p_before p_before_id p_for p_limit p_tab p_types'), ('inbox_count', ''), ('inbox_read', 'p_id'), ('inbox_done', 'p_id p_on'), ('inbox_welcome', '')):
+# the inbox (new-look 106): with p_for, which its page doesn't send yet, and the welcome, which nothing calls yet. Then the calls it took the
+# place of, which apps opened before it still make
+for fn, names in (('inbox_page', 'p_before p_before_id p_for p_limit p_tab p_types'), ('inbox_welcome', ''),
+                  ('my_notifications', 'lim p_all'), ('my_notification_count', 'p_all'), ('notifications_seen', 'p_all'), ('notifications_seen', '')):
     calls.add((fn, tuple(names.split()), False))
 
 # the join form: one insert into signups, signed out. Its code is in docs/join.js since review-fixes 37 (the page's policy
@@ -997,6 +998,23 @@ if exists (select 1 from public.find_member(q => 'zzsmoke.dov@example.test') f w
 update public.profiles set find_level = 'exact' where id = d;
 {as_('cl_c')}
 if not exists (select 1 from public.find_member(q => 'zzsmoke.dov@example.test')) then ok := ok + 1; else bad := bad || ' | find me by email, on: an email finds someone a stranger does not see in full'; end if;""")
+# new-look 111 part 1c: the whole address finds Dov on the middle choice while the switch is on, and with it off he is nobody.
+# Vic looks: Cal has blocked Dov by now
+step('someone by their whole email address', f"""{as_('cl_v')}
+j := jsonb_build_array(public.member_by_email(p_email => 'zzsmoke.dov@example.test'), public.member_by_email(p_email => 'zzsmoke.nobody@example.test'));
+if j = '[{{"state": "again"}}, {{"state": "again"}}]' then ok := ok + 1; else bad := bad || ' | by whole address, the first call: ' || coalesce(j::text, 'null'); end if;
+{BACK}
+update private.email_lookups set added_in = '3' where member = v;   -- as if that was an earlier call: this test is one transaction
+{as_('cl_v')}
+j := public.member_by_email(p_email => 'zzsmoke.dov@example.test');
+if j ->> 'state' = 'found' and j -> 'person' ->> 'id' = d::text and position('@' in j::text) = 0 then ok := ok + 1; else bad := bad || ' | by whole address, on: ' || coalesce(j::text, 'null'); end if;
+{BACK}
+update public.profiles set find_by_email = false where id = d;
+{as_('cl_v')}
+if public.member_by_email(p_email => 'zzsmoke.dov@example.test') = '{{"state": "nobody"}}' and public.member_by_email(p_email => 'zzsmoke.nobody@example.test') = '{{"state": "nobody"}}'
+then ok := ok + 1; else bad := bad || ' | by whole address, off: not nobody'; end if;""")
+cant('look someone up by address as a stranger', 'anon', "perform public.member_by_email(p_email => 'zzsmoke.dov@example.test');\nn := 1;")
+cant('read who looked up how many addresses', 'cl_c', "select count(*) into n from private.email_lookups;")
 add("  delete from public.guest_invites where event_id = ev_h and offline_id = tk;", "  update public.profiles set find_level = 'exact', find_by_email = false where id = d;")
 # ticket 46: the guest list belongs to the event, so Bea can delete her contact who is a guest, and the guest stays
 step('delete a contact on a guest list', f"""{as_('cl_b')}

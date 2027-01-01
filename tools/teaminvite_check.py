@@ -3,11 +3,11 @@
 #    insert; the person isn't on the team until they answer; the invite shows as "Waiting for <name> to answer" with
 #    Withdraw invite; someone who can't be invited, or is already invited, gets a plain line and nothing changes
 #  - Remove goes through team_remove, never a direct delete
-#  - Updates: invites still waiting are listed at the top (from my_team_invites, so one is reachable even when its note
-#    is older than the notes Updates loads), reading "<business> asked you to join its team as <role>", with Accept
-#    and Decline; Accept puts you on the team; Decline leaves everything as it was; the notes below are text only
+#  - the inbox: an invite reads "<business> asked you to join its team as <role>" and opens there with Accept and Decline while
+#    it waits (my_team_invites says), and is reachable even when its message is older than the first page; Accept puts you
+#    on the team; Decline leaves everything as it was
 #  - review: the daily cap has its own plain line; a failed read of the waiting invites (Team screen) or of my invites
-#    (Updates) says so with Try again, which works; "Leave the team" on the dashboard asks first, goes through
+#    (the inbox) says so with Try again, which works; "Leave the team" on the dashboard asks first, goes through
 #    team_leave and goes to the public page; its last admin gets a plain line and stays
 # FS_TEST_PORT=<port> python3 tools/teaminvite_check.py [width]
 from chrome import CHROME, BASE
@@ -115,49 +115,51 @@ with sync_playwright() as p:
           main.inner_text()[:400])
     ctx.close()
 
-    # 2. The member answers in Updates: waiting invites at the top, the notes below are text only
-    def note(i, inv, title=None, seen=False):
-        return {'id': i, 'kind': 'team_invite', 'created_at': '2026-12-11T09:00:00Z', 'seen': seen, 'business_id': BIZ, 'business': 'Northside Records',
+    # 2. The member answers in the inbox: the message opens there, with Accept and Decline while the invite waits
+    def note(i, inv, title=None, seen=False, at='2026-12-11T09:00:00Z'):
+        return {'id': i, 'kind': 'team_invite', 'created_at': at, 'seen': seen, 'business_id': BIZ, 'business': 'Northside Records',
                 'business_handle': 'northside', 'actor': 'Ada Lane', 'detail': {'invite': inv, 'title': title}}
     inv = [{'id': 'ti-1', 'business_id': BIZ, 'profile_id': 'u1', 'title': 'Booker', 'answer': None, 'created_at': '2026-12-11T09:00:00Z'},
            {'id': 'ti-2', 'business_id': BIZ, 'profile_id': 'u1', 'title': None, 'answer': 'withdrawn', 'created_at': '2026-12-10T09:00:00Z'}]
+    row = lambda pg, i: pg.locator(f'.msg[data-id="{i}"]')
+    pane = lambda pg: pg.locator('.msgpane')
     ctx, pg = open_page(b, mock(role=None, invites=inv, notes=[note(1, 'ti-1', 'Booker'), note(2, 'ti-2', None, True)]), '#/notes')
-    top = pg.locator('main .teaminvitelist li')
-    notes = pg.locator('main .notelist:not(.teaminvitelist) li')
-    check('the waiting invite is listed at the top, under "Team invites"', top.count() == 1 and 'team requests' in pg.locator('main .teaminvites h2').inner_text().lower()
-          and 'Northside Records asked you to join its team as Booker' in top.nth(0).inner_text(), pg.locator('main').inner_text()[:400])
-    check('the notes read plainly, with and without a role', 'asked you to join its team as Booker' in notes.nth(0).inner_text()
-          and 'Northside Records asked you to join its team' in notes.nth(1).inner_text(), notes.all_inner_texts())
-    check('Accept and Decline only on the waiting invite; the notes have no buttons', top.locator('button', has_text='Accept').count() == 1
-          and top.locator('button', has_text='Decline').count() == 1 and notes.locator('button').count() == 0, pg.locator('main').inner_text()[:400])
+    check('both messages are listed, and read plainly with and without a role', 'Northside Records asked you to join its team as Booker' in row(pg, 1).inner_text()
+          and row(pg, 2).locator('.msgline > span').first.inner_text() == 'Northside Records asked you to join its team', pg.locator('main').inner_text()[:400])
+    check('only the one that waits has a button', row(pg, 1).locator('.msgact').all_inner_texts() == ['See it'] and row(pg, 2).locator('.msgact').count() == 0, pg.locator('main').inner_text()[:400])
+    row(pg, 2).locator('.msgline').click(); pg.wait_for_timeout(300)
+    check('the other one, opened: no Accept, and it says why', pane(pg).locator('button', has_text='Accept').count() == 0 and 'This request is no longer open.' in pane(pg).inner_text(), pane(pg).inner_text())
+    if W < 900: pane(pg).locator('.backlink').click(); pg.wait_for_timeout(200)
+    row(pg, 1).locator('.msgact').click(); pg.wait_for_timeout(300)
+    check('Accept and Decline on the waiting invite', pane(pg).locator('button', has_text='Accept').count() == 1 and pane(pg).locator('button', has_text='Decline').count() == 1, pane(pg).inner_text())
     check('not on the team before answering', not any(m['profile_id'] == 'u1' for m in state(pg, 'tables.business_members')))
-    top.nth(0).locator('button', has_text='Accept').click(); pg.wait_for_timeout(1000)
+    pane(pg).locator('button', has_text='Accept').click(); pg.wait_for_timeout(1000)
     check('Accept: on the team, as team, with the role', any(m['profile_id'] == 'u1' and m['role'] == 'team' and m['title'] == 'Booker' for m in state(pg, 'tables.business_members'))
           and rpcs(pg, 'team_invite_answer') == [{'p_invite': 'ti-1', 'p_accept': True}], state(pg, 'tables.business_members'))
-    check('it says so, and the buttons go', "You're on the team at Northside Records" in top.nth(0).inner_text() and top.nth(0).locator('button').count() == 0, top.nth(0).inner_text())
-    check('no sideways scroll in Updates', nowide(pg))
+    check('it says so, and the buttons go', "You're on the team at Northside Records" in pane(pg).inner_text() and pane(pg).locator('button', has_text='Accept').count() == 0
+          and pane(pg).locator('button', has_text='Decline').count() == 0, pane(pg).inner_text())
+    check('no sideways scroll in the inbox', nowide(pg))
     ctx.close()
 
-    # an invite whose note is older than the notes Updates loads (no note at all here) is still reachable
-    ctx, pg = open_page(b, mock(role=None, invites=[dict(inv[0])], notes=[]), '#/notes')
-    top = pg.locator('main .teaminvitelist li')
-    check('an invite with no note loaded is still listed, with Accept and Decline', top.count() == 1 and top.locator('button', has_text='Decline').count() == 1,
+    # an invite whose message is older than the first page is at the top all the same
+    newer = [dict(note(100 + n, 'x'), kind='board_approved', board_id='bd1', board='Sync rights', created_at=f'2026-12-20T09:{n:02d}:00Z') for n in range(40)]
+    ctx, pg = open_page(b, mock(role=None, invites=[dict(inv[0])], notes=newer + [note(1, 'ti-1', 'Booker')]), '#/notes')
+    check('an invite older than the first page is listed, first', pg.locator('.msg').count() == 31 and pg.locator('.msg').first.get_attribute('data-id') == '1' and row(pg, 1).locator('.msgact').count() == 1,
           pg.locator('main').inner_text()[:300])
-    top.nth(0).locator('button', has_text='Decline').click(); pg.wait_for_timeout(1000)
+    row(pg, 1).locator('.msgact').click(); pg.wait_for_timeout(300); pane(pg).locator('button', has_text='Decline').click(); pg.wait_for_timeout(1000)
     check('Decline: kept as declined, not on the team', state(pg, 'teamInvites')[0]['answer'] == 'declined'
-          and not any(m['profile_id'] == 'u1' for m in state(pg, 'tables.business_members')) and 'Nothing changed' in top.nth(0).inner_text(), top.nth(0).inner_text())
+          and not any(m['profile_id'] == 'u1' for m in state(pg, 'tables.business_members')) and 'Nothing changed' in pane(pg).inner_text(), pane(pg).inner_text())
     ctx.close()
 
     # my invites can't be read: an error with Try again, never silently no buttons
     ctx, pg = open_page(b, mock(role=None, invites=[dict(inv[0])], notes=[note(1, 'ti-1', 'Booker')]), '#/notes', init="window.__rpcFailIf = n => n === 'my_team_invites';")
     pg.wait_for_timeout(1800)
-    fl = pg.locator('main .teaminvitesfailed')
-    check("Updates says it couldn't load the team invites, with Try again", fl.count() == 1 and "Couldn't load your team requests" in fl.inner_text()
-          and fl.get_attribute('role') == 'alert' and fl.locator('button', has_text='Try again').count() == 1, pg.locator('main').inner_text()[:300])
-    check('the notes still show', 'asked you to join its team as Booker' in pg.locator('main .notelist').first.inner_text())
+    fl = pg.locator('main .msgnote [role=alert]')
+    check("the inbox says it couldn't check the invites, with Try again", fl.count() == 1 and 'Couldn’t check which invites are still open.' in fl.inner_text()
+          and fl.locator('button', has_text='Try again').count() == 1, pg.locator('main').inner_text()[:300])
+    check('the messages still show', 'asked you to join its team as Booker' in row(pg, 1).inner_text())
     pg.evaluate('window.__rpcFailIf = null'); fl.locator('button', has_text='Try again').click(); pg.wait_for_timeout(1000)
-    check('Try again shows the invite with Accept', pg.locator('main .teaminvitesfailed').count() == 0
-          and pg.locator('main .teaminvitelist button', has_text='Accept').count() == 1, pg.locator('main').inner_text()[:300])
+    check('Try again shows the invite’s button', fl.count() == 0 and row(pg, 1).locator('.msgact').count() == 1, pg.locator('main').inner_text()[:300])
     ctx.close()
 
     # 3. Leave the team, from the dashboard: asks first, goes through team_leave, then the public page

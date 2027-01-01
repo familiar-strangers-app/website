@@ -146,6 +146,7 @@ LATER = {
     'contacts_filter': '20261231221523',
     'person_page': '20261231221552',
     'own_contacts_search': '20261231221629',
+    'exact_email_search': '20270101040447',
 }
 
 MIG = 'supabase/migrations'

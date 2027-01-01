@@ -102,6 +102,8 @@ hiddendetails_check.py 390
 hiddendetails_check.py 1280
 bizinbox_check.py 390
 bizinbox_check.py 1280
+inbox_check.py 390
+inbox_check.py 1280
 dashboard_check.py 390
 dashboard_check.py 1280
 teaminvite_check.py 390

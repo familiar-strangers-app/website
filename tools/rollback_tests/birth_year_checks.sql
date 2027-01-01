@@ -212,12 +212,13 @@
     end loop;
   exception when others then problems := problems || ('7 what Ben reads: ' || sqlerrm); end;
 
-  -- 8. every function that names the year is one of the two here, no function reads the whole row, and no view reads the
+  -- 8. every function that names the year is one of the three here, no function reads the whole row, and no view reads the
   --    table: a new one has to be looked at against the rule that the year is its owner's
   begin
     select string_agg(p.proname, ', ' order by p.proname) into got from pg_proc p
     where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and p.prosrc ~* '\mbirth_year\M';
-    if got = 'birth_date_lock, birthday_save' then ok := ok + 1; else problems := problems || ('8 functions naming the year: ' || coalesce(got, 'none')); end if;
+    if got in ('birth_date_lock, birthday_save', 'birth_date_lock, birthday_save, is_under_18') then   -- the last one says yes or no, to the database only (exact_email_search)
+      ok := ok + 1; else problems := problems || ('8 functions naming the year: ' || coalesce(got, 'none')); end if;
     select string_agg(distinct p.proname, ', ') into got from pg_proc p, regexp_matches(p.prosrc, '\mprofile_private\s+(?:as\s+)?(\w+)', 'gi') a(m)
     where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
       and p.prosrc ~* ('\m' || a.m[1] || '\.\*|\m(to_jsonb?|row_to_json|jsonb?_agg|row)\s*\(\s*' || a.m[1] || '\s*\)');

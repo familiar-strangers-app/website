@@ -546,6 +546,15 @@ const derived = {
     }
     return (S.tables.profiles || []).filter(p => p.id !== uid && !(S.heldMembers || []).includes(p.id) && (p.handle || '').toLowerCase() === s).map(p => Object.assign({}, p, { matched: 'handle' }));
   },
+  // New-look 111 part 1c: a whole email address. Each new one is written down first ('again'), then answered: S.byEmail[address],
+  // else someone whose "Find me by email" is on
+  member_by_email(a) {
+    const s = String(a.p_email || '').trim().toLowerCase(), uid = S.session && S.session.user.id, tries = S.emailTries = S.emailTries || [];
+    if (!tries.includes(s)) { tries.push(s); return { state: 'again' }; }
+    if (S.byEmail && S.byEmail[s]) return S.byEmail[s];
+    const id = foundByEmail(s), p = id && id !== uid && !(S.heldMembers || []).includes(id) && S.tables.profiles.find(x => x.id === id);
+    return p ? { state: 'found', person: { id: p.id, handle: p.handle, name: [p.first_name, p.last_name].filter(Boolean).join(' '), avatar_path: p.avatar_path || null } } : { state: 'nobody' };
+  },
   // Ticket 51: a work email waits in work_email_requests until its link is opened. S.workLimit makes the next
   // add or send answer 'limit'; work_email_confirm answers S.workConfirm (default: confirmed, the first waiting one).
   work_email_add(a) {
@@ -1487,6 +1496,7 @@ const derived = {
     if (!i) return { __error: { code: 'P0002', message: 'not found' } };
     if (i.answer) return { status: i.answer };
     i.answer = a.p_accept ? 'accepted' : 'declined';
+    inbox().forEach(m => { if (m.points && m.points.id === i.id) m.done = true; });   // message_settled
     if (a.p_accept) (S.tables.business_members = S.tables.business_members || []).push({ business_id: i.business_id, profile_id: uid, role: 'team', title: i.title });
     return { status: i.answer }; },
   team_remove(a) { if (bizRole(a.p_business) !== 'admin') return { __error: { code: '42501', message: 'not allowed' } };
@@ -1518,10 +1528,36 @@ const derived = {
     const mine = ms.find(m => m.business_id === a.p_business && m.profile_id === uid); if (!mine) return { status: 'not_on_team' };
     if (mine.role === 'admin' && !ms.some(m => m.business_id === a.p_business && m.role === 'admin' && m.profile_id !== uid)) return { status: 'last_admin' };
     T.business_members = ms.filter(m => m !== mine); clearTicks(a.p_business, uid); return { status: 'left' }; },
+  // The inbox (20261231211721_inbox_store.sql). S.inbox: the member's messages as inbox_page gives them, newest first, plus
+  // done_at's place in `done`. A test that has S.notes (or my_notifications) in the old shape gets them turned into messages.
+  inbox_page(a) { const tab = a.p_tab || 'priority', picked = (a.p_types || []).length ? a.p_types : INBOX_TYPES, before = m => !a.p_before || m.created_at < a.p_before || (m.created_at === a.p_before && m.id < a.p_before_id);
+    if (!['priority', 'everything', 'done'].includes(tab)) return { __error: { code: '22023', message: 'no such tab' } };
+    if (!picked.every(x => INBOX_TYPES.includes(x))) return { __error: { code: '22023', message: 'no such type' } };
+    if ((a.p_before == null) !== (a.p_before_id == null)) return { __error: { code: '22023', message: 'half a place to start from' } };
+    const all = inbox().filter(m => tab === 'done' ? m.done : !m.done && (tab === 'everything' || m.place === 'priority')).sort((x, y) => x.created_at < y.created_at ? 1 : x.created_at > y.created_at ? -1 : y.id - x.id);
+    const fit = all.filter(m => picked.includes(m.type)), rest = fit.filter(before), lim = Math.min(Math.max(a.p_limit || 30, 1), 100), rows = rest.slice(0, lim), end = rows[rows.length - 1];
+    return { rows, next: rest.length > lim ? { p_before: end.created_at, p_before_id: end.id } : null, total: fit.length, types: Object.fromEntries(INBOX_TYPES.map(x => [x, all.filter(m => m.type === x).length])), unread: inboxUnread() }; },
+  inbox_count() { return { unread: inboxUnread() }; },
+  inbox_read(a) { const m = inbox().find(x => x.id === a.p_id); if (m) m.read = true; return { found: !!m, unread: inboxUnread() }; },
+  inbox_done(a) { const m = inbox().find(x => x.id === a.p_id); if (m) m.done = a.p_on !== false; return { found: !!m, unread: inboxUnread() }; },
   my_notifications(a) { if (S.oldDb && 'p_all' in a) return noFn('my_notifications'); return (S.notes || []).filter(n => a.p_all || n.kind !== 'holiday_over').slice(0, a.lim || 40); },
   my_notification_count(a) { if (S.oldDb && 'p_all' in a) return noFn('my_notification_count'); return (S.notes || []).filter(n => !n.seen && (a.p_all || n.kind !== 'holiday_over')).length; },
   notifications_seen(a) { if (S.oldDb && 'p_all' in a) return noFn('notifications_seen'); (S.notes || []).forEach(n => { if (a.p_all || n.kind !== 'holiday_over') n.seen = true; }); return null; }
 };
+const INBOX_TYPES = ['mentions', 'events', 'boards', 'connections', 'wires', 'other'];
+const INBOX_KINDS = { team_invite: ['priority', 'other'], board_request: ['priority', 'boards'], board_report: ['priority', 'boards'], board_reply: ['priority', 'boards'], board_approved: ['priority', 'boards'],
+  wire_cover_due: ['priority', 'wires'], business_claim: ['priority', 'wires'], board_mention: ['everything', 'mentions'], business_mention: ['everything', 'mentions'], board_invite: ['everything', 'boards'],
+  board_answer: ['everything', 'boards'], holiday_over: ['everything', 'other'] };
+function inbox() {
+  if (S.inbox) return S.inbox;
+  return S.inbox = (S.notes || S.rpc.my_notifications || []).map(n => { const [place, type] = INBOX_KINDS[n.kind] || ['everything', 'other'], gone = /^gone_/.test(n.actor_handle || '');
+    return { id: n.id, kind: n.kind, type, place, created_at: n.created_at, read: !!n.seen, done: false, gone: false, count: n.count || 1, others: n.others || 0,
+      from: gone ? { former: true } : n.actor ? { former: false, name: n.actor, handle: n.actor_handle || null, avatar_path: null } : null,
+      business: n.business ? { id: n.business_id, name: n.business, handle: n.business_handle || null, logo_path: null } : null, event: null,
+      board: n.board_id ? { id: n.board_id, name: n.board } : null, post: n.post_id ? { id: n.post_id, title: n.post } : null, reply_id: n.reply_id || null,
+      points: n.kind === 'team_invite' && n.detail ? { kind: 'team_invite', id: n.detail.invite } : null, detail: n.detail || {} }; });
+}
+const inboxUnread = () => inbox().filter(m => m.place === 'priority' && !m.read && !m.done).length;
 // new-look 120: an ask lasts six weeks from the day it was made, and holds the next one that long after its asker took it back
 const againFrom = c => new Date((c.created_at ? Date.parse(c.created_at) : Date.now()) + 42 * 864e5).toISOString();
 const askLive = c => Date.parse(againFrom(c)) > Date.now();

@@ -1,36 +1,37 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap, initials, isHandle, dropSearches, lastSearches, keepSearch, dropSearch } from './lib.js?v=20270101160852';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20270101160852';
-import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270101160852';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20270101160852';
-import { iconsCard, iconsRow } from './icons.js?v=20270101160852';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate, sentenceGap } from './i18n.js?v=20270101160852';
-import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270101160852';
-import { placePicker } from './places.js?v=20270101160852';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20270101160852';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20270101160852';
-import { plainNote, refHref, KIND_CODE } from './notes.js?v=20270101160852';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270101160852';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270101160852';
-import { businessWireSection } from './wire_biz.js?v=20270101160852';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270101160852';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270101160852';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270101160852';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20270101160852';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270101160852';
-import { addPeopleButton } from './bizimport.js?v=20270101160852';
-import { noteDoor } from './doors.js?v=20270101160852';
-import { pubHeader, withNode, dayMonth, deletedOn, fullDay, dayParts, shortTime } from './pubhead.js?v=20270101160852';
-import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270101160852';
-import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE } from './roles.js?v=20270101160852';
-import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, detail as detailRow, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20270101160852';
-import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270101160852';
-import { watchAsks } from './asks.js?v=20270101160852';
-import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, partFailed, drawnSoon } from './person.js?v=20270101160852';
-import { initNotes, notesBlock, tagsRow, typedIn } from './contactnotes.js?v=20270101160852';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, initials, isHandle, dropSearches, lastSearches, keepSearch, dropSearch, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap, isAddress, channelLink } from './lib.js?v=20270101171601';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20270101171601';
+import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270101171601';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20270101171601';
+import { iconsCard, iconsRow } from './icons.js?v=20270101171601';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate, sentenceGap } from './i18n.js?v=20270101171601';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270101171601';
+import { placePicker } from './places.js?v=20270101171601';
+import { posterBlock, drawEvent, eventImageBlob, layoutFor, LAYOUTS, shortWhen, lookOf } from './poster.js?v=20270101171601';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20270101171601';
+import { refHref, KIND_CODE, plainNote } from './notes.js?v=20270101171601';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice, notesView } from './boards.js?v=20270101171601';
+import { initInbox, inboxView, inboxNumber, inboxAt, countInbox } from './inbox.js?v=20270101171601';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270101171601';
+import { businessWireSection } from './wire_biz.js?v=20270101171601';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270101171601';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270101171601';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270101171601';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20270101171601';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270101171601';
+import { addPeopleButton } from './bizimport.js?v=20270101171601';
+import { noteDoor } from './doors.js?v=20270101171601';
+import { pubHeader, withNode, dayMonth, shortTime, deletedOn, fullDay, dayParts } from './pubhead.js?v=20270101171601';
+import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270101171601';
+import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE, fitting } from './roles.js?v=20270101171601';
+import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold, detail as detailRow } from './scan.js?v=20270101171601';
+import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270101171601';
+import { watchAsks } from './asks.js?v=20270101171601';
+import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, partFailed, drawnSoon } from './person.js?v=20270101171601';
+import { initNotes, notesBlock, tagsRow, typedIn } from './contactnotes.js?v=20270101171601';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20270101160852';
+const STAMP = '20270101171601';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -41,7 +42,6 @@ let privLoaded = false;
 let isAdmin = false;  // admin, with the authenticator code entered (the database decides)
 const NOT_ADMIN = { listed: false, unlocked: false, staff: false, backoffice: false };
 let adm = NOT_ADMIN;   // admin_status(): on the list, code entered, staff, office account
-let unseenNotes = 0;   // in-app notes not yet seen, for the menu
 
 // Every profile column members may read (the QR token is kept secret)
 const PROFILE_COLS = 'id,handle,first_name,last_name,city,city_id,country_code,roles,role_id,company,linkedin,locale,auto_accept,searchable,find_level,find_by_email,aka,avatar_path,card_photo,pass_on,deleting_at,created_at,updated_at';
@@ -185,15 +185,23 @@ function sidebar() {
     ...(kind === 'admin' ? adminMenu() : kind === 'biz' ? bizMenu(openBiz()) : memberMenu()));
 }
 
+// What hasn't been read in the inbox's Priority, beside Inbox and as a dot on the phone's menu button (inbox.js counts)
+const inboxCount = () => inboxNumber() ? h('span', { class: 'navcount', text: String(inboxNumber()), 'aria-label': t('inbox.unread', { count: inboxNumber() }) }) : null;
+const menuDot = () => fbNotice || inboxNumber() ? h('span', { class: 'navdot', 'aria-hidden': 'true' }) : null;
+function inboxShown() {
+  const a = document.querySelector('#side a[href="#/notes"]'), b = document.querySelector('.mbar button.menu');
+  if (a) { a.querySelectorAll('.navcount').forEach(x => x.remove()); a.append(inboxCount() || ''); }
+  if (b) { b.querySelectorAll('.navdot').forEach(x => x.remove()); b.append(menuDot() || ''); }
+}
+
 // The member's own menu. One item is black: a business's page and the Businesses view light Businesses, every other page
 // about your contacts and lists lights Contacts.
 function memberMenu() {
   const [r, arg] = route();
   const section = r === 'contacts' && arg === 'businesses' ? 'businesses' : { b: 'businesses', lists: 'contacts', event: 'events', log: 'events', series: 'events', person: 'contacts', m: 'contacts', network: 'contacts', following: 'contacts', card: 'profile', post: 'boards', '': 'profile' }[r] || r;
   const item = (key, to, ic, extra) => navItem('#/' + to, key, ic, section === (to === 'contacts/businesses' ? 'businesses' : to), extra);
-  const count = unseenNotes ? h('span', { class: 'navcount', text: String(unseenNotes), 'aria-label': t('notes_page.unseen', { count: unseenNotes }) }) : null;
   return [navSearch(),
-    navNav(...navGroup('nav.g_you', item('nav.profile', 'profile', 'profile'), navBiz(), item('nav.notes', 'notes', 'bell', count)),
+    navNav(...navGroup('nav.g_you', item('nav.profile', 'profile', 'profile'), navBiz(), item('inbox.heading', 'notes', 'inbox', inboxCount())),
       ...navGroup('nav.g_network', item('nav.contacts', 'contacts', 'contacts'), item('nav.businesses', 'contacts/businesses', 'building')),
       ...navGroup('nav.g_whats_on', item('nav.events', 'events', 'events'), item('nav.boards', 'boards', 'boards'), item('nav.wire', 'wire', 'wire'))),
     h('div', { class: 'side-foot' }, navHelp(),
@@ -251,7 +259,7 @@ function adminMenu() {
 function phoneBar() {
   const kind = menuKind(), o = kind === 'biz' ? openBiz() : null;
   return h('div', { class: 'mbar' },
-    h('button', { class: 'menu', 'aria-label': t('nav.menu'), onclick: openDrawer }, icon('menu', 20), fbNotice || unseenNotes ? h('span', { class: 'navdot', 'aria-hidden': 'true' }) : null),
+    h('button', { class: 'menu', 'aria-label': t('nav.menu'), onclick: openDrawer }, icon('menu', 20), menuDot()),
     kind === 'admin' ? h('a', { href: '#/admin', class: 'mbar-label', i18n: 'nav.admin' })
       : o ? h('a', { href: '#/b/' + o.b.handle + '/manage', class: 'mbar-biz' }, navLogo(o.b, 'nav-logo'), h('strong', { text: o.b.name }))
       : h('a', { href: '#/profile', class: 'dymo small' }, t('app.title')),
@@ -3613,6 +3621,7 @@ async function listSettingsBlock() {
 // holds the words, the kind and the filters, so Back and a shared link still work. An old filter this page no longer has is dropped.
 const SEARCH_KINDS = ['people', 'notes', 'businesses', 'events', 'wires', 'boards', 'help'];   // in the drawn order
 const SEARCH_PICKS = { when: ['month', 'past'], linked: ['contact', 'offline'] }, SEARCH_SORTS = ['latest', 'name'];   // and any city
+const SEARCH_PAUSE = 900;   // a whole email address is looked up once nobody has typed for this long, on top of the box's own 250
 const SEARCH_FIRST = 5, SEARCH_MORE = 20;   // one kind picked: the rows drawn first, and each Show more
 const searchFold = s => [...String(s || '')].map(c => c.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase());   // no accents, capitals or full-width letters, as the database compares
 
@@ -3680,7 +3689,8 @@ function searchView(raw, kindArg, fArg) {
         [log ? h('span', { class: 'pill', i18n: 'search.only_you' }) : null, e.hosting ? h('span', { class: 'pill', i18n: 'events.hosting' }) : e.rsvp ? h('span', { class: 'pill', i18n: 'rsvp.' + e.rsvp }) : null].filter(Boolean)));
   };
   const row = {
-    people: p => { const work = [p.roles, p.company].filter(Boolean).join(' · ');
+    people: p => { if (p.byEmail) return link(memberHref(p), avatar(p), text(p.title, '@' + p.handle));   // never which address it was
+      const work = [p.roles, p.company].filter(Boolean).join(' · ');
       return withOpen(avatar(p), text(mark(p.title), mark(lineFor(p.title, [work, [work, p.city].filter(Boolean).join(' · '), p.sub, p.met && t('search.met_at', { place: p.met }), p.handle && '@' + p.handle])),
         p.blocked ? [blockedPill()] : null), p.kind === 'member' ? memberHref(p) : '#/person/' + p.id); },
     notes: c => { const names = (c.links || []).map(l => l.name).filter(Boolean).join(', '), said = snippet(c.body);
@@ -3695,6 +3705,8 @@ function searchView(raw, kindArg, fArg) {
   // ---- what is known: the last answer for these words, the rows of a picked kind, and the person a whole @handle names ----
   let seq = 0, phase = 'loading', ans = null, items = [], more = '', hand = null, sheetOpen = false;
   const asked = () => { const q = st.q.normalize('NFKC'); return isHandle(q) ? q : null; };   // the words are one @handle, and nothing else
+  const address = () => { const q = st.q.normalize('NFKC').toLowerCase(); return isAddress(q) ? q : null; };   // or one whole email address
+  const tried = new Map();   // what each address came to: none is asked about twice while the page is open, unless it failed
   // Not already among the rows. Someone you can't see in full has no city here, and nothing says how you're linked.
   const named = () => {
     const p = hand && hand.row, rows = !p ? [] : st.kind === 'people' ? items : ((ans && ans.results) || {}).people || [];
@@ -3741,6 +3753,8 @@ function searchView(raw, kindArg, fArg) {
     st.kind = k; sync(); run(); const chip = chips.querySelector(`[data-kind="${k}"]`); if (chip) chip.focus({ preventScroll: true }); window.scrollTo(0, 0); } });
   const head = (k, side) => h('div', { class: 'sechead' }, h('h2', { i18n: k === 'notes' ? 'search.h_notes' : 'search.k_' + k }), side);
   const nothing = () => {
+    // the same page whatever the reason: nobody has the address, or someone who doesn't come up for it
+    if (hand && hand.state === 'nobody') return h('div', { class: 'searchnone' }, h('p', { text: t('search.nobody', { q: st.q }) }), h('p', { class: 'why', i18n: 'search.nobody_body' }));
     const typedWords = words(), near = ((ans && ans.near) || []).filter(w => !typedWords.includes(searchFold(w).join('')));
     return h('div', { class: 'searchnone' }, h('p', { text: t('search.none', { q: st.q }) }),
       near.length ? [h('p', { class: 'mean', i18n: 'search.mean' }), h('div', { class: 'chiprow' }, near.map(w => h('button', { type: 'button', class: 'fchip', text: w, onclick: () => searchFor(w) })))] : null,
@@ -3772,8 +3786,9 @@ function searchView(raw, kindArg, fArg) {
   }
   function drawAll() {
     const atStart = !st.q && st.kind === 'all', any = SEARCH_KINDS.some(k => alone(k) > 0) || !!(hand && hand.row);
+    const only = !!(hand && hand.row && hand.email) && st.kind === 'all' && !picked().length && !SEARCH_KINDS.some(k => alone(k) > 0);   // drawn by itself: no chips, no number
     const waiting = phase === 'loading' || (phase === 'ready' && st.q && !any && hand && hand.state === 'asking');
-    const bar = !atStart && !!ans && (!st.q || any);   // the chips and the filter: once the words have found something
+    const bar = !atStart && !!ans && (!st.q || any) && !only;   // the chips and the filter: once the words have found something
     const canFilter = bar && (!!ans.found || st.kind !== 'all');
     const onChip = chips.contains(document.activeElement) && document.activeElement.dataset.kind, onPick = picks.contains(document.activeElement);
     chips.replaceChildren(...(!bar ? [] : ['all', ...SEARCH_KINDS].filter(k => k === 'all' || k === st.kind || (st.q ? alone(k) || found(k) : k in (ans.counts || {}))).map(k =>
@@ -3791,17 +3806,18 @@ function searchView(raw, kindArg, fArg) {
     if (onPick) filterBtn.focus({ preventScroll: true });
     drawCities(); fields.sort.value = st.sort; fields.when.value = st.f.when || ''; fields.linked.value = st.f.linked || '';
 
-    const lookup = hand && hand.state === 'failed' ? h('div', { class: 'searchempty', role: 'alert' }, h('p', { text: t('search.handle_failed', { handle: hand.q }) }), button('common.try_again', () => { lookUp(); draw(); })) : null;
+    const lookup = hand && hand.state === 'failed' ? h('div', { class: 'searchempty', role: 'alert' }, h('p', { text: t('search.handle_failed', { handle: hand.email ? st.q : hand.q }) }), button('common.try_again', () => { lookUp(true); draw(); }))
+      : hand && hand.state === 'limit' ? h('p', { class: 'searchlimit', i18n: 'search.email_limit' }) : null;
     if (atStart) return results.replaceChildren(...start().filter(Boolean));
     if (waiting) return results.replaceChildren(h('p', { class: 'hint searchnote', i18n: 'common.loading' }));
-    if (phase === 'failed') return results.replaceChildren(failure(() => { if (hand && hand.state === 'failed') lookUp(); run(); }));
-    if (st.q && !any) { if (!lookup) said.textContent = t('search.none', { q: st.q }); return results.replaceChildren(lookup || nothing()); }   // a handle that couldn't be looked up is never "nothing"
+    if (phase === 'failed') return results.replaceChildren(failure(() => { if (hand && hand.state === 'failed') lookUp(true); run(); }));
+    if (st.q && !any) { if (!lookup) said.textContent = t(hand && hand.state === 'nobody' ? 'search.nobody' : 'search.none', { q: st.q }); else if (hand.state === 'limit') said.textContent = lookup.textContent; return results.replaceChildren(lookup || nothing()); }   // a handle that couldn't be looked up is never "nothing"
     const p = named(), kinds = st.kind === 'all' ? SEARCH_KINDS : [st.kind];
     const rows = kinds.map(k => {
       const list = [...(k === 'people' && p ? [p] : []), ...(st.kind === 'all' ? (ans.results || {})[k] || [] : items)], shown = st.kind === 'all' ? list.slice(0, 3) : list;
       return shown.length ? h('section', {}, head(k, st.kind === 'all' && found(k) > shown.length ? seeAll(k, found(k)) : null), shown.map(row[k])) : null;
     }).filter(Boolean);
-    said.textContent = !rows.length && lost() ? t('search.none_filtered') : count.textContent;
+    said.textContent = !rows.length && lost() ? t('search.none_filtered') : only ? t('search.for', { what: numberOf('people', 1), q: st.q }) : count.textContent;
     const left = st.kind !== 'all' && items.length < found(st.kind) - (st.kind === 'people' && p ? 1 : 0);
     results.replaceChildren(lookup, ...(rows.length ? rows : [empty()]),
       more === 'failed' ? failure(() => run('more')) : left ? h('button', { type: 'button', class: 'btn ghost block more', i18n: more ? 'common.loading' : 'common.show_more', disabled: !!more, onclick: () => run('more') }) : null);
@@ -3826,9 +3842,10 @@ function searchView(raw, kindArg, fArg) {
     const next = how === 'more' && ok && results.querySelectorAll('.hitrow')[had + (named() ? 1 : 0)];   // Show more has gone: on to the first new row
     if (next) land(next.matches('a') ? next : next.querySelector('a'), results);
   }
-  // One person, by the whole of what was typed, asked beside the search. asked() says which words count: a whole @handle and
-  // nothing else today. Nothing else is sent, and only the row for that handle is used.
-  async function lookUp() {
+  // One person, by the whole of what was typed, asked beside the search: a whole @handle here, and only the row for that handle is
+  // used; a whole email address below. Nothing else is sent. now: they pressed Enter, or opened the page with the words in its address
+  async function lookUp(now) {
+    if (address()) return byAddress(address(), now);
     const q = asked(), it = hand = q ? { q, state: 'asking', row: null } : null;
     if (!q) return;
     const still = () => hand === it && mine() && nav.live();
@@ -3840,9 +3857,28 @@ function searchView(raw, kindArg, fArg) {
     if (p) it.row = { ...p, kind: 'member', title: [p.first_name, p.last_name].filter(Boolean).join(' '), sub: p.aka ? 'aka ' + p.aka : null, blocked: !!blocks && blocks.has(p.id) };
     draw();
   }
+  // Each new address is one of the day's tries, so one still being typed waits for a pause. A new one takes two calls: the first
+  // writes the try down and says "again", the second has the answer (supabase/app.md). "again" twice is no answer
+  async function byAddress(q, now) {
+    const it = hand = tried.get(q) || (hand && hand.q === q && hand.state === 'asking' && !now ? hand : { q, email: true, state: 'asking', row: null });
+    if (tried.has(q)) return;
+    if (!now) { await new Promise(r => setTimeout(r, SEARCH_PAUSE)); if (hand !== it || tried.has(q) || !mine() || !nav.live()) return; }
+    tried.set(q, it);
+    const still = () => mine() && nav.live(), ask = () => read(s => sb.rpc('member_by_email', { p_email: q }).abortSignal(s), null, still);
+    let r = await ask();
+    if (still() && r.state === 'answered' && r.data && r.data.state === 'again') r = await ask();
+    if (!still()) return;
+    const d = (r.state === 'answered' && r.data) || {}, p = d.state === 'found' && d.person;
+    if (r.error) console.error(r.error);
+    // a database from before the call: the ordinary page
+    it.state = p || (r.state === 'refused' && noSuchFn(r.error)) ? 'done' : ['nobody', 'limit'].includes(d.state) ? d.state : 'failed';
+    if (p) it.row = { ...p, kind: 'member', title: p.name, byEmail: true };
+    if (it.state === 'failed') tried.delete(q);
+    if (hand === it) draw();
+  }
   function typed(v, again) {
     if (v === st.q && !again) return;
-    st.q = v; ans = null; sync(); lookUp(); run();
+    st.q = v; ans = null; sync(); lookUp(again); run();
   }
   // Kept once they've typed, submitted or pressed the words. Ones that only came with the address may be somebody else's: a link,
   // or the page another member's sign-in ran out on.
@@ -3858,7 +3894,7 @@ function searchView(raw, kindArg, fArg) {
   sf.input.focus();
   sf.input.addEventListener('input', () => { theirs = true; });
   sf.input.addEventListener('blur', remember);
-  lookUp(); run();
+  lookUp(true); run();
 }
 
 // ---------- recurring events ----------
@@ -6654,7 +6690,7 @@ function businessTeamView(b, team, people, offices, handle) {
           if (ok) again(); } })] : null);
   }));
   // Ticket 12: nobody goes on the team without saying yes. The admin invites with a proposed role; the member answers in
-  // Updates. Invites still waiting are listed with Withdraw invite.
+  // the inbox. Invites still waiting are listed with Withdraw invite.
   const th = h('input', { placeholder: '@handle', maxlength: 31 }), tt = h('input', { maxlength: 120, placeholder: t('biz.title') });
   let adding = false;   // one invite at a time
   const said = { invited: ['team.invite_sent', 'ok'], waiting: ['team.invite_already', 'bad'], on_team: ['team.invite_on_team', 'bad'],
@@ -7606,6 +7642,7 @@ function toCardPage(x) { location.replace(cardPage(cardAt(decodeOr(x.h), x.k, x.
 // A link opened while signed out (an event, a person) opens again once you're in
 function rememberReturn() {
   if (/^#\/contacts\/blocked\/[0-9a-f-]{36}$/i.test(location.hash)) history.replaceState(null, '', '#/contacts/blocked');   // whom you've blocked isn't kept for whoever signs in next
+  if (/^#\/search\/./.test(location.hash)) history.replaceState(null, '', '#/search');   // nor is what was searched for: it may be somebody's email
   if (ownAddress()) { try { localStorage.setItem('fs_return', JSON.stringify({ to: location.hash, at: Date.now() })); } catch (e) {} }
 }
 // The way back, { to, at }, if there's one and it's no more than a week old
@@ -7620,24 +7657,9 @@ function goTo(to) {
   return location.hash !== was;
 }
 
-// The menu's count of unseen notes. Checked on each page, never blocking it; at most once every 30 seconds.
-let noteCheckedAt = 0;
-async function refreshNoteCount() {
-  if (Date.now() - noteCheckedAt < 30000) return;
-  noteCheckedAt = Date.now();
-  let { data, error } = await sb.rpc('my_notification_count', { p_all: true });   // p_all: holiday_over notes too
-  if (noSuchFn(error)) ({ data, error } = await sb.rpc('my_notification_count'));   // a database from before them
-  if (error || data === unseenNotes) return;
-  setNoteCount(data || 0);
-}
-function setNoteCount(n) {
-  unseenNotes = n;
-  const side = document.getElementById('side');
-  if (side) side.querySelectorAll('a[href="#/notes"] .navcount').forEach(x => x.remove());
-  const a = side && side.querySelector('a[href="#/notes"]');
-  if (a && n) a.append(h('span', { class: 'navcount', text: String(n), 'aria-label': t('notes_page.unseen', { count: n }) }));
-}
-initBoards({ here, fail, flash, me: () => me, isAdmin: () => isAdmin, noteCount: n => { noteCheckedAt = Date.now(); setNoteCount(n); } });
+initBoards({ here, fail, flash, me: () => me, isAdmin: () => isAdmin });
+initInbox({ here, flash, shown: inboxShown });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && me && !held && !closed) countInbox(true); });
 initWire({ here, fail, flash, me: () => me, newPromo: () => startButton('promo') });
 initWireSender({ here, fail, flash, me: () => me });
 initWireEditor({ here, fail, flash, me: () => me });
@@ -7704,7 +7726,7 @@ const ROUTES = [
   { path: 'boards/:id/:post?', view: p => boardView(p.id, p.post) },
   { path: 'boards', view: () => boardsView() },
   { path: 'post/:id/:reply?', view: p => boardPostView(p.id, p.reply) },
-  { path: 'notes', view: () => notesView() },
+  { path: 'notes/:id?', view: p => inboxView(p.id) },
   { path: 'wire/edit/:a?/:b?', view: p => wireEditView(p.a, p.b) },
   { path: 'wire/claim/:a?/:b?', view: p => wireClaimView(p.a, p.b) },
   { path: 'wire/p/:a?/:b?/:c?', view: p => wirePromoView(p.a, p.b, p.c) },
@@ -7790,11 +7812,11 @@ const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions
   rpc: askFirst(adminAwake, rpcTwice) };
 function rpcWithin(fn, args, signal) { return sb.rpc(fn, args).abortSignal(signal); }   // for db.js's read and sendSame, which end a slow try
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20270101160852'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20270101171601'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20270101160852'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20270101171601'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
-  areports: { load: () => import('./areports.js?v=20270101160852'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
+  areports: { load: () => import('./areports.js?v=20270101171601'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
     here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {
@@ -7864,7 +7886,7 @@ async function render() {
     if (adm.backoffice && Date.now() - reportsAt > 30000) readOpenReports();
   }
   track('view', r === 'event' || r === 'b' ? arg : null);   // event and business pages say which; member pages never do
-  if (me) refreshNoteCount();
+  if (me) countInbox();
   if (me && !adm.backoffice && (myBiz === null || Date.now() - myBizAt > 60000)) refreshMyBiz();   // My businesses in the menu, never blocking the page
   if (!(r === 'contacts' && arg === 'businesses')) dropDetour();   // left the make-a-business form: the way back to a new event or promo goes (ticket 11)
   return nav.run(() => hit ? row.view(hit.p) : notFoundView());
@@ -7913,6 +7935,7 @@ async function render() {
   let lastHash = location.hash;
   window.addEventListener('hashchange', e => {
     if (e.oldURL && !navNow.base) navNow.at = new URL(e.oldURL).hash || '#/profile';   // a page can have changed its own address
+    if (!navNow.base && inboxAt(location.hash)) { lastHash = location.hash; return; }   // a message opened or closed, the inbox still there
     const stays = !!beneath();   // a card opening over this page, or closing: nothing is left, so nothing is asked
     if (!stays && unsaved() && !confirm(t('edit.leave'))) { history.replaceState(null, '', lastHash || '#/'); return; }
     const leftCard = lastHash.startsWith('#/scan/');   // no profile yet: from the card to the profile form, and back

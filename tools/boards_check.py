@@ -29,7 +29,7 @@ def mock(mod=True, admin=False, **kw):
     m = {'session':{'user':{'id':'u1','email':'tim@example.com'}},
          'tables':{'profiles':[me], 'profile_private':[{'id':'u1','channels':{},'card_shows':{},'business_lists':True,'board_digest':True}],
                    'businesses':[], 'business_members':[], 'events':[], 'connections':[], 'rsvps':[]},
-         'rpc':{'am_i_admin':admin,'my_signup':None,'my_notification_count':3,
+         'rpc':{'am_i_admin':admin,'my_signup':None,
                 'my_boards':{'mine':[{'id':BD,'slug':'sync-rights-abc123','name':'Sync rights','description':'Who controls what','role':'moderator' if mod else 'member','members':12,'new':2,'visibility':'private','tags':[{'id':'t1','name':'Sync'}],
                                       'latest':{'id':P1,'title':'Who has the publishing on Marea?','answered':True}}],
                              'others':[{'id':BD2,'slug':'briefs-x','name':'Briefs','description':'Live briefs','members':5,'requested':False,'visibility':'public','tags':[{'id':'t2','name':'Briefs'}]},
@@ -87,8 +87,8 @@ with sync_playwright() as p:
     c, pg = ctx_for(mock())
     pg.goto(url + 'boards'); pg.wait_for_timeout(1300)
     txt = pg.locator('main').inner_text()
-    check('menu has Boards and Notes for you', pg.locator('.side-nav a[href="#/boards"]').count() == 1 and pg.locator('.side-nav a[href="#/notes"]').count() == 1)
-    check('menu shows the unseen notes count', pg.locator('.side-nav a[href="#/notes"] .navcount').inner_text() == '3' if pg.locator('.side-nav a[href="#/notes"] .navcount').count() else False)
+    check('menu has Boards and Inbox', pg.locator('.side-nav a[href="#/boards"]').count() == 1 and pg.locator('.side-nav a[href="#/notes"]').count() == 1)
+    check('menu shows how many are unread in Priority', pg.locator('.side-nav a[href="#/notes"] .navcount').inner_text() == '1' if pg.locator('.side-nav a[href="#/notes"] .navcount').count() else False)
     check('lists your board with new posts and the latest', 'Sync rights' in txt and '2 new' in txt and 'Latest: Who has the publishing on Marea?' in txt, txt[:500])
     check('a moderator can create a board', pg.locator('a[href="#/boards/new"]').count() == 1)
     check('page fits the screen', not wide(pg))
@@ -233,13 +233,16 @@ with sync_playwright() as p:
         check(f'Moderator tools is in the menu ({waiting} waiting)', pg.locator('.actions a[role=menuitem][href="#/boards/' + BD + '/mod"]', has_text='Moderator tools').count() == 1)
         c.close()
 
-    # 6. notes for you: listed, linked, marked seen and the count cleared
+    # 6. the inbox: listed, linked, and only the one that's opened is marked (inbox_check.py has the rest)
     c, pg = ctx_for(mock())
     pg.goto(url + 'notes'); pg.wait_for_timeout(1300)
+    pg.locator('.msgtabs [data-tab=everything]').click(); pg.wait_for_timeout(400)
     txt = pg.locator('main').inner_text()
-    check('notes say what happened', 'Ana Ruiz mentioned you in “Who has the publishing on Marea?”' in txt and 'Cat Lee asked to join Sync rights' in txt, txt[:400])
-    check('a mention links to the thread, a request to the moderator page', pg.locator('.notelist a[href="#/post/' + P1 + '"]').count() == 1 and pg.locator('.notelist a[href="#/boards/' + BD + '/mod"]').count() == 1)
-    check('opening notes marks them seen and clears the count', len(rpcs(pg, 'notifications_seen')) == 1 and pg.locator('.side-nav a[href="#/notes"] .navcount').count() == 0)
+    check('messages say what happened', 'Ana Ruiz mentioned you in “Who has the publishing on Marea?”' in txt and 'Cat Lee asked to join Sync rights' in txt, txt[:400])
+    check('a mention links to the thread, a request to the moderator page', pg.locator('[data-kind=board_mention] a.msgline[href="#/post/' + P1 + '"]').count() == 1 and pg.locator('.msg a[href="#/boards/' + BD + '/mod"]').count() == 1)
+    check('opening the inbox marks nothing', rpcs(pg, 'inbox_read') == [] and pg.locator('.side-nav a[href="#/notes"] .navcount').inner_text() == '1')
+    pg.locator('[data-kind=board_reply] .msgline').click(); pg.wait_for_timeout(700)
+    check('opening one marks it and clears the count', rpcs(pg, 'inbox_read') == [{'p_id': 3}] and pg.locator('.side-nav a[href="#/notes"] .navcount').count() == 0)
     c.close()
 
     # 7. admin roles: Tim only
@@ -340,7 +343,7 @@ with sync_playwright() as p:
     check('un-save from the library', rpcs(pg, 'board_fav')[-1] == {'p_post': P1, 'p_reply': R1, 'p_on': False}, rpcs(pg, 'board_fav'))
     check('library fits the screen', not wide(pg))
     pg.goto(url + 'notes'); pg.wait_for_timeout(1200)
-    check('busy threads fold into one note', 'Ben Ortiz and 2 others replied to “Who has the publishing on Marea?”' in pg.locator('main').inner_text(), pg.locator('main').inner_text()[:300])
+    check('busy threads fold into one message', 'Ben Ortiz and 2 others replied to “Who has the publishing on Marea?”' in pg.locator('main').inner_text(), pg.locator('main').inner_text()[:300])
     c.close()
 
     # dec-design 01: plurals read right at 1. The singular follows the number of others, never the reply count.

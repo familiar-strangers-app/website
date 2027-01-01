@@ -2,7 +2,7 @@
 #  - the cover page lists last week's promos, the automatic pick pre-chosen; sort chips; Find another promo
 #  - Set as cover sends the week, the promo and the optional line; past covers say who picked them
 #  - Everything leads with this week's cover and its line, and doesn't show it twice
-#  - Updates links a cover reminder to the cover page
+#  - The inbox links a cover reminder to the cover page
 #  - Weekly issue switch in the holding pen (off by default); the cover page says when it's off
 #  - Taste makers: 30 / 90 days, Not tagged yet first, a member's detail with role chips that save at once
 # python3 tools/wirecover_check.py [width]
@@ -126,12 +126,12 @@ with sync_playwright() as p:
     check('everything: older page doesn’t ask for the cover', rpcs(pg, 'wire_cover_now') == [] and pg.locator('.wirecoverline').count() == 0)
     errs.extend(pe); ctx.close()
 
-    # Updates: a cover reminder opens the cover page
+    # The inbox: a cover reminder opens the cover page
     mu = copy.deepcopy(m)
     mu['rpc']['my_notifications'] = [{'id': 9, 'kind': 'wire_cover_due', 'created_at': '2026-12-05T21:00:00+00:00', 'seen': False, 'count': 1, 'others': 0}]
     ctx, pg, pe = open_page(b, mu, '#/notes')
     pg.wait_for_timeout(500)
-    check('updates: cover reminder links to the cover page', pg.locator('main a[href="#/admin/wire/cover"]').count() == 1 and 'Pick Monday’s cover' in pg.locator('main').inner_text(), pg.locator('main').inner_text()[:300])
+    check('inbox: cover reminder links to the cover page, from its line and its button', pg.locator('main .msg a[href="#/admin/wire/cover"]').count() == 2 and 'Pick Monday’s cover' in pg.locator('main').inner_text(), pg.locator('main').inner_text()[:300])
     errs.extend(pe); ctx.close()
 
     # Taste makers

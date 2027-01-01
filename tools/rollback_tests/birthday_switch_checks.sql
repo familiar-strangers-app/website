@@ -189,10 +189,11 @@
     select string_agg(distinct w.ev_class::regclass::text, ', ') into got from pg_depend d join pg_rewrite w on w.oid = d.objid
     where d.classid = 'pg_rewrite'::regclass and d.refobjid = 'public.profile_private'::regclass;
     if got is null then ok := ok + 1; else problems := problems || ('6 views reading it: ' || got); end if;
-    -- and only my_contact_dates gives a birthday (new-look 121's save and lock name one and give none: birth_year_checks.sql)
+    -- and only my_contact_dates gives a birthday (new-look 121's save and lock name one and give none: birth_year_checks.sql;
+    -- new-look 111's is_under_18 says yes or no, and own_hay reads my_contact_dates: exact_email_search_checks.sql)
     select string_agg(p.proname, ', ' order by p.proname) into got from pg_proc p
     where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and p.prosrc ~* '\mbirth_(day|month)\M'
-      and p.proname not in ('birthday_save', 'birth_date_lock');
+      and p.proname not in ('birthday_save', 'birth_date_lock', 'is_under_18', 'own_hay');
     if got = 'my_contact_dates' then ok := ok + 1; else problems := problems || ('6 functions naming a birthday: ' || coalesce(got, 'none')); end if;
   exception when others then problems := problems || ('6 who reads it: ' || sqlerrm); end;
 
