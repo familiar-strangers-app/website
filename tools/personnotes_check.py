@@ -151,7 +151,7 @@ with sync_playwright() as p:
         check(f'{what}: the next press ends with one note, pinned', stored(pg).count('Plays bass') == 1 and 'Plays bass' in notes(pg)[0] and 'Pinned' in notes(pg)[0], (stored(pg), notes(pg))); c.close()
     c, pg = opened(); typed(pg, 'Plays bass'); js(pg, 'window.__upsertFail = { conversation_links: true }'); save(pg); btn(pg, 'Cancel', FORM).click(); go(pg, 600); check('Cancel after only half of it saved asks too', lost(pg).count() == 1 and pg.locator(FORM).count() == 1); lost(pg).locator('.btn.danger').click() if lost(pg).count() else None; go(pg); check('cancelled after only half of it saved: nothing is left behind', 'Plays bass' not in stored(pg) and len(notes(pg)) == 3, stored(pg)); c.close()
     c, pg = opened(init='window.__lost = { conversations: 1 };'); typed(pg, 'Plays bass'); save(pg); check('saved, but no answer came: it’s found, and there’s one', stored(pg).count('Plays bass') == 1 and any('Plays bass' in x for x in notes(pg)) and pg.locator(FORM).count() == 0, notes(pg)); c.close()
-    c, pg = opened(); typed(pg, 'Plays bass'); js(pg, 'window.__lost = { conversations: 1 }; window.__readFail = { conversations: 3 }'); save(pg); js(pg, 'window.__readFail = {}'); drop(pg); check('no answer, then thrown away: nothing is left behind', 'Plays bass' not in stored(pg) and len(notes(pg)) == 3, stored(pg)); c.close()
+    c, pg = opened(); typed(pg, 'Plays bass'); js(pg, 'window.__lost = { conversations: 1 }; window.__readFail = { conversations: 3 }'); save(pg); js(pg, 'window.__readFail = {}'); drop(pg); check('no answer, then thrown away: on nobody’s page, and nothing is deleted without its id', len(notes(pg)) == 3 and not writes(pg, 'conversations', 'delete'), notes(pg)); c.close()
     # the same words about someone else, today, aren't it
     x = full(); x['tables']['conversations'].append(note(uid(0xd1), 'Plays bass', TODAY)); x['tables']['conversation_links'].append(to(uid(0xd1), 'member', JO)); c, pg = opened(x); typed(pg, 'Plays bass'); js(pg, 'window.__refuse = {}; window.__failNext = 1'); save(pg)
     check('the same words in a note about someone else aren’t taken for it', 'didn’t save' in text(pg, FORM) and linked(pg, uid(0xd1)) == ['member:' + JO], linked(pg, uid(0xd1))); save(pg); check('and the next press saves it', stored(pg).count('Plays bass') == 2 and len(notes(pg)) == 4, notes(pg)); c.close()
@@ -175,34 +175,55 @@ with sync_playwright() as p:
         js(pg, "(() => { const e = document.querySelector('.convform .editor'), a = Object.assign(document.createElement('a'), { className: 'mention', contentEditable: 'false', textContent: '@Olga Reed' }); Object.assign(a.dataset, { ref: 'm:%s', name: 'Olga Reed', trigger: '@' }); e.append(a); e.dispatchEvent(new Event('input', { bubbles: true })); })()" % JO)
     # a note's links go with it, as the database has it
     rows = lambda pg: js(pg, "JSON.stringify([window.__MOCK.tables.conversations.map(c => [c.id, c.body]).sort(), window.__MOCK.tables.conversation_links.filter(l => window.__MOCK.tables.conversations.some(c => c.id === l.conversation_id)).map(l => [l.conversation_id, l.kind, l.target, !!l.pinned_at]).sort()])")
-    def halves(what, off, tick=False):
-        def run():
-            c, pg = opened(); had = rows(pg); menu(pg, 'Said hello', 'Edit'); endtype(pg, ' More.'); name(pg); pg.locator('.pintick input').check() if tick else None
-            js(pg, off); half(pg); js(pg, MEND); drop(pg); check(f'an older note, {what} not saved, then thrown away: everything is as it was', rows(pg) == had and any(x.endswith('Said hello.') for x in notes(pg)) and pg.locator(FORM).count() == 0, (rows(pg), notes(pg))); c.close()
-        part('an older note thrown away: ' + what, run)
+    gone = lambda pg: [w['r'] for w in js(pg, 'window.__writes || []') if w['op'] == 'delete' and w['table'] == 'conversations']
+    sent = lambda pg: js(pg, '(window.__writes || []).length') + len(calls(pg, 'note_pin'))
+    def halves(what, off, tick=False):   # the words are in, and a later step isn't
+        def begin():
+            c, pg = opened(); menu(pg, 'Said hello', 'Edit'); endtype(pg, ' More.'); name(pg); pg.locator('.pintick input').check() if tick else None
+            js(pg, off); half(pg); js(pg, MEND); return c, pg, sent(pg)
+        is_new = lambda pg: any('Said hello. More.' in x and 'Pinned' not in x for x in notes(pg)) and any('Said hello. More.' in x for x in stored(pg)) and len(notes(pg)) == 3
+        def cancel():
+            c, pg, n = begin(); btn(pg, 'Cancel', FORM).click(); go(pg, 600)
+            check(f'an older note, {what} not saved, then Cancel: no question, and it shows the words that are stored', lost(pg).count() == 0 and pg.locator(FORM).count() == 0 and is_new(pg), (text(pg, 'body')[-300:], notes(pg))); check(f'{what}: and nothing is written for it', sent(pg) == n and not gone(pg), sent(pg) - n); c.close()
+        part('Cancel: ' + what, cancel)
+        def more():
+            c, pg, n = begin(); endtype(pg, ' Even more.'); drop(pg)
+            check(f'{what} not saved, and more typed since, thrown away: only that goes', is_new(pg) and 'Even more' not in str(notes(pg)) + str(stored(pg)) and sent(pg) == n, (notes(pg), sent(pg) - n)); c.close()
+            c, pg, n = begin(); endtype(pg, ' Even more.'); btn(pg, 'Cancel', FORM).click(); go(pg, 600); check(f'{what}: and that was asked about', lost(pg).count() == 1); c.close()
+        part('more typed since: ' + what, more)
+        def leave():
+            c, pg, n = begin(); js(pg, "location.hash = '#/contacts'"); go(pg, 1500); check(f'{what} not saved, then the page left: no question, and nothing is written after', not asked and '/contacts' in pg.url and sent(pg) == n, (asked, sent(pg) - n))
+            js(pg, "location.hash = '#/m/ted/notes'"); go(pg, 1200); check(f'{what}: and back again, the words that are stored', is_new(pg), notes(pg)); c.close()
+        part('left: ' + what, leave)
     halves('what it points at', LINKS); halves('the pin', "window.__rpcFailIf = n => n === 'note_pin'", True)
     def putback():
         c, pg = opened(); had = rows(pg); menu(pg, 'Said hello', 'Edit'); endtype(pg, 'X'); name(pg); js(pg, LINKS); half(pg); js(pg, MEND); pg.locator(ED).click(); pg.keyboard.press('ControlOrMeta+a'); pg.keyboard.type('Said hello.'); save(pg)
-        check('half saved, the old words put back and Save: the old words are what’s stored', rows(pg) == had and pg.locator(FORM).count() == 0, rows(pg)); c.close()
-    part('the old words put back', putback)
-    def nowhere():
-        c, pg = opened(); had = rows(pg); menu(pg, 'Said hello', 'Edit'); endtype(pg, ' More.'); name(pg); js(pg, LINKS); half(pg); js(pg, 'window.__tableFail = { conversations: true }'); drop(pg); go(pg, 400)
-        check('it can’t be put back: said, and the form stays', box(pg, FORM) == KEPT('Cancel') and 'More.' in text(pg, ED), text(pg, '.pnotes')); js(pg, MEND); drop(pg); check('and Cancel again puts it back', rows(pg) == had and pg.locator(FORM).count() == 0, rows(pg)); c.close()
-    part('it can’t be put back', nowhere)
-    def unlinked():   # a name taken out, and pinned for that person too; the next one can't be taken out
-        x = full(); [l for l in x['tables']['conversation_links'] if l['conversation_id'] == N2 and l['target'] == FRIEDA][0]['pinned_at'] = '2026-12-20T00:00:00+00:00'
-        c, pg = opened(x); had = rows(pg); menu(pg, 'small', 'Edit'); js(pg, "document.querySelectorAll('.convform .editor a.mention').forEach(x => x.remove())"); endtype(pg, ' Bye.'); js(pg, 'window.__hold = { conversation_links: 1 }'); btn(pg, 'Save', FORM).click(); go(pg, 300)
-        js(pg, "window.__release('conversation_links'); window.__hold = { conversation_links: 1 }"); go(pg, 300); js(pg, "window.__tableFail = { conversation_links: true }; window.__release('conversation_links')"); go(pg, 700)
-        check('(one link has gone, and the other can’t be)', box(pg, FORM) == KEPT('Save') and rows(pg) != had and len(linked(pg, N2)) == 2, (box(pg, FORM), linked(pg, N2))); js(pg, MEND); drop(pg); check('thrown away: what it pointed at is back, pinned where it was', rows(pg) == had, rows(pg)); c.close()
-    part('links taken out are put back', unlinked)
+        check('half saved, the old words typed back and Save: the old words are what’s stored', rows(pg) == had and pg.locator(FORM).count() == 0, rows(pg)); c.close()
+    part('the old words typed back', putback)
+    def newer():   # slow tries, so that any write still going would land after the newer words
+        c, pg = opened(); menu(pg, 'Said hello', 'Edit'); endtype(pg, ' More.'); name(pg); js(pg, LINKS); half(pg); js(pg, MEND); js(pg, "import([...performance.getEntriesByType('resource')].map(x => x.name).find(x => x.includes('/db.js'))).then(m => { m.timing.pauseMs = 3000; })"); go(pg, 200)
+        js(pg, "window.__tableFail = { conversations: 1 }; location.hash = '#/contacts'"); go(pg, 700); js(pg, MEND); js(pg, "location.hash = '#/m/ted/notes'"); go(pg, 1200); menu(pg, 'Said hello', 'Edit'); pg.locator(ED).click(); pg.keyboard.press('ControlOrMeta+a'); pg.keyboard.type('Said hello. Newer.'); save(pg); go(pg, 3500)
+        check('left half saved, then changed again: the newer words are never written over', [x for x in stored(pg) if 'Said hello' in x] == ['Said hello. Newer.'] and any('Newer.' in x for x in notes(pg)), (stored(pg), notes(pg))); c.close()
+    part('newer words', newer)
+    def saving():   # the words' answer comes after the page was left
+        c, pg = opened(); menu(pg, 'Said hello', 'Edit'); endtype(pg, ' More.'); name(pg); js(pg, 'window.__hold = { conversation_links: 1 }'); btn(pg, 'Save', FORM).click(); go(pg, 300); js(pg, "location.hash = '#/contacts'"); go(pg, 300); n = sent(pg); js(pg, "window.__release('conversation_links')"); go(pg, 900)
+        check('an older note, left while it was saving: no step starts after that', len(asked) == 1 and sent(pg) == n, (asked, sent(pg) - n)); c.close()
+        c, pg = opened(); menu(pg, 'Said hello', 'Edit'); endtype(pg, ' More.'); js(pg, 'window.__tableFail = { conversations: true }'); js(pg, 'window.__readFail = {}'); btn(pg, 'Save', FORM).click(); go(pg, 100); js(pg, "location.hash = '#/contacts'"); go(pg, 50); n = sent(pg); go(pg, 1500); check('nor another try of one that failed', sent(pg) == n, sent(pg) - n); c.close()
+    part('left while saving', saving)
+    def alone():   # a new one that points at nobody yet is on no page: letting go of it takes it away, once
+        for how in ('thrown away', 'left', 'left while it was saving'):
+            c, pg = opened(); had = rows(pg); typed(pg, 'Plays bass')
+            if how == 'left while it was saving': js(pg, 'window.__hold = { conversations: 1 }'); btn(pg, 'Save', FORM).click(); go(pg, 300)
+            else: js(pg, LINKS); half(pg); js(pg, MEND)
+            i = [x[0] for x in json.loads(rows(pg))[0] if x[1] == 'Plays bass'][0]
+            drop(pg) if how == 'thrown away' else js(pg, "location.hash = '#/contacts'"); go(pg); js(pg, "window.__release('conversations')"); go(pg, 1200)
+            check(f'a new note that points at nobody, {how}: that one is deleted, once, by its id', gone(pg) == [{'id': i}] and rows(pg) == had and len(asked) == (how != 'thrown away'), (gone(pg), i, asked)); c.close()
+        c, pg = opened(); typed(pg, 'Plays bass'); js(pg, LINKS); half(pg); js(pg, 'window.__tableFail = { conversations: true }'); js(pg, "location.hash = '#/contacts'"); go(pg, 2500); check('if that fails it isn’t sent again', len(gone(pg)) == 1, gone(pg)); c.close()
+    part('a new note that points at nobody', alone)
     def newpin():
-        c, pg = opened(); had = rows(pg); typed(pg, 'Plays bass'); pg.locator('.pintick input').check(); js(pg, "window.__rpcFailIf = n => n === 'note_pin'"); half(pg); js(pg, MEND); drop(pg); check('a new note, its pin not saved, then thrown away: it goes, and the pinned one stays pinned', rows(pg) == had and len(notes(pg)) == 3 and 'Books the big' in notes(pg)[0], rows(pg)); c.close()
+        c, pg = opened(); typed(pg, 'Plays bass'); pg.locator('.pintick input').check(); js(pg, "window.__rpcFailIf = n => n === 'note_pin'"); half(pg); js(pg, MEND); n = sent(pg); btn(pg, 'Cancel', FORM).click(); go(pg, 600)
+        check('a new note, its pin not saved, then Cancel: it’s on their page already, so it stays, and the pinned one stays pinned', lost(pg).count() == 0 and pg.locator(FORM).count() == 0 and sent(pg) == n and not gone(pg) and len(notes(pg)) == 4 and 'Books the big' in notes(pg)[0] and 'Pinned' in notes(pg)[0], (notes(pg), sent(pg) - n)); c.close()
     part('a new note with its pin not saved', newpin)
-    def leaves():
-        c, pg = opened(); had = rows(pg); typed(pg, 'Plays bass'); js(pg, LINKS); half(pg); js(pg, MEND); js(pg, "location.hash = '#/contacts'"); go(pg, 900); check('a new note half saved, then the page left: nothing is left behind', len(asked) == 1 and '/contacts' in pg.url and rows(pg) == had, (asked, rows(pg))); c.close()
-        c, pg = opened(); had = rows(pg); menu(pg, 'Said hello', 'Edit'); endtype(pg, ' More.'); name(pg); js(pg, LINKS); half(pg); js(pg, MEND); js(pg, "location.hash = '#/contacts'"); go(pg, 900); check('an older one half saved, then the page left: it’s as it was', len(asked) == 1 and rows(pg) == had, (asked, rows(pg))); c.close()
-        c, pg = opened(); had = rows(pg); typed(pg, 'Plays bass'); js(pg, "window.__hold = { 'save conversation_links': true }"); btn(pg, 'Save', FORM).click(); go(pg, 300); js(pg, "location.hash = '#/contacts'"); go(pg, 400); js(pg, "window.__release('save conversation_links')"); go(pg, 800); check('left while it was saving: nothing is left behind', len(asked) == 1 and rows(pg) == had, (asked, rows(pg))); c.close()
-    part('leaving with one half saved', leaves)
     def stale():
         c, pg = opened(); menu(pg, 'Books the big', 'Edit'); endtype(pg, ' Yes.'); menu(pg, 'small', 'Pin this note'); save(pg); check('another was pinned while the pinned one was being changed: Save with the tick on pins it', 'Books the big' in notes(pg)[0] and 'Pinned' in notes(pg)[0] and calls(pg, 'note_pin')[-1]['p_conversation'] == N1, (notes(pg), calls(pg, 'note_pin'))); c.close()
     part('a pin that moved', stale)

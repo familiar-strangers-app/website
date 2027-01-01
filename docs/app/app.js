@@ -5235,8 +5235,11 @@ async function personView(id) {
   const nav = here(), { page } = nav;
   let o = { name: '', company: '', roles: '', email: '', notes: '', links: [] };
   if (id !== 'new') {
-    const { data, error } = await sb.from('offline_contacts').select('*').eq('id', id).single();
-    if (error) return fail(error); o = data;
+    const r = isUuid(id) ? await read(s => sb.from('offline_contacts').select('*').eq('id', id).limit(1).abortSignal(s)) : { state: 'answered', data: [] };
+    if (r.state !== 'answered') return page(backLink('#/contacts', t('contacts.heading')), h('section', { class: 'card pinned', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
+      h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => personView(id)) }))));
+    if (!(r.data || []).length) return page(backLink('#/contacts', t('contacts.heading')), h('section', { class: 'card pinned' }, h('h1', { i18n: 'app.not_found' })));   // deleted, or never there
+    o = r.data[0];
   }
   const f = {
     name: h('input', { required: true, maxlength: 160, value: o.name }),

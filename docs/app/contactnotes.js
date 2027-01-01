@@ -6,7 +6,7 @@
 //                                 once and stays the same element, so what's typed in it is never drawn over; .ready is its first read
 //   tagsRow(id, tags, may)        your tags for a member; may: you're connected, so you can change them
 //   typedIn(root)                 is a note or a tag being typed anywhere in root, and not saved?
-//   dropIn(root)                  root is going: what was only half saved there is put back as it was
+//   dropIn(root)                  root is going: nothing more is saved from it
 import { sb, h, icon, land, moreMenu, serverTime } from './lib.js?v=20270101180526';
 import { t } from './i18n.js?v=20270101180526';
 import { read, sendSame, sameMember } from './db.js?v=20270101180526';
@@ -112,9 +112,9 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
     return el;
   };
   const toMenu = id => land([...list.children].filter(x => x.dataset.id === id).map(x => x.querySelector('summary'))[0] || add);
-  const sendPin = (id, up) => sendSame(s => sb.rpc('note_pin', { p_conversation: id, p_kind: self.kind, p_target: self.id, p_on: up }).abortSignal(s));
-  const setPin = async (id, up) => {
-    pins.sure = false; const r = await sendPin(id, up);
+  const sendPin = (id, up, send = sendSame) => send(s => sb.rpc('note_pin', { p_conversation: id, p_kind: self.kind, p_target: self.id, p_on: up }).abortSignal(s));
+  const setPin = async (id, up, send) => {
+    pins.sure = false; const r = await sendPin(id, up, send);
     if (r.state === 'answered') Object.assign(pins, { now: up ? id : pins.now === id ? null : pins.now, sure: true });
     return r;
   };
@@ -123,7 +123,6 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
     if (pinning) return;
     pinning = true; const r = await setPin(c.id, up); pinning = false;
     if (!mine()) return;
-    forms.forEach(f => f.pinnedSince());   // your latest word on it: throwing a note away leaves this pin alone
     if (r.state !== 'answered') { said(r); return box.load(); }   // no answer: read what's so
     track(up ? 'note_pin' : 'note_unpin');
     await box.load(); if (on()) toMenu(c.id);
@@ -143,8 +142,8 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
   // c: the note being changed; nothing for a new one. Its day, and an event it's from, stay as they are.
   //
   // A save is steps: the words, what they point at, the pin, and last what they don't point at any more. Any of them can
-  // fail, or be stored with no answer, so `at` holds what's known to be stored after each. The next press sends what differs
-  // from it; throwing the note away puts back what was there before the first step (`was`), or takes away a note made here.
+  // fail, or be stored with no answer, so `at` holds what's known to be stored after each, and the next press sends what
+  // differs from it. What's stored is stored: nothing is ever put back, and once the form has closed no step starts.
   function write(c) {
     const key = c ? c.id : 'new', open = forms.get(key);
     if (open) return open.edit();
@@ -153,152 +152,113 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
     const tick = h('input', { type: 'checkbox', checked: wasPinned }), err = h('div', { class: 'error' });
     const save = h('button', { type: 'submit', class: 'btn pink' }, icon('sax', 18), h('span', { i18n: 'common.save' }));
     const no = h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => form.shut() });
-    let at = null, was = null, fresh_ = !c, lost = null, pinBefore, done = false, gone = false;
-    // at: { id, made: this form made it, body: null while it isn't known, sure: the links that are there, maybe: and those that may be }
-    // was: an older note as it stood, { body, links }. fresh_: a note of its own is made. lost: one that was sent and got no answer
-    // pinBefore: what was pinned before this form pinned anything. done: saved or cancelled. gone: its page or sheet went
+    let at = null, isNew = !c, lost = null, over = false, kept = { words: start, tick: wasPinned };
+    // at: { id, made: this form made it, body: null while it isn't known, stay: links it had that its words never named,
+    //   sure: the links that are there, maybe: and those that may be }
+    // isNew: a note of its own is made. lost: one that was sent and got no answer. over: saved, cancelled or left
+    // kept: what was in the form when its words were last stored
+    const still = () => !over && mine(), own = linkKey({ kind: self.kind, target: self.id });
+    const send = async ask => still() ? read(ask, null, still) : { state: 'failed' };
     const lock = busy => { form.inert = busy; if (busy) save.setAttribute('aria-busy', 'true'); else save.removeAttribute('aria-busy'); };
-    const close = () => { done = true; forms.delete(key); form.remove(); adding(); };
+    // The form goes, and the list shows what's stored, before the next read says so
+    const close = () => {
+      over = true; forms.delete(key); form.remove(); adding();
+      if (!got) return;
+      if (got.state !== 'answered' || !at || at.body === null || !at.sure.has(own)) return draw();
+      const now = { created_at: new Date().toISOString(), event_id: null, log_event_id: null, happened_on: today(), ...c, id: at.id, body: at.body };
+      show({ ...got, pinned: pins.now, notes: inOrder([...got.notes.filter(n => n.id !== at.id && n.id !== (c && c.id)), now], pins.now) });
+    };
+    // A note made here that isn't known to point at them is on nobody's page, so letting go of it takes it away: sent once, by
+    // its id. If that fails, or its id was never answered, it stays among the member's own rows and shows nowhere: accepted
+    const alone = () => at && at.made && !at.sure.has(own);
+    const letGo = () => { if (alone() && mine()) read(s => sb.from('conversations').delete().eq('id', at.id).abortSignal(s), { tries: 1 }, mine); };
     const form = h('form', { class: 'convform', novalidate: true, onsubmit: async e => {
       e.preventDefault();
       if (form.inert) return;
       err.textContent = '';
       const body = ed.value();
       if (!body) { err.replaceChildren(h('p', { role: 'alert', i18n: 'notes.empty' })); return ed.focus(); }
-      if (c && !half() && body === start && tick.checked === (pins.now === c.id) && pins.sure) return form.shut();
+      if (c && !at && body === start && tick.checked === (pins.now === c.id) && pins.sure) return form.shut();
       lock(true);
       const r = await store(c && body === start ? c.body : body, tick.checked);
       if (!mine()) return;
-      if (gone) return undo();
+      if (over) return letGo();
       lock(false);
       if (r) { err.replaceChildren(saveFailed(r, 'common.save')); return land(save); }
-      // It's in: the form goes at once, so nothing can be typed in it that no one saves, and the note is in the list before the read says so
-      const id = at.id; close();
+      close();
       if (on()) ctx.flash(t('common.saved'), 'ok');
-      if (got && got.state === 'answered') {
-        const now = { created_at: new Date().toISOString(), event_id: null, log_event_id: null, happened_on: today(), ...c, id, body: at.body };
-        show({ ...got, pinned: pins.now, notes: inOrder([...got.notes.filter(n => n.id !== id && n.id !== (c && c.id)), now], pins.now) });
-      }
-      const back = () => { if (on()) if (c) toMenu(id); else land(add); };
+      const back = () => { if (on()) if (c) toMenu(at.id); else land(add); };
       back(); await box.load(); back();
     } }, h('div', { class: 'convhead' }, h('strong', { text: c ? dayWords(c.happened_on) : t('notes.today', { date: dayWords(today()) }) }), c ? null : h('span', { class: 'hint', i18n: 'notes.new' })),
       ed, err, h('div', { class: 'noteend' }, h('label', { class: 'pintick' }, tick, h('span', { i18n: 'notes.pin' })),
         h('div', { class: 'btns' }, no, save)));
     ed.addEventListener('input', () => { err.textContent = ''; });
-    const half = () => !!(lost || was || (at && at.made) || pinBefore !== undefined);   // some of it may be stored
-    form.typed = () => !done && !gone && (half() || ed.value() !== start || tick.checked !== wasPinned);
+    form.typed = () => !over && (ed.value() !== kept.words || tick.checked !== kept.tick || !!(at && at.body === null) || !!alone());
     form.edit = () => ed.focus();
-    form.pinnedSince = () => { pinBefore = undefined; };
-    // Cancel: what's been typed is asked about first
+    // Cancel: what's typed and not stored is asked about first
     form.shut = async () => {
       if (form.typed()) {
         const yes = await throwAway();
-        if (!mine() || gone || done || !form.isConnected) return;
+        if (!mine() || over || !form.isConnected) return;
         if (!yes) return ed.focus();
       }
-      const some = half();
-      if (some) {
-        err.textContent = ''; lock(true);
-        const r = await undo();
-        if (!mine() || gone) return;
-        lock(false);
-        if (r) { err.replaceChildren(saveFailed(r, 'common.cancel')); return land(no); }   // it's still half saved, so it isn't let go of
-      }
-      close();
-      if (some) box.load(); else if (got) draw();
-      if (c) toMenu(c.id); else land(add);
+      close(); letGo();
+      if (at) box.load();
+      if (c) toMenu(at ? at.id : c.id); else land(add);
     };
-    // Its page or its sheet is going, and that's been asked about: put back behind it
-    form.drop = () => { if (gone || done || !mine()) return; gone = true; if (!form.inert) undo(); };
+    // Its page or its sheet is going, and that's been asked about. A save on its way may finish; letGo waits for its answer
+    form.drop = () => { if (over) return; over = true; if (!form.inert) letGo(); };
 
     const wanted = body => [...noteLinks(body), { kind: self.kind, target: self.id }, c && c.event_id && { kind: 'event', target: c.event_id }, c && c.log_event_id && { kind: 'log', target: c.log_event_id }].filter(Boolean);
     const links = () => sb.from('conversation_links');
-    // Makes the stored note this: its words, and exactly these links out of the ones it has or may have. between: what goes
-    // before any link is taken away. Answers nothing, or the step that failed; 'deleted' when the note isn't there any more
-    const become = async (body, want, between) => {
-      if (at.body !== body) {
-        const had = at.body; at.body = null;
-        const r = await sendSame(s => sb.from('conversations').update({ body, updated_at: new Date().toISOString() }).eq('id', at.id).select('id').abortSignal(s));
-        if (r.state === 'refused') at.body = had;   // so nothing changed
-        if (r.state !== 'answered') return r;
-        if (!(r.data || []).length) return 'deleted';
-        at.body = body;
-      }
-      const all = new Map(want.map(l => [linkKey(l), l]));
-      if ([...all.keys()].some(k => !at.sure.has(k))) {
-        all.forEach((l, k) => at.maybe.set(k, l));
-        const r = await sendSame(s => links().upsert([...all.values()].map(l => ({ conversation_id: at.id, owner: ctx.me(), kind: l.kind, target: l.target })), { onConflict: 'conversation_id,kind,target', ignoreDuplicates: true }).abortSignal(s));
-        if (r.state !== 'answered') return r;
-        all.forEach((l, k) => at.sure.add(k));
-      }
-      const r = between && await between(); if (r) return r;
-      for (const [k, l] of [...at.maybe]) if (!all.has(k)) {
-        at.sure.delete(k);
-        const r = await sendSame(s => links().delete().eq('conversation_id', at.id).eq('kind', l.kind).eq('target', l.target).abortSignal(s));
-        if (r.state !== 'answered') return r;
-        at.maybe.delete(k);
-      }
-      return null;
-    };
     // Answers nothing once all of it is saved, else the step that failed. Only what can be sent twice is tried twice: a new
     // note is sent once, and when no answer came the notes are read to see if it's there.
     const store = async (body, pinned) => {
-      const have = id => { at = { id, made: true, body, sure: new Set(), maybe: new Map() }; lost = null; };
-      if (!at && lost) { const f = await findLost(lost); if (f.state !== 'answered') return f; if (f.data) { have(f.data.id); at.body = f.data.body; } }
-      if (!at && !fresh_) {
-        const r = await read(s => links().select('kind,target,pinned_at').eq('conversation_id', c.id).abortSignal(s), null, mine);
+      const have = (id, words) => { at = { id, made: true, body: words, stay: [], sure: new Set(), maybe: new Map() }; lost = null; };
+      if (!at && lost) { const f = await findLost(lost); if (f.state !== 'answered') return f; if (f.data) have(f.data.id, f.data.body); }
+      if (!at && !isNew) {
+        const r = await send(s => links().select('kind,target').eq('conversation_id', c.id).abortSignal(s));
         if (r.state !== 'answered') return r;
-        const all = new Map((r.data || []).map(l => [linkKey(l), l]));
-        if (!all.size) fresh_ = true;   // deleted on another device since: these words are a note of their own
-        else { was = { body: c.body, links: [...all.values()] }; at = { id: c.id, made: false, body: c.body, sure: new Set(all.keys()), maybe: new Map(all), repin: new Set() }; }
+        const all = new Map((r.data || []).map(l => [linkKey(l), l])), named = new Set(noteLinks(c.body).map(linkKey));
+        if (!all.size) isNew = true;   // deleted on another device since: these words are a note of their own
+        else at = { id: c.id, made: false, body: c.body, stay: [...all.values()].filter(l => !named.has(linkKey(l))), sure: new Set(all.keys()), maybe: all };
       }
+      if (!still()) return { state: 'failed' };
       if (!at) {
         const row = { owner: ctx.me(), body, happened_on: c ? c.happened_on : today(), ...(c ? { event_id: c.event_id || null, log_event_id: c.log_event_id || null } : null) };
         const sent = { ...row, sent: serverTime() ?? Date.now() };
         const r = await read(s => sb.from('conversations').insert(row).select('id').abortSignal(s), { tries: 1 }, mine);
         if (!mine() || r.state === 'refused') return r;
-        if (r.state === 'answered') have(r.data[0].id);
-        else { lost = sent; const f = await findLost(sent); if (f.state !== 'answered' || !f.data) return r; have(f.data.id); }
+        if (r.state === 'answered') have(r.data[0].id, body);
+        else { lost = sent; const f = await findLost(sent); if (f.state !== 'answered' || !f.data) return r; have(f.data.id, body); }
         track('conversation_add');
       }
-      if (!mine()) return { state: 'failed' };
-      // what the older note pointed at and its words never named (the person whose page it was written on) stays
-      const named = new Set(was ? noteLinks(was.body).map(linkKey) : []), kept = was ? was.links.filter(l => !named.has(linkKey(l))) : [];
-      const r = await become(body, [...kept, ...wanted(body)], async () => {
-        if (pins.sure ? pinned === (pins.now === at.id) : !pinned && at.made && pinBefore === undefined) return null;
-        if (pinBefore === undefined) pinBefore = pins.now;
-        const p = await setPin(at.id, pinned); if (p.state !== 'answered') return p;
-        track(pinned ? 'note_pin' : 'note_unpin'); return null;
-      });
-      if (r !== 'deleted') return r;
-      at = was = null; fresh_ = true;
-      return store(body, pinned);
-    };
-    // What's stored goes back to what it was before this form. Answers nothing, or the step that failed; asked again, it goes on from there
-    const undo = async () => {
-      if (!at && lost) { const f = await findLost(lost); if (f.state !== 'answered') return f; if (f.data) at = { id: f.data.id, made: true }; }
-      lost = null;
-      const id = at && at.id;
-      if (at && at.made) {   // only ever one this form made
-        const r = await sendSame(s => sb.from('conversations').delete().eq('id', id).abortSignal(s));
+      if (at.body !== body) {
+        const had = at.body; at.body = null;
+        const r = await send(s => sb.from('conversations').update({ body, updated_at: new Date().toISOString() }).eq('id', at.id).select('id').abortSignal(s));
+        if (r.state === 'refused') at.body = had;   // so nothing changed
         if (r.state !== 'answered') return r;
-        at = null;
-      } else if (at) {
-        for (const l of was.links) if (l.pinned_at && !(l.kind === self.kind && l.target === self.id) && !at.sure.has(linkKey(l))) at.repin.add(l);   // pinned for someone else, and its link went
-        const r = await become(was.body, was.links);
-        if (r && r !== 'deleted') return r;
-        for (const l of r ? [] : [...at.repin]) {
-          const p = await sendSame(s => sb.rpc('note_pin', { p_conversation: id, p_kind: l.kind, p_target: l.target, p_on: true }).abortSignal(s));
-          if (p.state === 'failed') return p;
-          at.repin.delete(l);
-        }
+        if (!(r.data || []).length) { at = null; isNew = true; return store(body, pinned); }   // deleted since
+        at.body = body;
       }
-      // the pin, unless another note has been pinned since. One that's refused is for a note that's gone
-      if (pinBefore !== undefined && id && (!pins.sure || (pins.now !== pinBefore && (pins.now === id || pins.now === null)))) {
-        const r = pinBefore ? await setPin(pinBefore, true) : at ? await setPin(id, false) : null;
-        if (r && r.state === 'failed') return r;
+      kept = { words: ed.value(), tick: pinned };
+      const want = new Map([...at.stay, ...wanted(body)].map(l => [linkKey(l), l]));
+      if ([...want.keys()].some(k => !at.sure.has(k))) {
+        want.forEach((l, k) => at.maybe.set(k, l));
+        const r = await send(s => links().upsert([...want.values()].map(l => ({ conversation_id: at.id, owner: ctx.me(), kind: l.kind, target: l.target })), { onConflict: 'conversation_id,kind,target', ignoreDuplicates: true }).abortSignal(s));
+        if (r.state !== 'answered') return r;
+        want.forEach((l, k) => at.sure.add(k));
       }
-      at = was = null; pinBefore = undefined;
+      if (!pins.sure || pinned !== (pins.now === at.id)) {
+        const r = await setPin(at.id, pinned, send); if (r.state !== 'answered') return r;
+        track(pinned ? 'note_pin' : 'note_unpin');
+      }
+      for (const [k, l] of [...at.maybe]) if (!want.has(k)) {
+        at.sure.delete(k);
+        const r = await send(s => links().delete().eq('conversation_id', at.id).eq('kind', l.kind).eq('target', l.target).abortSignal(s));
+        if (r.state !== 'answered') return r;
+        at.maybe.delete(k);
+      }
       return null;
     };
     forms.set(key, form);

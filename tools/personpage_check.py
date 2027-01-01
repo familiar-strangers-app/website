@@ -194,6 +194,9 @@ with sync_playwright() as p:
     mend(pg); dlg(pg).get_by_role('button', name='Try again').click(); pg.wait_for_timeout(300); check('Try again there reads it', dlg(pg).locator('input').input_value() == '0417'); c.close()
     c, pg = opened(full(), '#/person/' + OLI); box = pg.locator('main form label', has_text='Ext ID').locator('input'); check('someone not on the app has one too', box.input_value() == '88'); shot(pg, 'Offline_extid')
     box.fill('89'); btn(pg, 'Save').first.click(); pg.wait_for_timeout(300); check('and it saves', writes(pg, 'offline_contacts')[-1].get('ext_id') == '89', writes(pg, 'offline_contacts')); c.close()
+    for what, at in (('deleted since', '00000000-0000-4000-8000-0000000000ee'), ('no id', 'nobody')):
+        c, pg = opened(full(), '#/person/' + at); check(f'a link to someone not on the app, {what}: says so, with the way back', 'That page doesn’t exist'.replace('’', "'") in text(pg).replace('’', "'") and pg.locator('main a.backlink[href="#/contacts"]').count() == 1 and pg.locator('main form').count() == 0, text(pg)); c.close()
+    c, pg = opened(full(), '#/person/' + OLI, init='window.__tableFail = { offline_contacts: true };'); check('one that can’t be read: couldn’t connect, never gone', "Couldn" in text(pg) and btn(pg, 'Try again').count() == 1, text(pg)); pg.evaluate('window.__tableFail = {}'); btn(pg, 'Try again').click(); pg.wait_for_timeout(500); check('and Try again opens it', pg.locator('main form label', has_text='Ext ID').count() == 1, text(pg)); c.close()
     c, pg = opened(full(), '#/person/' + OLI); btn(pg, 'Save').first.click(); pg.wait_for_timeout(300); check('not touched: not sent', 'ext_id' not in writes(pg, 'offline_contacts')[-1], writes(pg, 'offline_contacts')); c.close()
 
     # ---------- a form being filled in outlives a reload of its section ----------

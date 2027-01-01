@@ -9,7 +9,7 @@ import { avatar } from './media.js?v=20270101180526';
 import { read, sameMember } from './db.js?v=20270101180526';
 import { sayBox, badged, detail, startedBy, waitBox, unavailableBox } from './scan.js?v=20270101180526';
 import { throwAway } from './notes.js?v=20270101180526';
-import { dropIn } from './contactnotes.js?v=20270101180526';
+import { dropIn, typedIn } from './contactnotes.js?v=20270101180526';
 
 // How long after an answer the next check goes; after one that failed it's twice as long each time, up to `slowest`. A
 // check is one try, given up after db.js's limit (8 seconds), and never sent while another is unanswered.
@@ -100,7 +100,7 @@ export function watchAsks(o) {
     dlg.addEventListener('cancel', e => { if (e.target !== dlg) return; e.preventDefault(); if (!s.busy) leave(); });
     dlg.addEventListener('close', () => {   // closed by something else: the browser, or the member signing out
       if (sheet !== s) return;
-      if (on() && noteStarted(s)) { dlg.showModal(); s.dlg.querySelector('form .editor').focus(); leave(); return; }   // a note isn't lost to it
+      if (on() && typedIn(s.dlg)) { dlg.showModal(); s.dlg.querySelector('form .editor').focus(); leave(); return; }   // a note isn't lost to it
       if (s.kind === 'ask') closed.add(keyOf(s.ask));
       shut(); up();
     });
@@ -115,7 +115,6 @@ export function watchAsks(o) {
     const card = document.querySelector('.showname');
     if (card && document.activeElement === document.body) { card.tabIndex = -1; land(card); }
   }
-  const noteStarted = s => [...s.dlg.querySelectorAll('form .editor')].some(e => e.textContent.trim());
   // Done with this one: the next, or back to the card
   function finish() { sheet.kind = null; if (!up()) shut(); }
   // The x, Escape, Close and Done. An ask closed so has no answer. A note that's been started is asked about first.
@@ -123,13 +122,13 @@ export function watchAsks(o) {
   async function leave(worked) {
     const s = sheet;
     if (s.asking) return;
-    if (noteStarted(s)) {
+    if (typedIn(s.dlg)) {
       s.asking = true;
       const yes = await throwAway();
       s.asking = false;
       if (!yes || sheet !== s || !on()) return;
-      dropIn(s.dlg);
     }
+    dropIn(s.dlg);
     if (sheet.kind === 'ask') closed.add(keyOf(sheet.ask));
     if (worked === true) sheet.dlg.dispatchEvent(new Event('saved'));
     finish();
