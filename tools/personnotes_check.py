@@ -84,12 +84,12 @@ with sync_playwright() as p:
     check('one under the other on a phone, two side by side on a computer', left[0] == left[1] if W < 900 else left[1] > left[0] + 200, left)
     look = js(pg, "[...document.querySelectorAll('.conv')].slice(0, 2).map(x => getComputedStyle(x).borderTopStyle)"); check('the pinned one has a solid line, the others a broken one', look == ['solid', 'dashed'], look)
     fits(pg, 'the tab'); shot(pg, 'Contactnotes'); pg.locator('.conv summary').first.click(); go(pg, 150)
-    check('a note’s menu: edit, unpin, delete', pg.locator('.conv').first.get_by_role('menuitem').all_inner_texts() == ['Edit', 'Unpin', 'Delete'] and pg.locator('.conv summary').first.get_attribute('aria-label') == 'Note options'); shot(pg, 'Contactnotes_menu'); c.close()
+    check('a note’s menu: edit, unpin, delete', pg.locator('.conv').first.get_by_role('menuitem').all_inner_texts() == ['Edit', 'Unpin', 'Delete'] and pg.locator('.conv summary').first.get_attribute('aria-label') == 'Note options'); fits(pg, 'the menu'); shot(pg, 'Contactnotes_menu'); c.close()
     c, pg = opened(full(conversations=[], conversation_links=[], contact_tags=[])); check('none: said, with no number', 'Nothing yet.' in text(pg, '.pnotes') and count(pg) == 'Notes' and pg.locator('.partfailed').count() == 0 and btn(pg, 'Tag').count() == 1, text(pg)); shot(pg, 'Contactnotes_empty')
     btn(pg, 'Add a note').click(); check('and not over an open box', not pg.locator('.nonotes').is_visible()); c.close()
     for table in ('conversation_links', 'conversations', 'events'):
         c, pg = opened(init=f"window.__tableFail = {{ {table}: true }};"); m = text(pg, '.pnotes')
-        check(f'{table} can’t be read: said, never as none', 'Couldn’t load this.' in m and 'Nothing yet.' not in m and count(pg) == 'Notes' and pg.locator('.conv').count() == 0 and btn(pg, 'Add a note').count() == 1, m)
+        check(f'{table} can’t be read: said, never as none', T['en']['search.failed'] in m and 'Nothing yet.' not in m and count(pg) == 'Notes' and pg.locator('.conv').count() == 0 and btn(pg, 'Add a note').count() == 1, m)
         if table == 'conversations': shot(pg, 'Contactnotes_failed')
         js(pg, 'window.__tableFail = {}'); pg.locator('.notelist .partfailed button').click(); go(pg); check(f'{table}: Try again brings them', len(notes(pg)) == 3 and count(pg) == 'Notes 3', notes(pg)); c.close()
 
@@ -98,6 +98,7 @@ with sync_playwright() as p:
     check('open: today, New note, Pin this note, Cancel and Save', all(x in m for x in ('Today, ' + SAID, 'New note', 'Use @ to reference a person or business, # for an event.', 'Pin this note', 'Cancel', 'Save')), m)
     check('the button says so', btn(pg, 'Adding a note').get_attribute('aria-pressed') == 'true' and btn(pg, 'Add a note').count() == 0)
     check('five tools, and italic isn’t one', js(pg, "[...document.querySelectorAll('.tool')].map(x => x.getAttribute('aria-label'))") == ['Bold', 'Link', 'List', 'Reference a person or business', 'Reference an event'])
+    check('the tags: away on a phone, there on a computer', pg.locator('.ctags').is_visible() == (W >= 900))
     check('nothing asks where or when', pg.locator(FORM + ' :is(select,input[type=date])').count() == 0); check('the pin isn’t ticked', not pg.locator('.pintick input').is_checked())
     check('Save is the only pink button', pg.locator('main .btn.pink:visible').all_inner_texts() == ['Save']); fits(pg, 'adding'); shot(pg, 'Noteadd_empty')
     btn(pg, 'Adding a note').click(); check('pressed again with nothing typed: closed', pg.locator(FORM).count() == 0 and js(pg, "document.activeElement.matches('.addnote')"))
@@ -143,6 +144,7 @@ with sync_playwright() as p:
         k = len(writes(pg, 'conversations', 'insert')); go(pg, 600); check(f'{what}: the note is sent once, and never again by itself', k == 1 and len(writes(pg, 'conversations', 'insert')) == 1, k)
         js(pg, 'window.__tableFail = {}; window.__upsertFail = {}; window.__rpcFailIf = null'); save(pg)
         check(f'{what}: the next press ends with one note, pinned', stored(pg).count('Plays bass') == 1 and 'Plays bass' in notes(pg)[0] and 'Pinned' in notes(pg)[0], (stored(pg), notes(pg))); c.close()
+    c, pg = opened(); typed(pg, 'Plays bass'); js(pg, 'window.__upsertFail = { conversation_links: true }'); save(pg); btn(pg, 'Cancel', FORM).click(); go(pg); check('cancelled after only half of it saved: nothing is left behind', 'Plays bass' not in stored(pg) and len(notes(pg)) == 3, stored(pg)); c.close()
     c, pg = opened(init='window.__lost = { conversations: 1 };'); typed(pg, 'Plays bass'); save(pg); check('saved, but no answer came: it’s found, and there’s one', stored(pg).count('Plays bass') == 1 and any('Plays bass' in x for x in notes(pg)) and pg.locator(FORM).count() == 0, notes(pg)); c.close()
     # the same words about someone else, today, aren't it
     x = full(); x['tables']['conversations'].append(note(uid(0xd1), 'Plays bass', TODAY)); x['tables']['conversation_links'].append(to(uid(0xd1), 'member', JO)); c, pg = opened(x); typed(pg, 'Plays bass'); js(pg, 'window.__refuse = {}; window.__failNext = 1'); save(pg)

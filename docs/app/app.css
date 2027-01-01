@@ -2034,9 +2034,11 @@ dialog.setdlg.extdlg .partfailed{margin-top:10px}
 .tagsnow{display:contents}
 .tagform .link{flex:none;padding:4px 0}
 .tagform{display:flex;align-items:center;gap:10px;flex:1 1 100%}
-.tagform input{flex:1;min-width:0;max-width:280px;border:var(--line) solid var(--ink);background:var(--white);padding:6px 8px;font:var(--text-field) var(--mono)}
+.tagform input{flex:1;width:0;min-width:0;max-width:280px;border:var(--line) solid var(--ink);background:var(--white);padding:6px 8px;font:var(--text-field) var(--mono)}
 .ctags .error{flex:1 1 100%}
 .notelist{display:grid;gap:12px;align-items:start;margin-top:12px}
+/* over your card, under what it says of them */
+.cardunder .convs{margin-top:18px}
 .newnote:not(:empty){margin-top:14px}
 .newnote:not(:empty)+.notelist .nonotes{display:none}
 .conv,.convform{min-width:0;background:var(--white);border:var(--line-small) dashed var(--ink);padding:12px 14px;font-size:var(--text-note)}
@@ -2045,6 +2047,7 @@ dialog.setdlg.extdlg .partfailed{margin-top:10px}
 .conv .convhead>p{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-width:0;overflow-wrap:anywhere}
 .convform .convhead .hint{font-size:var(--text-label)}
 .pinlabel{display:inline-flex;align-items:center;gap:4px;font-size:var(--text-label);font-weight:700;color:var(--pink-deep)}
+.conv .moremenu .menu-pop{left:auto;right:0}
 .conv .moremenu>summary{position:relative;width:28px;height:28px;border-width:var(--line-small)}
 .conv .moremenu>summary::after{content:'';position:absolute;inset:-8px}
 .conv .moremenu>summary .icon{width:14px;height:14px}
@@ -2102,5 +2105,8 @@ dialog.setdlg.extdlg .partfailed{margin-top:10px}
 @media (max-width:899px){
   .card.personpage:not(.boxed){border:0;padding:0;background:none}
   .pabout>.pask{margin-bottom:28px}
+  .personpage:not(.boxed) .pnotes{margin:18px -16px -48px;padding:14px 16px 32px}
+  /* as drawn: while you're adding a note the tags are away, unless one is being typed */
+  .convs:has(>.newnote:not(:empty))>.ppart:not(:has(form)){display:none}
 }
 /* ==== end of a person's page ==== */

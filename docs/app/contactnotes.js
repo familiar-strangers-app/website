@@ -121,7 +121,7 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
     const ed = noteEditor(c ? c.body : '', { person: true }), start = ed.value(), wasPinned = !!c && got.pinned === c.id;
     const tick = h('input', { type: 'checkbox', checked: wasPinned }), err = h('p', { class: 'error', role: 'alert' });
     const save = h('button', { type: 'submit', class: 'btn pink' }, icon('sax', 18), h('span', { i18n: 'common.save' }));
-    let note = c ? { id: c.id, body: c.body } : null, lost = null, up = wasPinned, done = false;   // note: what's saved. lost: a new note that was sent and got no answer
+    let note = c ? { id: c.id, body: c.body } : null, lost = null, up = wasPinned, done = false, here = !!c;   // note: what's saved. lost: a new note that was sent and got no answer. here: it points at them
     const form = h('form', { class: 'convform', novalidate: true, onsubmit: async e => {
       e.preventDefault();
       if (form.inert) return;
@@ -151,6 +151,8 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
     form.edit = () => ed.focus();
     form.shut = () => {
       done = true; forms.delete(key); form.remove(); adding();
+      // sent, but it never got to point at anyone, so no page would show it: it goes with the rest of what's cancelled
+      if (note && !here) { const { id } = note; note = null; sendSame(s => sb.from('conversations').delete().eq('id', id).abortSignal(s)); }
       if (lost || (note && (!c || note.body !== c.body))) box.load(); else if (got) draw();   // part of it was saved
       if (c) toMenu(c.id); else land(add);
     };
@@ -171,7 +173,7 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
       if (note.body !== body) {
         const r = await sendSame(s => sb.from('conversations').update({ body, updated_at: new Date().toISOString() }).eq('id', note.id).select('id').abortSignal(s));
         if (r.state !== 'answered') return r;
-        if (!(r.data || []).length) { note = null; return store(body, pinned); }   // deleted on another device since: these words are a note again
+        if (!(r.data || []).length) { note = null; here = false; return store(body, pinned); }   // deleted on another device since: these words are a note again
         // what it named and doesn't any more stops pointing here
         const now = new Set(noteLinks(body).map(l => l.kind + l.target));
         for (const l of noteLinks(note.body).filter(l => !now.has(l.kind + l.target) && !(l.kind === self.kind && l.target === self.id))) {
@@ -184,7 +186,7 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
       if (!mine()) return { state: 'failed' };
       const r = await sendSame(s => sb.from('conversation_links').upsert(rows, { onConflict: 'conversation_id,kind,target', ignoreDuplicates: true }).abortSignal(s));
       if (r.state !== 'answered') return r;
-      note.body = body;
+      note.body = body; here = true;
       if (pinned !== up) {
         const p = await sendPin(note.id, pinned); if (p.state !== 'answered') return p;
         up = pinned; track(pinned ? 'note_pin' : 'note_unpin');
