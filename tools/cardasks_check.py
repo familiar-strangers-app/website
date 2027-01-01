@@ -180,10 +180,12 @@ with sync_playwright() as p:
     # ---------- a note, sounds, and what's behind the card ----------
     c, pg = opened(mock([ask()])); press(pg, 'Accept'); press(pg, 'Add a note'); ed = pg.locator(SHEET + ' .editor')
     check('Add a note opens today’s note box in the sheet, with the focus in it', ed.count() == 1 and 'editor' in at(pg), at(pg)); shot(pg, 'Scanyes-note')
+    check('while it’s open, Save is the only pink button, with no Done or Add a note above it', pg.locator(SHEET + ' .btn.pink:visible').all_inner_texts() == ['Save'] and pg.locator(SHEET + ' .askbtns:visible').count() == 0, text(pg))
+    press(pg, 'Cancel'); check('Cancel brings them back', pg.locator(SHEET + ' .askbtns:visible').count() == 1); pg.locator(SHEET + ' .askbtns').get_by_role('button', name='Add a note', exact=True).click(); go(pg, 300)
     pg.keyboard.type('Met at the bar'); pg.keyboard.press('Escape'); go(pg, 300); lost = pg.locator('dialog.notelost')
     check('a note that’s been started isn’t lost to a press: it asks, with Keep writing first', lost.count() == 1 and 'Keep writing' in at(pg), at(pg)); shot(pg, 'Scanyes-note-ask')
     pg.keyboard.press('Enter'); go(pg, 300); check('Keep writing keeps it', lost.count() == 0 and ed.inner_text().strip() == 'Met at the bar', text(pg))
-    press(pg, 'Done'); lost.locator('.btn.danger').click(); go(pg, 300); check('thrown away: the card', pg.locator('dialog[open].asksheet').count() == 0); c.close()
+    pg.keyboard.press('Escape'); go(pg, 300); lost.locator('.btn.danger').click(); go(pg, 300); check('thrown away: the card', pg.locator('dialog[open].asksheet').count() == 0); c.close()
     c, pg = opened(mock([ask()])); press(pg, 'Accept'); press(pg, 'Add a note'); pg.keyboard.type('Met at the bar'); pg.keyboard.press('Escape'); go(pg, 300); pg.evaluate("location.hash = '#/contacts'"); go(pg, 1500)
     check('leaving the card takes that question too', pg.locator('dialog[open]:not(.showdlg)').count() == 0); c.close()
     c, pg = opened(mock([ask()])); press(pg, 'Accept'); press(pg, 'Add a note'); pg.keyboard.type('Met at the bar')
@@ -252,7 +254,7 @@ with sync_playwright() as p:
         for n, box in enumerate(['How we met', 'a tag']):
             for name in ['Accept', 'Not now']:
                 c, pg = opened(mock([ask(), ana]), '#/m/ana'); go(pg, 2000)
-                if n: pg.locator('#tab-notes').click()
+                if n: pg.locator('#tab-notes').click(); pg.locator('.addtag').click()
                 else: pg.locator('.phow button').click()
                 go(pg, 400); pg.locator('main .ctags input' if n else 'main .phow input').click(); pg.keyboard.type('hello there'); go(pg, 300); pg.evaluate("location.hash = '#/card'"); go(pg, 2500)
                 press(pg, name)

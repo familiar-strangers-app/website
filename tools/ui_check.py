@@ -58,7 +58,7 @@ with sync_playwright() as p:
     pg.goto(BASE + '/app/#/events/by/disco'); pg.wait_for_timeout(900)
     et = pg.locator('main').inner_text()
     if 'Events from DISCO' not in et or ('Thursday club' not in et and 'past event' not in et): errs.append('events from a business: ' + et[:160])
-    # adding a non-member with a note: the note becomes their first dated note, pinned as the main one
+    # adding a non-member with a note: the note becomes their first dated note, pinned
     pg.goto(BASE + '/app/#/person/new'); pg.wait_for_timeout(800)
     pg.locator('label.f', has_text='Name').locator('input').fill('Ria Moana')
     pg.locator('main textarea').fill('Runs the Loop sessions')
@@ -74,15 +74,15 @@ with sync_playwright() as p:
     if pg.locator('main .conv.pinnednote').count() != 1: errs.append('new contact page has no pinned note')
     if pg.locator('label.f', has_text='Note').count(): errs.append('edit page still has the old notes box')
     pg.goto(BASE + '/app/#/m/sam/notes'); pg.wait_for_timeout(800)
-    # the old single notes box is gone; every note is dated, and one can be pinned as the main note
+    # the old single notes box is gone; every note is dated, and one can be pinned
     if pg.locator('main textarea[aria-label="Note"]').count(): errs.append('old notes box still on the contact page')
     older = pg.locator('.conv', has_text='modular synths')
     older.locator('.moremenu > summary').click(); pg.wait_for_timeout(150)
-    older.locator('[role=menuitem]', has_text='Pin as the main note').click(); pg.wait_for_timeout(700)
+    older.locator('[role=menuitem]', has_text='Pin this note').click(); pg.wait_for_timeout(700)
     pins = [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'note_pin' and r['args']['p_kind'] == 'member']
     if pins != [{'p_conversation':'c1','p_kind':'member','p_target':sam['id'],'p_on':True}]: errs.append('pin call: %r' % pins)
     top = pg.locator('.conv').first
-    if 'pinnednote' not in (top.get_attribute('class') or '') or 'main note' not in top.inner_text().lower() or 'modular synths' not in top.inner_text():
+    if 'pinnednote' not in (top.get_attribute('class') or '') or 'pinned' not in top.inner_text().lower() or 'modular synths' not in top.inner_text():
         errs.append('pinned note not on top: ' + top.inner_text()[:80])
     if pg.locator('.conv.pinnednote').count() != 1: errs.append('more than one pinned note')
     if W<900:

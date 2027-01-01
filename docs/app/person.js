@@ -102,7 +102,7 @@ export function twoTabs(about, notes, on) {
   btns.notes.append(count);
   for (const [k, p] of Object.entries(panels)) { p.id = 'panel-' + k; p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', 'tab-' + k); }
   el.open = k => { el.dataset.tab = k; for (const x of Object.keys(panels)) { panels[x].hidden = x !== k; btns[x].classList.toggle('on', x === k); btns[x].setAttribute('aria-selected', String(x === k)); btns[x].tabIndex = x === k ? 0 : -1; } };
-  // the number of notes is on the notes block itself (conversationsBlock), so it's right for one that was put back too
+  // the number of notes is on the notes block itself (contactnotes.js), so it's right for one that was put back too
   el.count = () => { const n = Number((notes.querySelector('.convs') || { dataset: {} }).dataset.count); count.textContent = n ? ' ' + n : ''; };
   notes.addEventListener('counted', el.count);
   el.append(h('div', { class: 'seg', role: 'tablist' }, Object.values(btns)), about, notes);

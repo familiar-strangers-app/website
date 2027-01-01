@@ -188,7 +188,9 @@ export function watchAsks(o) {
     const note = async e => {
       const b = e.currentTarget;
       if (b.hasAttribute('aria-busy')) return;
-      if (!under.querySelector('form')) {
+      const there = under.querySelector('.convs');
+      if (there) there.write();
+      else {
         b.setAttribute('aria-busy', 'true');
         const box = await o.note(a.person, still); b.removeAttribute('aria-busy');
         if (!still()) return;

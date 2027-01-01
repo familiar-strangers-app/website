@@ -5,6 +5,9 @@
 //   #[Title](e:<id>) event   #[Title](l:<id>) your logged event
 import { sb, h, icon } from './lib.js?v=20270101090901';
 import { t } from './i18n.js?v=20270101090901';
+import { read, sameMember } from './db.js?v=20270101090901';
+import { avatar, logoBox } from './media.js?v=20270101090901';
+import { dayMonth } from './pubhead.js?v=20270101090901';
 
 const KIND = { m: 'member', o: 'offline', b: 'business', e: 'event', l: 'log' };
 const CODE = Object.fromEntries(Object.entries(KIND).map(([k, v]) => [v, k]));
@@ -91,6 +94,8 @@ function serialize(root) {
 // The editor: bold, italic, list, link, plus @ and # to link people, businesses and events.
 // opts.lookup(trigger, q) swaps in a different search (boards: only that board's members, and businesses);
 // opts.triggers limits which of @ and # work.
+// opts.person: a note about a person, as drawn (Noteadd): five tools, without italic, and the look-up under the words being
+// typed, with a picture beside each name. Words already in italic stay so.
 export function noteEditor(initial, opts = {}) {
   const triggers = opts.triggers || '@#';
   const ed = h('div', { class: 'editor', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'data-placeholder': opts.placeholder || t('notes.placeholder') });
@@ -98,11 +103,9 @@ export function noteEditor(initial, opts = {}) {
   const pop = h('div', { class: 'mentions', hidden: true });
   const tool = (label, title, fn) => h('button', { type: 'button', class: 'tool', title, 'aria-label': title,
     onmousedown: e => e.preventDefault(), onclick: () => { ed.focus(); fn(); } }, label);
-  const bar = h('div', { class: 'toolbar' },
-    tool(h('b', { text: 'B' }), t('notes.bold'), () => document.execCommand('bold')),
-    tool(h('i', { text: 'I' }), t('notes.italic'), () => document.execCommand('italic')),
-    tool(icon('list', 16), t('notes.list'), () => document.execCommand('insertUnorderedList')),
-    tool(icon('link', 16), t('notes.link'), () => {
+  const bold = tool(h('b', { text: 'B' }), t('notes.bold'), () => document.execCommand('bold'));
+  const list = tool(icon('list', 16), t('notes.list'), () => document.execCommand('insertUnorderedList'));
+  const link = tool(icon('link', 16), t('notes.link'), () => {
       const sel = getSelection();
       const url = (prompt(t('notes.link_prompt'), 'https://') || '').trim();
       if (!safeUrl(url) || url === 'https://') return;
@@ -112,13 +115,16 @@ export function noteEditor(initial, opts = {}) {
         const r = sel.rangeCount && ed.contains(sel.anchorNode) ? sel.getRangeAt(0) : null;
         if (r) { r.insertNode(a); r.setStartAfter(a); r.collapse(true); sel.removeAllRanges(); sel.addRange(r); } else ed.append(a);
       }
-    }),
+    });
+  const bar = h('div', { class: 'toolbar' }, opts.person ? [bold, link, list]
+    : [bold, tool(h('i', { text: 'I' }), t('notes.italic'), () => document.execCommand('italic')), list, link],
     tool('@', t('notes.mention_person'), () => document.execCommand('insertText', false, '@')),
     triggers.includes('#') ? tool('#', t('notes.mention_event'), () => document.execCommand('insertText', false, '#')) : null);
 
   // @ / # lookups
-  let pending = null, timer = null, options = [];
-  const close = () => { pop.hidden = true; pending = null; options = []; };
+  let pending = null, timer = null, options = [], at = 0;   // at: the row Enter takes
+  const typing = on => { if (opts.person && window.Highlight && CSS.highlights) { if (on) CSS.highlights.set('mention-typing', new Highlight(on)); else CSS.highlights.delete('mention-typing'); } };
+  const close = () => { clearTimeout(timer); pop.hidden = true; pending = null; options = []; typing(null); };
   const pick = o => {
     if (!pending) return;
     const { node, start, end } = pending;
@@ -137,21 +143,40 @@ export function noteEditor(initial, opts = {}) {
       options = (found || []).slice(0, 8);
       return showOptions();
     }
-    const { data } = await sb.rpc('search_all', { q });
-    if (!pending || pending.q !== q) return;
-    const d = data || {};
+    const mine = sameMember(), asked = pending, r = await read(s => sb.rpc('search_all', { q }).abortSignal(s), null, mine);
+    if (!mine() || !pending || pending.q !== q || pending.trigger !== trigger) return;
+    if (r.state !== 'answered') return notRead(asked);
+    const d = r.data || {};
     options = trigger === '@'
-      ? [...(d.people || []).map(p => ({ code: p.kind === 'member' ? 'm' : 'o', id: p.id, name: p.title, sub: p.sub || (p.kind === 'offline' ? t('offline.not_member') : '') })),
-         ...(d.businesses || []).map(b => ({ code: 'b', id: b.id, name: b.name, sub: t('notes.business') }))]
-      : (d.events || []).map(e => ({ code: e.kind === 'log' ? 'l' : 'e', id: e.id, name: e.title, sub: e.sub || '' }));
+      ? [...(d.people || []).map(p => ({ code: p.kind === 'member' ? 'm' : 'o', id: p.id, name: p.title, sub: t(p.kind === 'member' && !p.connected ? 'ct.kind_on_app' : 'notes.contact'), pic: avatar(p, 'sm') })),
+         ...(d.businesses || []).map(b => ({ code: 'b', id: b.id, name: b.name, sub: t('notes.business'), pic: logoBox(b.logo_path, b.name, 'sm') }))]
+      : (d.events || []).map(e => ({ code: e.kind === 'log' ? 'l' : 'e', id: e.id, name: e.title, sub: [e.at && dayMonth(e.at), e.sub].filter(Boolean).join(' · ') }));
     options = options.slice(0, 8);
     showOptions();
   };
+  // The look-up couldn't be read: said, never as "No match"
+  const notRead = asked => {
+    options = [];
+    pop.replaceChildren(h('p', { class: 'hint', role: 'alert' }, h('span', { i18n: 'ask.email_failed' }), ' ', h('button', { type: 'button', class: 'link', i18n: 'common.try_again',
+      onmousedown: e => e.preventDefault(), onclick: () => { ed.focus(); if (pending) lookup(asked.trigger, asked.q); } })));
+    place();
+  };
+  const mark = i => { at = i; [...pop.children].forEach((b, n) => b.classList.toggle('on', n === i)); if (pop.children[i]) pop.children[i].scrollIntoView({ block: 'nearest' }); };
   const showOptions = () => {
     pop.replaceChildren(...(options.length ? options.map(o => h('button', { type: 'button', class: 'mention-opt',
-      onmousedown: e => e.preventDefault(), onclick: () => pick(o) }, h('strong', { text: o.name }), o.sub ? h('span', { class: 'hint', text: ' ' + o.sub }) : null))
+      onmousedown: e => e.preventDefault(), onclick: () => pick(o) }, opts.person && o.pic, h('span', {}, h('strong', { text: o.name }), o.sub ? h('span', { class: 'hint', text: ' ' + o.sub }) : null)))
       : [h('p', { class: 'hint', i18n: 'notes.no_match' })]));
+    place(); at = 0;
+    if (opts.person && options.length) mark(0);
+  };
+  // Under the words being typed, and never past the box's sides
+  const place = () => {
     pop.hidden = false;
+    if (!opts.person || !pending) return;
+    const r = document.createRange(), box = wrap.getBoundingClientRect();
+    r.setStart(pending.node, Math.min(pending.start, pending.node.length)); r.setEnd(pending.node, Math.min(pending.end, pending.node.length));
+    const on = [...r.getClientRects()].at(-1) || ed.getBoundingClientRect();
+    pop.style.left = Math.max(0, Math.min(on.left - box.left, box.width - pop.offsetWidth)) + 'px'; pop.style.top = on.bottom - box.top + 4 + 'px';
   };
   const check = () => {
     const sel = getSelection();
@@ -163,6 +188,7 @@ export function noteEditor(initial, opts = {}) {
     if (!m || /\s{2}/.test(m[2]) || !triggers.includes(m[1])) return close();
     const q = m[2].trim(); if (!q) return close();
     pending = { node, trigger: m[1], q, start: sel.anchorOffset - m[2].length - 1, end: sel.anchorOffset };
+    if (opts.person) { const r = document.createRange(); r.setStart(node, pending.start); r.setEnd(node, pending.end); typing(r); }
     clearTimeout(timer); timer = setTimeout(() => lookup(m[1], q), 200);
   };
   ed.addEventListener('input', check);
@@ -177,14 +203,16 @@ export function noteEditor(initial, opts = {}) {
   }, 60));
   ed.addEventListener('keyup', e => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) check(); });
   ed.addEventListener('keydown', e => {
-    if (!pop.hidden && options.length && (e.key === 'Enter' || e.key === 'Tab')) { e.preventDefault(); pick(options[0]); }
+    if (e.isComposing) return;   // Enter and the arrows belong to the keyboard's own word list (Japanese)
+    if (!pop.hidden && options.length && (e.key === 'Enter' || e.key === 'Tab')) { e.preventDefault(); pick(options[at] || options[0]); }
+    if (opts.person && !pop.hidden && options.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); mark((at + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length); }
     if (e.key === 'Escape') close();
   });
   ed.addEventListener('blur', () => setTimeout(close, 200));
   // Pasting keeps the words, not someone else's formatting
   ed.addEventListener('paste', e => { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain')); });
 
-  const wrap = h('div', { class: 'notebox' }, bar, ed, pop, h('p', { class: 'hint', i18n: opts.hint || 'notes.help' }));
+  const wrap = h('div', { class: 'notebox' + (opts.person ? ' drawn' : '') }, bar, ed, pop, h('p', { class: 'hint', i18n: opts.hint || 'notes.help' }));
   wrap.value = () => serialize(ed);
   wrap.focus = () => ed.focus();
   return wrap;

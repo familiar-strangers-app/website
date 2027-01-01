@@ -110,11 +110,11 @@ with sync_playwright() as p:
     check('notes are on their own tab', 'big room' not in m); fits(pg, 'connected'); shot(pg, 'Contact')
     cols = pg.evaluate("[...document.querySelectorAll('.ptwo > div')].map(d => d.getBoundingClientRect().left)")
     check('one column on a phone, two on a computer', cols[0] == cols[1] if W < 900 else cols[1] > cols[0] + 200, cols)
-    tab(pg, 'Notes'); m = text(pg)
+    tab(pg, 'Notes'); m = text(pg).replace('BOOKER', 'booker').replace('VENUES', 'venues')
     check('the Notes tab: tags and notes, the main one first', all(x in m for x in ('booker', 'venues', 'big room', 'small rooms')) and m.index('big room') < m.index('small rooms') and 'ted@post' not in m, m); fits(pg, 'notes'); shot(pg, 'Contactnotes')
     # nothing typed goes when the tab changes
     btn(pg, 'Add a note').click(); pg.locator('.convform [contenteditable=true]').first.click(); pg.keyboard.type('Plays bass')
-    pg.locator('.ctags input').fill('drums'); tab(pg, 'About'); btn(pg, 'Edit').click(); pg.locator('.phow input').fill('On the ferry'); tab(pg, 'Notes')
+    btn(pg, 'Tag').click(); pg.locator('.ctags input').fill('drums'); tab(pg, 'About'); btn(pg, 'Edit').click(); pg.locator('.phow input').fill('On the ferry'); tab(pg, 'Notes')
     check('a note and a tag being typed are there after the other tab', 'Plays bass' in text(pg, '.convform') and pg.locator('.ctags input').input_value() == 'drums')
     pg.locator('.convform').get_by_role('button', name='Save', exact=True).click(); pg.wait_for_timeout(500)
     check('a saved note counts', 'Plays bass' in text(pg, '.convs') and '3' in text(pg, '#tab-notes'), text(pg, '#tab-notes'))
@@ -150,7 +150,7 @@ with sync_playwright() as p:
     c, pg = opened(full(), init=RPC('my_contact_dates', 'contact_emails', 'boards_together', 'events_together', 'common_connections', 'member_work', 'other_roles_of', 'pass_on_card') + TABLE('contact_notes', 'introductions', 'met_at', 'list_members', 'first_links', 'contact_tags', 'conversation_links'))
     check('all of them at once: the person is still there, and so are the sections', 'Ted Bell' in text(pg) and pg.locator('.pabout .partfailed').count() == 11, (pg.locator('.pabout .partfailed').count(), text(pg))); fits(pg, 'failed'); shot(pg, 'Contact_failed')
     tab(pg, 'Notes'); check('notes and tags that couldn’t load never look like none', pg.locator('.pnotes .partfailed').count() == 2 and text(pg, '#tab-notes').strip() == 'Notes', text(pg)); shot(pg, 'Contactnotes_failed')
-    mend(pg); pg.locator('.convs .partfailed button').click(); pg.wait_for_timeout(400); check('Try again brings the notes, and their number', 'big room' in text(pg, '.convs') and '2' in text(pg, '#tab-notes'), text(pg)); c.close()
+    mend(pg); pg.locator('.notelist .partfailed button').click(); pg.wait_for_timeout(400); check('Try again brings the notes, and their number', 'big room' in text(pg, '.convs') and '2' in text(pg, '#tab-notes'), text(pg)); c.close()
     # a slow one says it's loading, in its place, and doesn't hold up the rest
     c, pg = opened(full(), init='window.__hold = { boards_together: true };'); wait_until(pg, "!!document.querySelector('.personpage')"); s = pg.locator('.psec', has=pg.locator('h2', has_text=KNOW))
     check('a slow read: the rest is there, and it says Loading', 'ted@post.example' in text(pg) and 'Loading…' in s.inner_text(), text(pg)); pg.evaluate("window.__release('boards_together')"); pg.wait_for_timeout(300)
