@@ -6,6 +6,8 @@
 #
 # A test is named with or without its ending (connections, connections_check, connections_check.py). Each number
 # after a test is a screen size and gives one run; a test with no number runs once, as checks.txt lists it.
+# Sizes belong to the test just before them: `a b 390 1280` runs a once with no size and b at both. When a call has
+# sizes for one test and none for another, each test with none says so in a line on standard error.
 # Prints each run's last line, and the tail of any run that isn't clean. Exit 0 only if every run is clean.
 # It refuses a port something is already listening on, so it never borrows or stops another session's server.
 # For the whole list, use tools/check.sh.
@@ -31,12 +33,15 @@ trap 'exit 130' INT TERM HUP
 sleep 1
 kill -0 "$SERVER" 2>/dev/null || { echo "run_checks: the server didn't start on port $PORT" >&2; exit 2; }
 
+sizes=0   # 1 when any test in this call has a size
+for a in "$@"; do case $a in ''|*[!0-9]*) ;; *) sizes=1;; esac; done
 fail=0
 run() {  # run <file> [<size>]
   if [ ! -f "tools/$1" ]; then echo "$1: no such check in tools/"; fail=1; return; fi
   python3 "tools/$1" ${2:+"$2"} > "$OUT/log" 2>&1
   last=$(tail -1 "$OUT/log")
   echo "$1${2:+ $2}: $last"
+  [ "$sizes" = 0 ] || [ -n "$2" ] || echo "run_checks: $1 ran once with no size; to run it at a size, put the size after its name" >&2
   [ "$last" = "errors: []" ] || [ "$last" = "PASS []" ] || { fail=1; tail -15 "$OUT/log"; }
 }
 name=''; ran=1
