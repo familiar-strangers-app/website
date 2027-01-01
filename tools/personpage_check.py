@@ -195,6 +195,37 @@ with sync_playwright() as p:
     box.fill('89'); btn(pg, 'Save').first.click(); pg.wait_for_timeout(300); check('and it saves', writes(pg, 'offline_contacts')[-1].get('ext_id') == '89', writes(pg, 'offline_contacts')); c.close()
     c, pg = opened(full(), '#/person/' + OLI); btn(pg, 'Save').first.click(); pg.wait_for_timeout(300); check('not touched: not sent', 'ext_id' not in writes(pg, 'offline_contacts')[-1], writes(pg, 'offline_contacts')); c.close()
 
+    # ---------- a form being filled in outlives a reload of its section ----------
+    body, typed = '.convform [contenteditable=true]', lambda pg: pg.locator(body).inner_text().strip() if pg.locator(body).count() == 1 else None
+    for path in ('#/m/ted/notes', '#/m/ted/note'):
+        c, pg = opened(full(), path, init=TABLE('conversation_links'))
+        if path.endswith('notes'): btn(pg, 'Add a note').click()
+        pg.locator(body).click(); pg.keyboard.type('Plays bass'); pg.locator('.convform input[type=date]').fill('2026-12-25'); pg.evaluate("window.__form = document.querySelector('.convform')")
+        btn(pg, 'Try again', 'main .convs').click(); pg.wait_for_timeout(500); check(f'{path}: Try again that fails keeps the note being typed', typed(pg) == 'Plays bass' and pg.locator('.convs .partfailed').count() == 1, text(pg))
+        if typed(pg) is None: c.close(); continue
+        pg.locator(body).click(); pg.keyboard.press('End'); mend(pg); pg.evaluate("document.querySelector('.convs .partfailed button').click()"); pg.wait_for_timeout(500); pg.keyboard.type(' well')
+        check(f'{path}: and one that works: the same form, its words, its day and the cursor, with the notes', typed(pg) == 'Plays bass well' and pg.locator('.convform input[type=date]').input_value() == '2026-12-25' and pg.evaluate("window.__form === document.querySelector('.convform')") and 'big room' in text(pg, '.convs') and btn(pg, 'Add a note').count() == 0, text(pg))
+        btn(pg, 'Save', '.convform').click(); pg.wait_for_timeout(500); check(f'{path}: saved once, and the form goes', [w['body'] for w in writes(pg, 'conversations')] == ['Plays bass well'] and pg.locator('.convform').count() == 0 and btn(pg, 'Add a note').count() == 1, text(pg)); c.close()
+    c, pg = opened(full(), '#/m/ted/note'); pg.locator(body).click(); pg.keyboard.type('Plays bass'); more = lambda i, name: (pg.locator('.conv .moremenu > summary').nth(i).click(), pg.wait_for_timeout(200), pg.locator('.moremenu[open] .menu-pop button', has_text=name).click(), pg.wait_for_timeout(600))
+    more(1, 'Pin as the main note'); check('another note made the main one: the one being typed stays', typed(pg) == 'Plays bass' and len(calls(pg, 'note_pin')) == 1, text(pg))
+    if typed(pg) is None: btn(pg, 'Add a note').click(); pg.wait_for_timeout(300)
+    more(0, 'Edit'); forms = pg.locator('.convform'); forms.nth(0).locator('[contenteditable=true]').click(); pg.keyboard.press('End'); pg.keyboard.type(' Ask again')
+    forms.nth(1).get_by_role('button', name='Cancel').click(); pg.wait_for_timeout(500); check('one form cancelled: a note being changed stays, in its place', forms.count() == 1 and 'Ask again' in (typed(pg) or '') and btn(pg, 'Add a note').count() == 1 and pg.locator('.conv').count() == 1, text(pg)); c.close()
+    c, pg = opened(full()); btn(pg, 'Edit').click(); pg.locator('.phow input').fill('On the ferry'); btn(pg, 'Introduce').first.click(); pg.wait_for_selector('.pintro form'); pg.locator('.pintro select').select_option(FRIEDA); btn(pg, 'Introduce', '.pintro').click(); pg.wait_for_timeout(700)
+    check('introduced: the panel closes, and how you met, being typed, stays', len(calls(pg, 'introduce')) == 1 and pg.locator('.pintro form').count() == 0 and pg.locator('.phow input').count() == 1 and pg.locator('.phow input').input_value() == 'On the ferry', text(pg)); c.close()
+
+    # ---------- a handle is looked up as it's written ----------
+    x = full(); x['tables']['profiles'].insert(1, who(uid(0x91), 'axb', 'Axel', 'Byrne')); x['tables']['profiles'].append(who(uid(0x92), 'a_b', 'Abe', 'Brook'))
+    for at, name in (('a_b', 'Abe Brook'), ('A_B', 'Abe Brook'), ('axb', 'Axel Byrne')): c, pg = opened(x, '#/m/' + at); check(f'/m/{at} opens {name}', text(pg, 'main h1') == name, text(pg)); c.close()
+    for at in ('ax%25', 'ax*', 'ax%5C', 'j_marsh'):
+        for end in ('', '/common', '/card'): c, pg = opened(x, '#/m/ted'); pg.evaluate("h => { location.hash = h; }", '#/m/' + at + end); pg.wait_for_timeout(900); check(f'/m/{at}{end} is nobody', T['en']['member.not_found'] in text(pg, 'body') and 'Axel' not in text(pg, 'body') and 'Jo Marsh' not in text(pg, 'body'), text(pg, 'body')); c.close()
+
+    # ---------- nobody is said not to exist until a read says so ----------
+    for end in ('', '/common', '/card'):
+        for what, init in (('the profile', TABLE('profiles')), ('whether they’re available', RPC('member_away'))):
+            m = full(); m['tables']['profiles'] = [q for q in m['tables']['profiles'] if what == 'the profile' or q['id'] != TED]; c, pg = opened(full(), '#/m/jomarsh'); pg.evaluate("([m, i]) => { window.__MOCK.tables.profiles.splice(0, 99, ...m); (0, eval)(i); }", [m['tables']['profiles'], init])
+            pg.evaluate("h => { location.hash = h; }", '#/m/ted' + end); pg.wait_for_timeout(1200); check(f'/m/ted{end}, {what} can’t be read: Try again, and never that they don’t exist', T['en']['member.not_found'] not in text(pg, 'body') and btn(pg, 'Try again', 'body').count() == 1, text(pg, 'body')); c.close()
+
     # ---------- the buttons ----------
     c, pg = opened(full())
     with pg.expect_download() as d: btn(pg, 'Save to phone').click()
@@ -249,7 +280,7 @@ with sync_playwright() as p:
         check(f'{what}: nothing the two of you share is asked for or shown', none_shared(pg), m); fits(pg, 'not available'); check(f'{what}, details not available: in a box', boxed(pg)); shot(pg, 'Contact_notavailable' + ('' if what == 'connected' else '-saved')); c.close()
     x = full(met_at=[], connections=[]); x['heldMembers'] = [TED]; x['blocks'] = [{'member': TED, 'blocked_at': ago(3)}]; c, pg = opened(x, '#/m/' + TED)
     check('one you’ve blocked, the same', 'You’ve blocked Ted' in text(pg) and none_shared(pg) and boxed(pg), (calls(pg, 'boards_together'), text(pg))); shot(pg, 'Blocked_notavailable'); c.close()
-    x = full(connections=[]); x['blocks'] = [{'member': JO, 'blocked_at': ago(3)}]; c, pg = opened(x, '#/m/jomarsh'); check('one you’ve blocked: in a box', 'You’ve blocked Jo' in text(pg) and boxed(pg), text(pg)); shot(pg, 'Blocked'); c.close()
+    x = full(connections=[]); x['blocks'] = [{'member': JO, 'blocked_at': ago(3)}]; c, pg = opened(x, '#/m/jomarsh'); check('one you’ve blocked: in a box', 'You’ve blocked Jo' in text(pg) and boxed(pg), text(pg)); check('and of what you share, only the boards', 'SYNC' in text(pg) and 'both know' not in text(pg).lower() and 'White shirt' not in text(pg) and not calls(pg, 'common_connections'), text(pg)); shot(pg, 'Blocked'); c.close()
     c, pg = opened(named(), '#/m/' + NIA, init=RPC('member_away')); check('whether they’re available can’t be read: that’s said, and nothing shared is shown', pg.locator('.partfailed').count() == 1 and none_shared(pg), text(pg))
     mend(pg); pg.locator('.partfailed button').click(); pg.wait_for_timeout(600); check('Try again: the page', 'SYNC' in text(pg), text(pg)); c.close()
     x = full(); x['heldMembers'] = [TED]; c, pg = opened(x, '#/m/' + TED + '/common'); check('nor by the address of the people you both know', 'Frieda' not in text(pg) and 'aren’t available' in text(pg), text(pg)); c.close()

@@ -134,7 +134,8 @@ function q(table) {
     select(c, o) { if (!pending && hangs(window.__readFail, table)) err = err || { message: 'network' };
       if (table === 'cities' && !String(c || '*').split(',').every(k => CITY_READS.includes(k.trim()))) err = err || { code: '42501', message: 'permission denied for table cities' }; if (o && o.head) { head = true; if (window.__countFail) err = { message: 'network' }; } return api; }, eq(k, v) { if (del) del.where[k] = v; rows = rows.filter(r => r[k] === v); return api; },
     in(k, vs) { rows = rows.filter(r => vs.includes(r[k])); return api; }, is(k, v) { rows = rows.filter(r => (r[k] ?? null) === v); return api; }, gte() { return api; },
-    order() { return api; }, lt() { return api; }, ilike(k, v) { rows = rows.filter(r => String(r[k]).toLowerCase() === v.toLowerCase()); return api; },
+    order() { return api; }, lt() { return api; }, // as the database reads it: % (or *) is any letters, _ is any one, and a backslash makes the next one itself
+    ilike(k, v) { const like = new RegExp('^' + v.replace(/\*/g, '%').replace(/\\[^]|[^]/g, c => c === '%' ? '[^]*' : c === '_' ? '[^]' : c.slice(-1).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) + '$', 'i'); rows = rows.filter(r => like.test(String(r[k]))); return api; },
     limit() { return api; }, range(a, b) { rows = rows.slice(a, b + 1); return api; },
     maybeSingle() { if (hung) return answer(never()); if (err) return answer(Promise.resolve({ data: null, error: err }), table); return answer(Promise.resolve({ data: rows[0] ? JSON.parse(JSON.stringify(rows[0])) : null, error: null }), table); },   // a copy, as the real client gives
     // window.__slow = { table: ms } holds that table's single() reply back, like a slow connection
