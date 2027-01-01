@@ -192,6 +192,9 @@ with sync_playwright() as p:
     check('thrown away: the card', pg.locator('dialog[open].asksheet').count() == 0, pg.evaluate("[...document.querySelectorAll('dialog[open]')].map(x => x.className + ': ' + x.innerText.slice(0, 200))")); c.close()
     c, pg = opened(mock([ask()])); press(pg, 'Accept'); press(pg, 'Add a note'); pg.keyboard.type('Met at the bar'); pg.keyboard.press('Escape'); go(pg, 300); pg.evaluate("location.hash = '#/contacts'"); go(pg, 1500)
     check('leaving the card takes that question too', pg.locator('dialog[open]:not(.showdlg)').count() == 0); c.close()
+    c, pg = opened(mock([ask()])); press(pg, 'Accept'); press(pg, 'Add a note'); pg.keyboard.type('Met at the bar'); pg.evaluate('window.__upsertFail = { conversation_links: true }'); press(pg, 'Save'); go(pg, 2500)
+    half = pg.evaluate('(window.__MOCK.tables.conversations || []).length'); pg.evaluate('window.__upsertFail = {}'); pg.keyboard.press('Escape'); go(pg, 600); pg.locator('dialog.notelost .btn.danger').click(); go(pg, 1500)
+    check('one half saved, then thrown away with the sheet: nothing is left behind', half == 1 and pg.evaluate('window.__MOCK.tables.conversations.length') == 0 and pg.locator(SHEET).count() == 0, half); c.close()
     c, pg = opened(mock([ask()])); press(pg, 'Accept'); press(pg, 'Add a note'); pg.keyboard.type('Met at the bar')
     press(pg, 'Save'); w = [x for x in pg.evaluate('window.__writes || []') if x['table'] in ('conversations', 'conversation_links')]
     check('it saves, about Lee, and says so in the sheet', len(w) >= 2 and LEE in json.dumps(w) and pg.locator(SHEET + ' .flash').count() == 1, w); c.close()

@@ -9,7 +9,7 @@ import { placePicker } from './places.js?v=20270101171601';
 import { posterBlock, drawEvent, eventImageBlob, layoutFor, LAYOUTS, shortWhen, lookOf } from './poster.js?v=20270101171601';
 import { graph, cityHeat, rsvpChart } from './network.js?v=20270101171601';
 import { refHref, KIND_CODE, plainNote } from './notes.js?v=20270101171601';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice, notesView } from './boards.js?v=20270101171601';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270101171601';
 import { initInbox, inboxView, inboxNumber, inboxAt, countInbox } from './inbox.js?v=20270101171601';
 import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270101171601';
 import { businessWireSection } from './wire_biz.js?v=20270101171601';
@@ -27,7 +27,7 @@ import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay,
 import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270101171601';
 import { watchAsks } from './asks.js?v=20270101171601';
 import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, partFailed, drawnSoon } from './person.js?v=20270101171601';
-import { initNotes, notesBlock, tagsRow, typedIn } from './contactnotes.js?v=20270101171601';
+import { initNotes, notesBlock, tagsRow, typedIn, dropIn } from './contactnotes.js?v=20270101171601';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
@@ -2702,6 +2702,12 @@ async function yourWords(id) {
   return [kv('contacts.how_met', ((notes || [])[0] || {}).how_met), tagsLine(tags),
     met.length ? kv('contacts.met_at', met.flatMap((n, i) => i ? [', ', n] : [n])) : null, recordsOf((notes || [])[0])];
 }
+// Once someone's page is drawn: the note it was opened at, if it's there
+const atNote = async (drawn, note) => {
+  const at = location.hash, done = await drawn;
+  const box = note && location.hash === at && document.querySelector('main .convs'); if (box && box.show) box.show(note);
+  return done;
+};
 // Your notes on a page with no Notes tab, once they've been read
 const ownNotes = async self => { const box = notesBlock(self, { heading: true }); await box.ready; return box; };
 const tagsLine = tags => (tags || []).length ? kv('ctags.heading', h('span', { class: 'pills' }, tags.map(x => h('span', { class: 'pill', text: x.tag })))) : null;
@@ -3675,7 +3681,8 @@ function searchView(raw, kindArg, fArg) {
   const link = (href, ...kids) => h('a', { class: 'hitrow', href }, kids);
   const order = ['member', 'offline', 'business', 'event', 'log'];
   // an event link with no name is one you can no longer see (hidden events 08): never linked to
-  const noteHref = c => { const l = (c.links || []).filter(x => x.kind !== 'event' || x.name).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))[0]; return l ? refHref(KIND_CODE[l.kind], l.id) : null; };
+  const noteHref = c => { const l = (c.links || []).filter(x => x.kind !== 'event' || x.name).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))[0]; if (!l) return null;
+    return refHref(KIND_CODE[l.kind], l.id) + (l.kind === 'member' ? '/notes/' + c.id : l.kind === 'offline' ? '/' + c.id : ''); };   // on their page, at the note
   const eventRow = e => {
     const log = e.kind === 'log', tz = log ? 'UTC' : e.timezone;   // something you logged yourself has a day and no time
     const say = z => ({ ...dayParts(e.at, z), time: log ? null : shortTime(e.at, z) });
@@ -7736,7 +7743,7 @@ const ROUTES = [
   { path: 'wire', view: () => wireIssueView(null) },
   { path: 'm/:handle/card', view: p => passCardView(p.handle) },
   { path: 'm/:handle/common', view: p => commonView(p.handle) },
-  { path: 'm/:handle/:sub?', view: p => memberView(p.handle, undefined, undefined, p.sub) },   // notes, note (a new one, open) and introduce; anything else is the page
+  { path: 'm/:handle/:sub?/:note?', view: p => atNote(memberView(p.handle, undefined, undefined, p.sub), p.note) },   // notes (and one of them), note (a new one, open) and introduce; anything else is the page
   // 7c: businesses you follow live in Businesses; members are contacts (On the app); Network is Contacts' Web view
   { path: 'following/businesses', view: () => location.replace('#/contacts/businesses/following') },
   { path: 'following', view: () => location.replace('#/contacts/on_app') },
@@ -7750,7 +7757,7 @@ const ROUTES = [
   { path: 'event/:id/:sub?', view: p => eventView(p.id, p.sub), signedOut: p => isEventId(p.id) && (location.replace('event.html?id=' + p.id.toLowerCase()), true),
     held: p => isEventId(p.id) && (location.replace('event.html?id=' + p.id.toLowerCase() + '&stay=1'), true) },
   { path: 'log/:id', view: p => logView(p.id) },
-  { path: 'person/:id', view: p => personView(p.id) },
+  { path: 'person/:id/:note?', view: p => atNote(personView(p.id), p.note) },
   { path: 'b/:handle/network', view: p => location.replace('#/b/' + encodeURIComponent(p.handle)) },   // hidden for now (dec-design 01)
   // signed out, a business is a door (ticket 45, doors.js); then the sign-in as before
   { path: 'b/:handle/:sub?', view: p => businessView(p.handle, p.sub),
@@ -7938,6 +7945,7 @@ async function render() {
     if (!navNow.base && inboxAt(location.hash)) { lastHash = location.hash; return; }   // a message opened or closed, the inbox still there
     const stays = !!beneath();   // a card opening over this page, or closing: nothing is left, so nothing is asked
     if (!stays && unsaved() && !confirm(t('edit.leave'))) { history.replaceState(null, '', lastHash || '#/'); return; }
+    if (!stays) dropIn(app);
     const leftCard = lastHash.startsWith('#/scan/');   // no profile yet: from the card to the profile form, and back
     if (!stays) leaveGuard = null;
     if (!lastHash.startsWith('#/m/')) cameFrom = lastHash;

@@ -9,6 +9,7 @@ import { avatar } from './media.js?v=20270101171601';
 import { read, sameMember } from './db.js?v=20270101171601';
 import { badged, detail, startedBy, waitBox, unavailableBox, sayBox } from './scan.js?v=20270101171601';
 import { throwAway } from './notes.js?v=20270101171601';
+import { dropIn } from './contactnotes.js?v=20270101171601';
 
 // How long after an answer the next check goes; after one that failed it's twice as long each time, up to `slowest`. A
 // check is one try, given up after db.js's limit (8 seconds), and never sent while another is unanswered.
@@ -108,6 +109,7 @@ export function watchAsks(o) {
   }
   function shut() {   // the browser puts the focus back where it was; if that was nowhere, on the card's name
     const { dlg } = sheet; sheet = null;
+    dropIn(dlg);
     if (dlg.open) dlg.close();
     dlg.remove();
     const card = document.querySelector('.showname');
@@ -126,6 +128,7 @@ export function watchAsks(o) {
       const yes = await throwAway();
       s.asking = false;
       if (!yes || sheet !== s || !on()) return;
+      dropIn(s.dlg);
     }
     if (sheet.kind === 'ask') closed.add(keyOf(sheet.ask));
     if (worked === true) sheet.dlg.dispatchEvent(new Event('saved'));

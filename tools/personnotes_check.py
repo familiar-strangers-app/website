@@ -164,6 +164,71 @@ with sync_playwright() as p:
     c, pg = opened(init='window.__hold = { conversations: true };', path='#/m/jomarsh/notes', m=full(conversations=[], conversation_links=[])); typed(pg, 'Plays bass'); btn(pg, 'Save', FORM).click(); go(pg, 200); js(pg, "window.__MOCK.session = null; window.__authCb('SIGNED_OUT', null)"); go(pg, 200); js(pg, "window.__release('conversations')"); go(pg)
     check('signed out while it’s saving: nothing more is sent', not writes(pg, 'conversation_links') and 'Saved' not in text(pg, 'body'), writes(pg, 'conversation_links')); c.close()
 
+    # ---------- a save that got through only some of its steps ----------
+    def part(name, f):
+        try: f()
+        except Exception as e: check(name, False, e)
+    LINKS, MEND = 'window.__upsertFail = { conversation_links: true }', 'window.__tableFail = {}; window.__upsertFail = {}; window.__rpcFailIf = null'
+    def half(pg): btn(pg, 'Save', FORM).click(); pg.wait_for_selector(FORM + ' .savefail'); go(pg, 100)   # every try of it has failed
+    def endtype(pg, words): pg.locator(ED).click(); pg.keyboard.press('ControlOrMeta+End'); pg.keyboard.type(words)
+    def name(pg):   # names someone, which is one more thing for it to point at
+        js(pg, "(() => { const e = document.querySelector('.convform .editor'), a = Object.assign(document.createElement('a'), { className: 'mention', contentEditable: 'false', textContent: '@Olga Reed' }); Object.assign(a.dataset, { ref: 'm:%s', name: 'Olga Reed', trigger: '@' }); e.append(a); e.dispatchEvent(new Event('input', { bubbles: true })); })()" % JO)
+    # a note's links go with it, as the database has it
+    rows = lambda pg: js(pg, "JSON.stringify([window.__MOCK.tables.conversations.map(c => [c.id, c.body]).sort(), window.__MOCK.tables.conversation_links.filter(l => window.__MOCK.tables.conversations.some(c => c.id === l.conversation_id)).map(l => [l.conversation_id, l.kind, l.target, !!l.pinned_at]).sort()])")
+    def halves(what, off, tick=False):
+        def run():
+            c, pg = opened(); had = rows(pg); menu(pg, 'Said hello', 'Edit'); endtype(pg, ' More.'); name(pg); pg.locator('.pintick input').check() if tick else None
+            js(pg, off); half(pg); js(pg, MEND); drop(pg); check(f'an older note, {what} not saved, then thrown away: everything is as it was', rows(pg) == had and any(x.endswith('Said hello.') for x in notes(pg)) and pg.locator(FORM).count() == 0, (rows(pg), notes(pg))); c.close()
+        part('an older note thrown away: ' + what, run)
+    halves('what it points at', LINKS); halves('the pin', "window.__rpcFailIf = n => n === 'note_pin'", True)
+    def putback():
+        c, pg = opened(); had = rows(pg); menu(pg, 'Said hello', 'Edit'); endtype(pg, 'X'); name(pg); js(pg, LINKS); half(pg); js(pg, MEND); pg.locator(ED).click(); pg.keyboard.press('ControlOrMeta+a'); pg.keyboard.type('Said hello.'); save(pg)
+        check('half saved, the old words put back and Save: the old words are what’s stored', rows(pg) == had and pg.locator(FORM).count() == 0, rows(pg)); c.close()
+    part('the old words put back', putback)
+    def nowhere():
+        c, pg = opened(); had = rows(pg); menu(pg, 'Said hello', 'Edit'); endtype(pg, ' More.'); name(pg); js(pg, LINKS); half(pg); js(pg, 'window.__tableFail = { conversations: true }'); drop(pg); go(pg, 400)
+        check('it can’t be put back: said, and the form stays', box(pg, FORM) == KEPT('Cancel') and 'More.' in text(pg, ED), text(pg, '.pnotes')); js(pg, MEND); drop(pg); check('and Cancel again puts it back', rows(pg) == had and pg.locator(FORM).count() == 0, rows(pg)); c.close()
+    part('it can’t be put back', nowhere)
+    def unlinked():   # a name taken out, and pinned for that person too; the next one can't be taken out
+        x = full(); [l for l in x['tables']['conversation_links'] if l['conversation_id'] == N2 and l['target'] == FRIEDA][0]['pinned_at'] = '2026-12-20T00:00:00+00:00'
+        c, pg = opened(x); had = rows(pg); menu(pg, 'small', 'Edit'); js(pg, "document.querySelectorAll('.convform .editor a.mention').forEach(x => x.remove())"); endtype(pg, ' Bye.'); js(pg, 'window.__hold = { conversation_links: 1 }'); btn(pg, 'Save', FORM).click(); go(pg, 300)
+        js(pg, "window.__release('conversation_links'); window.__hold = { conversation_links: 1 }"); go(pg, 300); js(pg, "window.__tableFail = { conversation_links: true }; window.__release('conversation_links')"); go(pg, 700)
+        check('(one link has gone, and the other can’t be)', box(pg, FORM) == KEPT('Save') and rows(pg) != had and len(linked(pg, N2)) == 2, (box(pg, FORM), linked(pg, N2))); js(pg, MEND); drop(pg); check('thrown away: what it pointed at is back, pinned where it was', rows(pg) == had, rows(pg)); c.close()
+    part('links taken out are put back', unlinked)
+    def newpin():
+        c, pg = opened(); had = rows(pg); typed(pg, 'Plays bass'); pg.locator('.pintick input').check(); js(pg, "window.__rpcFailIf = n => n === 'note_pin'"); half(pg); js(pg, MEND); drop(pg); check('a new note, its pin not saved, then thrown away: it goes, and the pinned one stays pinned', rows(pg) == had and len(notes(pg)) == 3 and 'Books the big' in notes(pg)[0], rows(pg)); c.close()
+    part('a new note with its pin not saved', newpin)
+    def leaves():
+        c, pg = opened(); had = rows(pg); typed(pg, 'Plays bass'); js(pg, LINKS); half(pg); js(pg, MEND); js(pg, "location.hash = '#/contacts'"); go(pg, 900); check('a new note half saved, then the page left: nothing is left behind', len(asked) == 1 and '/contacts' in pg.url and rows(pg) == had, (asked, rows(pg))); c.close()
+        c, pg = opened(); had = rows(pg); menu(pg, 'Said hello', 'Edit'); endtype(pg, ' More.'); name(pg); js(pg, LINKS); half(pg); js(pg, MEND); js(pg, "location.hash = '#/contacts'"); go(pg, 900); check('an older one half saved, then the page left: it’s as it was', len(asked) == 1 and rows(pg) == had, (asked, rows(pg))); c.close()
+        c, pg = opened(); had = rows(pg); typed(pg, 'Plays bass'); js(pg, "window.__hold = { 'save conversation_links': true }"); btn(pg, 'Save', FORM).click(); go(pg, 300); js(pg, "location.hash = '#/contacts'"); go(pg, 400); js(pg, "window.__release('save conversation_links')"); go(pg, 800); check('left while it was saving: nothing is left behind', len(asked) == 1 and rows(pg) == had, (asked, rows(pg))); c.close()
+    part('leaving with one half saved', leaves)
+    def stale():
+        c, pg = opened(); menu(pg, 'Books the big', 'Edit'); endtype(pg, ' Yes.'); menu(pg, 'small', 'Pin this note'); save(pg); check('another was pinned while the pinned one was being changed: Save with the tick on pins it', 'Books the big' in notes(pg)[0] and 'Pinned' in notes(pg)[0] and calls(pg, 'note_pin')[-1]['p_conversation'] == N1, (notes(pg), calls(pg, 'note_pin'))); c.close()
+    part('a pin that moved', stale)
+    def slow():
+        for what in ('a new one', 'an older one'):
+            c, pg = opened(); (typed(pg, 'Plays bass') if what == 'a new one' else (menu(pg, 'Said hello', 'Edit'), endtype(pg, ' Plays bass')))
+            if what != 'a new one': js(pg, 'window.__hold = { conversation_links: 1 }'); btn(pg, 'Save', FORM).click(); go(pg, 200); js(pg, "window.__release('conversation_links'); window.__hold = { conversation_links: true }")
+            else: js(pg, 'window.__hold = { conversation_links: true }'); btn(pg, 'Save', FORM).click()
+            go(pg, 500); check(what + ', saved, and the list not read yet: no form is open to type in, and the note is there', pg.locator(FORM).count() == 0 and any('Plays bass' in x for x in notes(pg)) and 'Saved' in text(pg, 'body'), notes(pg))
+            js(pg, "window.__release('conversation_links')"); go(pg, 600); check(what + ': and once it’s read', len(notes(pg)) == (4 if what == 'a new one' else 3) and pg.locator(FORM).count() == 0 and js(pg, "document.activeElement !== document.body"), notes(pg)); c.close()
+        c, pg = opened(); typed(pg, 'Plays bass'); js(pg, 'window.__hold = { conversation_links: true }'); btn(pg, 'Save', FORM).click(); go(pg, 400); typed(pg, 'And drums'); js(pg, "window.__release('conversation_links')"); go(pg, 600); pg.keyboard.type(' too')
+        check('another note started before the list is read: it stays, and so does the caret', text(pg, ED).strip() == 'And drums too' and len(notes(pg)) == 4, (notes(pg), text(pg, '.pnotes'))); c.close()
+    part('a slow read after a save', slow)
+    def tagmore():
+        c, pg = opened(); btn(pg, 'Tag').click(); pg.keyboard.type('drums'); js(pg, 'window.__rpcSlow = { contact_tag_set: 500 }'); btn(pg, 'Done').click(); pg.locator('.ctags input').fill('bass'); go(pg, 900); check('a tag typed while another saves with Done: still there', pg.locator('.ctags input').count() == 1 and pg.locator('.ctags input').input_value() == 'bass' and 'DRUMS' in text(pg, '.ctags'), text(pg, '.ctags')); c.close()
+    part('a tag typed while another saves', tagmore)
+
+    # ---------- from search ----------
+    def found():
+        for kind, target, name, at in (('member', TED, 'Ted Bell', '/m/'), ('offline', OLI, 'Olga Reed', '/person/')):
+            n = [note(uid(0xd0 + i), f'Talk number {i}. ' + 'It went on and on. ' * 12, f'{YEAR - 1}-09-{i + 1:02}') for i in range(8)]; x = full(kind, target); x['tables']['conversations'] += n; x['tables']['conversation_links'] += [to(y['id'], kind, target) for y in n]; hit = n[0]
+            none = {k: 0 for k in ('people', 'businesses', 'events', 'wires', 'boards', 'help')}; x['rpc']['search_v2'] = {'counts': {**none, 'notes': 1}, 'found': {**none, 'notes': 1}, 'total': 1, 'cities': [], 'near': [], 'facets': None, 'results': {**{k: [] for k in none}, 'notes': [{'id': hit['id'], 'body': hit['body'], 'happened_on': hit['happened_on'], 'links': [{'kind': kind, 'id': target, 'name': name}]}]}}
+            c, pg = opened(x, '#/search/number%200'); go(pg, 600); pg.locator('main .hitrow a').first.click(); go(pg, 1500); el = pg.locator('.conv', has_text='Talk number 0.')
+            check(f'a note found in search ({kind}): its person’s page, with the notes up, at that note', at in pg.url and name in text(pg) and el.count() == 1 and el.is_visible() and js(pg, "(() => { const r = [...document.querySelectorAll('.conv')].find(x => x.innerText.includes('Talk number 0.')).getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; })()"), (pg.url, text(pg)[:300])); shot(pg, 'Fromsearch-' + kind); c.close()
+    part('a note found in search', found)
+
     # ---------- nothing typed is lost ----------
     c, pg = opened(); typed(pg, 'Plays bass'); tab(pg, 'about'); tab(pg, 'notes'); check('after the other tab', text(pg, ED).strip() == 'Plays bass'); btn(pg, 'Adding a note').click(); check('Adding a note pressed: it stays, with the focus in it', js(pg, "document.activeElement.matches('.editor')") and text(pg, ED).strip() == 'Plays bass')
     menu(pg, 'Said hello', 'Edit'); f = pg.locator('.notelist .convform'); f.locator('.editor').click(); pg.keyboard.type('More. '); btn(pg, 'Save', '.newnote').click(); go(pg, 500)
