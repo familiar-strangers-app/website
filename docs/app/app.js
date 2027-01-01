@@ -1,37 +1,37 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, initials, isHandle, dropSearches, lastSearches, keepSearch, dropSearch, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap, isAddress, channelLink } from './lib.js?v=20270101171601';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20270101171601';
-import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270101171601';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20270101171601';
-import { iconsCard, iconsRow } from './icons.js?v=20270101171601';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate, sentenceGap } from './i18n.js?v=20270101171601';
-import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270101171601';
-import { placePicker } from './places.js?v=20270101171601';
-import { posterBlock, drawEvent, eventImageBlob, layoutFor, LAYOUTS, shortWhen, lookOf } from './poster.js?v=20270101171601';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20270101171601';
-import { refHref, KIND_CODE, plainNote } from './notes.js?v=20270101171601';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270101171601';
-import { initInbox, inboxView, inboxNumber, inboxAt, countInbox } from './inbox.js?v=20270101171601';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270101171601';
-import { businessWireSection } from './wire_biz.js?v=20270101171601';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270101171601';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270101171601';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270101171601';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20270101171601';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270101171601';
-import { addPeopleButton } from './bizimport.js?v=20270101171601';
-import { noteDoor } from './doors.js?v=20270101171601';
-import { pubHeader, withNode, dayMonth, shortTime, deletedOn, fullDay, dayParts } from './pubhead.js?v=20270101171601';
-import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270101171601';
-import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE, fitting } from './roles.js?v=20270101171601';
-import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold, detail as detailRow } from './scan.js?v=20270101171601';
-import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270101171601';
-import { watchAsks } from './asks.js?v=20270101171601';
-import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, partFailed, drawnSoon } from './person.js?v=20270101171601';
-import { initNotes, notesBlock, tagsRow, typedIn, dropIn } from './contactnotes.js?v=20270101171601';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, initials, isHandle, dropSearches, lastSearches, keepSearch, dropSearch, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap, isAddress, channelLink } from './lib.js?v=20270101180526';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20270101180526';
+import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270101180526';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20270101180526';
+import { iconsCard, iconsRow } from './icons.js?v=20270101180526';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate, sentenceGap } from './i18n.js?v=20270101180526';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270101180526';
+import { placePicker } from './places.js?v=20270101180526';
+import { posterBlock, drawEvent, eventImageBlob, layoutFor, LAYOUTS, shortWhen, lookOf } from './poster.js?v=20270101180526';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20270101180526';
+import { refHref, KIND_CODE, plainNote } from './notes.js?v=20270101180526';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270101180526';
+import { initInbox, inboxView, inboxNumber, inboxAt, countInbox } from './inbox.js?v=20270101180526';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270101180526';
+import { businessWireSection } from './wire_biz.js?v=20270101180526';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270101180526';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270101180526';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270101180526';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20270101180526';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270101180526';
+import { addPeopleButton } from './bizimport.js?v=20270101180526';
+import { noteDoor } from './doors.js?v=20270101180526';
+import { pubHeader, withNode, dayMonth, shortTime, deletedOn, fullDay, dayParts } from './pubhead.js?v=20270101180526';
+import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270101180526';
+import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE, fitting } from './roles.js?v=20270101180526';
+import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold, detail as detailRow } from './scan.js?v=20270101180526';
+import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270101180526';
+import { watchAsks } from './asks.js?v=20270101180526';
+import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, partFailed, drawnSoon } from './person.js?v=20270101180526';
+import { initNotes, notesBlock, tagsRow, typedIn, dropIn } from './contactnotes.js?v=20270101180526';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20270101171601';
+const STAMP = '20270101180526';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -7819,11 +7819,11 @@ const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions
   rpc: askFirst(adminAwake, rpcTwice) };
 function rpcWithin(fn, args, signal) { return sb.rpc(fn, args).abortSignal(signal); }   // for db.js's read and sendSame, which end a slow try
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20270101171601'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20270101180526'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20270101171601'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20270101180526'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
-  areports: { load: () => import('./areports.js?v=20270101171601'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
+  areports: { load: () => import('./areports.js?v=20270101180526'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
     here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {

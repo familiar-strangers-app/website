@@ -7,13 +7,13 @@
 //   tagsRow(id, tags, may)        your tags for a member; may: you're connected, so you can change them
 //   typedIn(root)                 is a note or a tag being typed anywhere in root, and not saved?
 //   dropIn(root)                  root is going: what was only half saved there is put back as it was
-import { sb, h, icon, land, moreMenu, serverTime } from './lib.js?v=20270101171601';
-import { t } from './i18n.js?v=20270101171601';
-import { read, sendSame, sameMember } from './db.js?v=20270101171601';
-import { track } from './activity.js?v=20270101171601';
-import { dayMonth } from './pubhead.js?v=20270101171601';
-import { renderNote, noteEditor, noteLinks, throwAway } from './notes.js?v=20270101171601';
-import { partFailed } from './person.js?v=20270101171601';
+import { sb, h, icon, land, moreMenu, serverTime } from './lib.js?v=20270101180526';
+import { t } from './i18n.js?v=20270101180526';
+import { read, sendSame, sameMember } from './db.js?v=20270101180526';
+import { track } from './activity.js?v=20270101180526';
+import { dayMonth } from './pubhead.js?v=20270101180526';
+import { renderNote, noteEditor, noteLinks, throwAway } from './notes.js?v=20270101180526';
+import { partFailed } from './person.js?v=20270101180526';
 
 // ctx, from app.js: me() the signed-in member's id; flash(); pop(…) a pop-up about a person, dialogError(error) what it says when its save fails
 let ctx = null;
