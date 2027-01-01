@@ -46,7 +46,7 @@ SCREENS = {
                     'Someone passed you the link? It was meant for them, so ask Box Brats to invite you.']),
     'Pubguest': (f'event.html?id={ID}&g={TOK}', {'public_event': MIXER, 'guest_invite_view': VIEW, 'invite_clicked': None},
                  ['Hi Jo, Box Brats invited you.', 'Would love you there. Bring someone new.', 'Autumn mixer', 'Mon 18 Mar, 6 to 10pm', 'The Wine Cellar, Auckland', 'Are you coming?',
-                  'Going', 'Maybe', "Can't make it", 'You don’t need an account to answer.', 'Add to my calendar', JOIN + 'to come along to more of these.']),
+                  'Going', 'Maybe', 'Can’t make it', 'You don’t need an account to answer.', 'Add to my calendar', JOIN + 'to come along to more of these.']),
     'Pubbiz': ('business.html?h=loudcousins', {'public_business': BIZ},
                ['Loud Cousins', '@loudcousins · Auckland · 212 followers', 'Small nights, loud bands.', 'Website · Instagram', 'Next event', 'Dec', '26', 'Loud Cousins Boxing Day',
                 'Thu · 8pm · Whammy Bar', 'Sign in to follow', JOIN + 'to hear from them.', 'Hold this up so someone nearby can scan it and follow Loud Cousins too.']),

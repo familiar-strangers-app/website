@@ -32,7 +32,8 @@ places_check.py
 views_check.py 390
 views_check.py 1280
 network_check.py
-search_check.py
+search_check.py 390
+search_check.py 1280
 paging_check.py
 settings_check.py 390
 settings_check.py 1280
@@ -83,6 +84,10 @@ firstreads_check.py 390
 firstreads_check.py 1280
 formermember_check.py 390
 formermember_check.py 1280
+personpage_check.py 390
+personpage_check.py 1280
+personnotes_check.py 390
+personnotes_check.py 1280
 contactgone_check.py 390
 contactgone_check.py 1280
 gonetoken_check.py 390

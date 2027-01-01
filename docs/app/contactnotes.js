@@ -6,13 +6,13 @@
 //                                 once and stays the same element, so what's typed in it is never drawn over; .ready is its first read
 //   tagsRow(id, tags, may)        your tags for a member; may: you're connected, so you can change them
 //   typedIn(root)                 is a note or a tag being typed anywhere in root, and not saved?
-import { sb, h, icon, land, moreMenu } from './lib.js?v=20270101103146';
-import { t } from './i18n.js?v=20270101103146';
-import { read, sendSame, sameMember } from './db.js?v=20270101103146';
-import { track } from './activity.js?v=20270101103146';
-import { dayMonth } from './pubhead.js?v=20270101103146';
-import { renderNote, noteEditor, noteLinks } from './notes.js?v=20270101103146';
-import { partFailed } from './person.js?v=20270101103146';
+import { sb, h, icon, land, moreMenu } from './lib.js?v=20270101160852';
+import { t } from './i18n.js?v=20270101160852';
+import { read, sendSame, sameMember } from './db.js?v=20270101160852';
+import { track } from './activity.js?v=20270101160852';
+import { dayMonth } from './pubhead.js?v=20270101160852';
+import { renderNote, noteEditor, noteLinks } from './notes.js?v=20270101160852';
+import { partFailed } from './person.js?v=20270101160852';
 
 // ctx, from app.js: me() the signed-in member's id; flash(); pop(…) a pop-up about a person, dialogError(error) what it says when its save fails
 let ctx = null;
