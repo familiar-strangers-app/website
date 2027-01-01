@@ -3,11 +3,11 @@
 // Two pages draw a card with scanCard(): card.js (signed out, under the public header) and app.js (signed in, inside
 // the app's frame, at #/scan/<handle>/<code>/<face or ->/<share tag or ->). Both people say yes: a press asks, and
 // nobody is asked by opening a card.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog, land, noSuchFn } from './lib.js?v=20270101090901';
-import { t, locale } from './i18n.js?v=20270101090901';
-import { avatar } from './media.js?v=20270101090901';
-import { read, sendSame, sameMember } from './db.js?v=20270101090901';
-import { dayMonth } from './pubhead.js?v=20270101090901';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog, land, noSuchFn } from './lib.js?v=20270101103146';
+import { t, locale } from './i18n.js?v=20270101103146';
+import { avatar } from './media.js?v=20270101103146';
+import { read, sendSame, sameMember } from './db.js?v=20270101103146';
+import { dayMonth } from './pubhead.js?v=20270101103146';
 
 ICONS.asked = 'M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2';
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -37,7 +37,8 @@ export function sayBox(title, body, { cls, big, live, kids } = {}) {
 }
 export const sentSay = (name, o) => sayBox(t('scan.sent'), t('scan.sent_body', { name }), { live: true, ...o });
 // A person's picture with where you stand on its corner: 'asked' or 'link' (connected)
-export const badged = (pic, kind) => h('span', { class: 'badged' }, pic, kind ? h('span', { class: 'badge ' + kind, 'aria-hidden': 'true' }, icon(kind, 13)) : null);
+export const badge = (kind, size) => h('span', { class: 'badge ' + kind, 'aria-hidden': 'true' }, icon(kind, size));
+export const badged = (pic, kind) => h('span', { class: 'badged' }, pic, kind ? badge(kind, 13) : null);
 export const detail = (label, value) => h('div', { class: 'detail' }, h('span', { class: 'label', text: label }), h('div', {}, value));
 
 // A request that couldn't be sent: you took the last one back and can't ask again until a day, or it's the day's limit.

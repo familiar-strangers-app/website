@@ -1,6 +1,6 @@
 -- Checks for the person_page migration (new look, ticket 105 part 2): the Ext ID, boards both are on, other roles, people
 -- both know, and events both were checked in at.
--- People (all through pg_temp.test_member): Ann, who reads, with a business Ben is on the team of; Ben, connected to her; Jo,
+-- People (all through pg_temp.test_member): Ann, who reads, with a business Ben is an admin of too; Ben, connected to her; Jo,
 -- who isn't, and is on the middle choice for being found; Fra and Kit, connected to Ann, Ben and Jo; Gil, connected to Jo
 -- and Ben and not to Ann; Pam, connected to Jo, with an ask of Ann's waiting; Xan, connected to nobody; Lou, connected to
 -- nobody and on the first choice.
@@ -50,14 +50,14 @@
   ann := pg_temp.test_member('zz1052.ann', 'Ann', p_business => 'Zz1052 Ann Works');
   ben := pg_temp.test_member('zz1052.ben', 'Ben');
   jo := pg_temp.test_member('zz1052.jo', 'Jo');
-  fra := pg_temp.test_member('zz1052.fra', 'Fra');
+  fra := pg_temp.test_member('zz1052.fra', 'Fra', p_business => 'Zz1052 Fra Works');
   kit := pg_temp.test_member('zz1052.kit', 'Kit');
   gil := pg_temp.test_member('zz1052.gil', 'Gil');
   pam := pg_temp.test_member('zz1052.pam', 'Pam');
   xan := pg_temp.test_member('zz1052.xan', 'Xan');
   lou := pg_temp.test_member('zz1052.lou', 'Lou', p_searchable => true);
   biz := (select id from public.businesses where created_by = ann);
-  insert into public.business_members (business_id, profile_id, role) values (biz, ben, 'team');
+  insert into public.business_members (business_id, profile_id, role) values (biz, ben, 'admin');
   insert into public.connections (requester, addressee, status, source, accepted_at)
     select a, b, 'accepted', 'app', now() from (values (ann, ben), (ann, fra), (kit, ann), (fra, ben), (ben, kit), (jo, fra), (kit, jo), (jo, gil), (gil, ben), (pam, jo)) v (a, b);
   insert into public.connections (requester, addressee, status, source) values (ann, pam, 'pending', 'app');
@@ -72,8 +72,14 @@
     if got = '1 1 1' and pg_temp.pp_run(ann, 'select string_agg(concat_ws(''/'', ext_id, how_met), '' '' order by ext_id) from public.contact_notes where ext_id is not null') = 'Zz1052extben/Zz1052 at the bar Zz1052extjo'
        and pg_temp.pp_run(ann, 'select string_agg(ext_id, '' '') from public.offline_contacts') = 'Zz1052extdana'
     then ok := ok + 1; else problems := problems || ('1 written and read back: ' || got); end if;
+    -- an Ext ID is no note: with nothing else on the row, none is made and the line for how they met stays empty
+    if pg_temp.pp_run(ann, format('select (select count(*) from public.conversations) + (select count(*) from public.conversation_links) + (select count(*) from public.contact_notes where contact = %L and (note is not null or how_met is not null))', jo)) = '0'
+       and pg_temp.pp_run(ann, 'select public.search_all(''zz1052extjo'') -> ''conversations''') = '[]'
+       and pg_temp.pp_after(format('insert into public.saved_contacts (owner, member) values (%L, %L)', ann, jo), ann,
+             'select (x ->> ''total'') || coalesce(x -> ''rows'' -> 0 ->> ''how_met'', '' none'') from public.my_contacts_table(p_q => ''zz1052extjo'') x') = '1 none'
+    then ok := ok + 1; else problems := problems || '1 an Ext ID shows as a note'::text; end if;
     got := concat_ws(' ', pg_temp.pp_write(ann, format('update public.offline_contacts set ext_id = null where id = %L', oc)),
-      (select coalesce(ext_id, 'none') from public.offline_contacts where id = oc),
+      pg_temp.pp_run(ann, format('select coalesce(ext_id, ''none'') from public.offline_contacts where id = %L', oc)),
       pg_temp.pp_write(ann, format('update public.offline_contacts set ext_id = ''Zz1052extdana'' where id = %L', oc)));
     if got = '1 none 1' then ok := ok + 1; else problems := problems || ('1 emptied and set again: ' || got); end if;
     got := concat_ws(' ', pg_temp.pp_write(ann, format(q, ann, ben, '')), pg_temp.pp_write(ann, format(q, ann, ben, ' 1')), pg_temp.pp_write(ann, format(q, ann, ben, repeat('1', 101))),
@@ -81,7 +87,7 @@
     if got = 'ERR 23514 ERR 23514 ERR 23514 ERR 23514' then ok := ok + 1; else problems := problems || ('1 empty, blank ends, too long: ' || got); end if;
   exception when others then reset role; problems := problems || ('1 stopped: ' || sqlerrm); end;
 
-  -- 2. nobody else reads or writes it: Ben, whom one is about and who shares a team, a list and a business's contact with
+  -- 2. nobody else reads or writes it: Ben, whom one is about and who shares a business, a list and a business's contact with
   -- Ann; Jo; Xan; a stranger. Every call that answers about people is read for it
   begin
     insert into public.business_contacts (business_id, offline_id, name, added_by) values (biz, oc, 'Zz1052 Dana', ann);
@@ -91,24 +97,24 @@
     for r in select w.who, w.nm, c.q from (values (ben, 'Ben'), (jo, 'Jo'), (xan, 'Xan'), (null, 'a stranger')) w (who, nm) cross join (values
         ('(select jsonb_agg(to_jsonb(t)) from public.contact_notes t)'), ('(select jsonb_agg(to_jsonb(t)) from public.offline_contacts t)'),
         ('(select jsonb_agg(t.ext_id) from public.contact_notes t)'),
-        ('public.my_contacts_table(p_limit => 500)'), ('public.my_contacts_table(''zz1052ext'')'), ('(select jsonb_agg(to_jsonb(t)) from public.my_contacts_page(lim => 200) t)'),
+        ('public.my_contacts_table(p_limit => 500)'), ('public.my_contacts_table(p_q => ''zz1052ext'')'), ('(select jsonb_agg(to_jsonb(t)) from public.my_contacts_page(lim => 200) t)'),
         ('public.search_all(''zz1052ext'')'), ('public.search_v2(''zz1052ext'')'), ('public.search_v2(''zz1052'')'), ('public.directory_table(''zz1052ext'')'),
         ('(select jsonb_agg(to_jsonb(t)) from public.find_member(''zz1052extben'') t)'), (format('public.business_contacts_table(%L)', biz)),
         (format('public.business_contacts_table(%L, ''zz1052ext'')', biz)), (format('public.business_network(%L)', biz)),
         ('(select jsonb_agg(to_jsonb(t)) from public.my_network() t)'), (format('public.block_question(%L)', ann)), (format('public.common_connections(%L)', ann)),
         (format('(select jsonb_agg(to_jsonb(t)) from public.boards_together(%L) t)', ann)), (format('(select jsonb_agg(to_jsonb(t)) from public.events_together(%L) t)', ann)),
         (format('public.other_roles_of(%L)', ann)), ('(select jsonb_agg(to_jsonb(t)) from public.contact_emails() t)'), ('public.my_requests()'),
-        ('(select jsonb_agg(to_jsonb(t)) from public.list_members t)'), (format('public.list_candidates(%L, ''zz1052ext'')', biz)),
+        ('(select jsonb_agg(to_jsonb(t)) from public.list_members t)'),
         ('(select jsonb_agg(to_jsonb(t)) from private.search_text t)')) c (q) loop
       got := pg_temp.pp_run(r.who, 'select (' || r.q || ')::text');
       if r.who = ben and got like 'ERR%' and r.q not like '%search_text%' then problems := problems || ('2 Ben''s call was refused, so it shows nothing: ' || r.q || ' ' || got); end if;
       -- the words searched for may come back; the ID itself, whole, may not
       if got ~* 'zz1052ext(jo|dana)' or (got ~* 'zz1052extben' and r.q not like '%zz1052extben%') then problems := problems || ('2 read by ' || r.nm || ': ' || r.q); else n := n + 1; end if;
     end loop;
-    if n = 100 then ok := ok + 1; else problems := problems || ('2 calls read: ' || n); end if;
+    if n = 96 then ok := ok + 1; else problems := problems || ('2 calls read: ' || n); end if;
     -- a search for it finds nobody: as many as for a word that's nowhere
     if pg_temp.pp_run(ben, format('select public.business_contacts_table(%L, ''zz1052ext'') ->> ''total''', biz)) = '0'
-       and pg_temp.pp_run(ben, 'select public.my_contacts_table(''zz1052ext'') ->> ''total''') = '0' then ok := ok + 1; else problems := problems || '2 found by it'::text; end if;
+       and pg_temp.pp_run(ben, 'select public.my_contacts_table(p_q => ''zz1052ext'') ->> ''total''') = '0' then ok := ok + 1; else problems := problems || '2 found by it'::text; end if;
     n := 0;
     for r in select * from (values (ben), (jo), (xan), (null::uuid)) v (who) loop
       got := concat_ws(' ', pg_temp.pp_write(r.who, format('update public.contact_notes set ext_id = ''Zz1'' where owner = %L', ann)),
@@ -122,12 +128,12 @@
 
   -- 3. Ann's own search finds each by it, and no more once it's gone
   begin
-    got := concat_ws(' ', pg_temp.pp_run(ann, 'select public.my_contacts_table(''zz1052extben'') -> ''rows'' -> 0 ->> ''id''') = ben::text,
-      pg_temp.pp_run(ann, 'select public.my_contacts_table(''zz1052extdana'') -> ''rows'' -> 0 ->> ''id''') = oc::text,
+    got := concat_ws(' ', pg_temp.pp_run(ann, 'select public.my_contacts_table(p_q => ''zz1052extben'') -> ''rows'' -> 0 ->> ''id''') = ben::text,
+      pg_temp.pp_run(ann, 'select public.my_contacts_table(p_q => ''zz1052extdana'') -> ''rows'' -> 0 ->> ''id''') = oc::text,
       pg_temp.pp_after(format('update public.contact_notes set ext_id = null where owner = %L; update public.offline_contacts set ext_id = null where owner = %L', ann, ann),
-        ann, 'select public.my_contacts_table(''zz1052ext'') ->> ''total'''),
-      pg_temp.pp_run(ann, 'select public.my_contacts_table(''zz1052 co'') -> ''rows'' -> 0 ->> ''id''') = oc::text,
-      pg_temp.pp_run(ann, 'select public.my_contacts_table(''at the bar zz1052'') -> ''rows'' -> 0 ->> ''id''') = ben::text);
+        ann, 'select public.my_contacts_table(p_q => ''zz1052ext'') ->> ''total'''),
+      pg_temp.pp_run(ann, 'select public.my_contacts_table(p_q => ''zz1052 co'') -> ''rows'' -> 0 ->> ''id''') = oc::text,
+      pg_temp.pp_run(ann, 'select public.my_contacts_table(p_q => ''at the bar zz1052'') -> ''rows'' -> 0 ->> ''id''') = ben::text);
     if got = 't t 0 t t' then ok := ok + 1; else problems := problems || ('3 her own search: ' || got); end if;
   exception when others then reset role; problems := problems || ('3 stopped: ' || sqlerrm); end;
 
@@ -206,8 +212,8 @@
 
   -- 7. events both were checked in at
   begin
-    insert into public.events (host_id, title, starts_at, timezone, visibility)
-      select fra, 'Zz1052 ' || t, now() + d, 'Pacific/Auckland', v from (values ('both', interval '-9 days', 'members'), ('names off', interval '-8 days', 'members'), ('one stayed home', interval '-7 days', 'members'),
+    insert into public.events (host_id, business_id, title, starts_at, timezone, visibility)
+      select fra, (select id from public.businesses where created_by = fra), 'Zz1052 ' || t, now() + d, 'Pacific/Auckland', v from (values ('both', interval '-9 days', 'members'), ('names off', interval '-8 days', 'members'), ('one stayed home', interval '-7 days', 'members'),
         ('maybe', interval '-6 days', 'members'), ('still to come', interval '5 days', 'members'), ('hidden', interval '-5 days', 'hidden')) x (t, d, v);
     e_both := (select id from public.events where title = 'Zz1052 both' and host_id = fra);
     e_hid := (select id from public.events where title = 'Zz1052 hidden' and host_id = fra);

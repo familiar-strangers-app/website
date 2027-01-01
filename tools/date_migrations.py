@@ -141,7 +141,11 @@ LATER = {
     'roles_store': '20261231064424',
     'other_cities': '20261231093459',
     'cities_read_columns': '20261231103158',
-    'person_page': '20270101040000',
+    'search_wires': '20261231210143',
+    'inbox_store': '20261231211721',
+    'contacts_filter': '20261231221523',
+    'person_page': '20261231221552',
+    'own_contacts_search': '20261231221629',
 }
 
 MIG = 'supabase/migrations'
