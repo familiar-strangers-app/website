@@ -32,8 +32,8 @@ Tracking how relationships start, grow and end. So by default, anything that bri
    - Write policies with `(select auth.uid())`, not a bare `auth.uid()` (`policy_uid_check.py`).
    - Index every foreign key (`fk_index_check.py`).
    - Security-definer functions live in `public`, helpers in `private`.
-   - **Production keeps the md5-checked loads through `sql_send.py pieces` and Tim's yes.**
-   - **Edge function deploys** (`supabase/MIGRATIONS.md`). Staging first, and each deploy is Tim's yes.
+   - **Production keeps the md5-checked loads through `sql_send.py pieces`.**
+   - **Edge function deploys** (`supabase/MIGRATIONS.md`). Staging first.
 4. **Privacy:**
    - Never show members' emails publicly. The one exception: an email a member puts on their own card shows to anyone who opens their card link (Tim, 26 Dec).
    - Search is opt-in (`profiles.searchable`). "Find me by email" is its own switch: it starts off for everyone today; from new-look 121 part 1b it starts on only for someone joining (Tim, 26 Dec).
@@ -58,7 +58,7 @@ Agreed with Tim, Dec 2026, while there are few members:
 - **After a merge,** switch to `main` and pull before anything else, then remove that batch's worktrees and branches once they show as merged into `main`, the merged branch on GitHub included (only this batch's own, never another session's). Check the live check through to its last step, the browser step included, then carry on. A run takes a minute or two, so wait for it.
 - **Supabase's prompt shows only at Tim's Mac** (not his phone) and expires after 10 minutes. Before a call whose own statements hold `drop`, `delete`, `truncate`, `alter … drop` or an `update` with no `where` (anywhere in the call, inside a `do` block too), write "Confirmation needed at the Mac" and what it's for; a subagent sends its parent that line first. A clean-up `drop` or `delete` is sent as itself, never wrapped in a block to avoid the prompt. If one expires or comes back cancelled, say so and wait; never retry in a loop or work around it.
   - Which calls prompt and which don't: `supabase/MIGRATIONS.md`, "Supabase's prompt". If a prompt comes on a call listed there as safe, post it on the status board the same turn.
-- **Tim's yes is not a prompt.** Each production apply and each deploy waits for Tim's yes in chat (rule 3), whether or not a prompt follows. When a yes could cover more than one action and one of them is an apply or a deploy, the session confirms which in one line before acting (Tim, 19 Dec). A build removes its own leftovers (worktrees, branches, scratch blocks, what it stored on staging) without asking (Tim, 2 Jan). Any other delete on production gets its own question, never joined to another.
+- **The builders' go-ahead (Tim, 2 Jan, for the build phase):** a build applies its migrations to production, deploys its edge functions and removes its own leftovers (worktrees, branches, scratch blocks, what it stored on staging) without asking, once every step before that one has passed. It says what it is about to do and posts the result. Any other delete on production gets its own question, never joined to another.
 - **A link that expires is sent on its own, first in the message.**
 - **Drawings (Tim, 28 Dec):** the newest drawing wins over a ticket and today's app; never ask whether to keep it (`App/Drawings.md`). Questions about how a screen looks or works go to the designer: a file in `App/Design questions/` with a picture, and a line each on the board and to Tim. The designer's brief, then the spec; never Tim's earlier answers (30 Dec).
 - **Not in the drawings (Tim, 30 Dec):** what the app does today for links, privacy, security or people's saved information is kept, and asked about before it is removed.
