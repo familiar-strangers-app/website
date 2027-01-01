@@ -44,6 +44,8 @@ JO = {'id': 'p9', 'handle': 'jomarsh', 'first_name': 'Jo', 'last_name': 'Marsh',
 ARROW = "l => l.every(s => { const c = getComputedStyle(s); return c.backgroundImage.includes('svg') && parseFloat(c.paddingRight) >= 20; })"
 # the words picked fit beside the arrow
 FITS = "l => l.filter(s => { const c = getComputedStyle(s), x = document.createElement('canvas').getContext('2d'); x.font = c.font; return x.measureText(s.selectedOptions[0].text).width > s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight); }).map(s => s.selectedOptions[0].text)"
+NOBODY = 'Nobody comes up for “{q}” Check the spelling. If it’s right, they might not be on the app, or they’ve chosen not to come up in search. We can’t say which.'
+LIMIT = 'That’s a lot of emails for one day. Try again tomorrow, or use their handle.'
 errs = []
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
@@ -203,7 +205,7 @@ with sync_playwright() as p:
 
         # 6. Nothing found
         c, pg = start({'search_v2': answer(near=['wine', 'Wime', 'time'])}, '#/search/wime')
-        check('nothing found, as drawn, without the word that was typed', text(pg, '.results') == 'Nothing for “wime” yet. Did you mean: wine time Looking for a person? Not everyone comes up in search. If you know their handle, type all of it, like @jomarsh.', text(pg, '.results'))
+        check('nothing found, as drawn, without the word that was typed', text(pg, '.results') == 'Nothing for “wime” yet. Did you mean: wine time Looking for a person? Not everyone comes up in search. Try all of their handle, or all of their email.', text(pg, '.results'))
         check('nothing found is read out', said(pg) == ['Nothing for “wime” yet.'], said(pg))
         check('no chips and no filter', not chips(pg) and not pg.locator('.searchline').is_visible())
         shot(pg, 'none')
@@ -229,7 +231,8 @@ with sync_playwright() as p:
             answers(pg, answer(people=[{'kind': 'offline', 'id': 'o1', 'title': 'Koa Reid', 'sub': 'Studio', 'company': 'Studio', 'roles': None, 'city': None}])); type_(pg, q)
             check(f'{q}: searched as typed, and who it finds is an ordinary row', asks(pg)[-1]['q'] == q and rows(pg) == ['Koa Reid Studio Open'] and not asks(pg, 'find_member'), (asks(pg)[-1], rows(pg)))
         answers(pg, answer()); type_(pg, 'ana@post.example')
-        check('an address that finds nothing: the ordinary page', 'Nothing for “ana@post.example” yet.' in text(pg) and 'Looking for a person?' in text(pg) and not asks(pg, 'find_member'), text(pg))
+        pg.wait_for_timeout(900)
+        check('an address nobody comes up for: the drawn page, and never sent as a handle', text(pg, '.results') == NOBODY.replace('{q}', 'ana@post.example') and not asks(pg, 'find_member'), text(pg))
         type_(pg, '＠jomarsh'); check('full-width letters are the same handle', asks(pg, 'find_member') == [{'q': '@jomarsh'}], asks(pg, 'find_member')); c.close()
         FAIL = "window.__rpcFailIf = n => n === 'find_member';"
         c, pg = start({'search_v2': MARK, 'find_member': [JO]}, '#/search/@jomarsh', init=FAIL)
@@ -242,6 +245,54 @@ with sync_playwright() as p:
         check('and can be tried again', rows(pg) == ['Jo Marsh @jomarsh Open'], rows(pg)); c.close()
         c, pg = start({'search_v2': WINE, 'find_member': [JO]}, '#/search/@jomarsh', init=FAIL)
         check('what the search found stays', len(rows(pg)) == 9 and 'Couldn’t look up' in text(pg), text(pg)); c.close()
+
+        # 7b. A whole email address: asked for once they stop typing it or press Enter, twice over (the first call only counts it)
+        LEE = {'lee@longwhite.example': {'state': 'found', 'person': {'id': 'p7', 'handle': 'leeward', 'name': 'Lee Ward', 'avatar_path': None}}, 'over@post.example': {'state': 'limit'}}
+        def mail(hsh='#/search', init='', lang='en', rpc=None, **more): return start({'search_v2': answer(), 'find_member': [JO], **(rpc or {})}, hsh, lang, init='window.__MOCK.byEmail = ' + json.dumps(LEE) + ';' + init, **more)
+        def enter(pg, words): pg.locator('.searchpage input[type=search]').fill(words); pg.locator('.searchpage input[type=search]').press('Enter'); pg.wait_for_timeout(300)
+        def mails(pg): return [a['p_email'] for a in asks(pg, 'member_by_email')]
+        LEEMAIL = 'lee@longwhite.example'
+        c, pg = mail('#/search/' + LEEMAIL)
+        check('a whole address finds them, as drawn: heading, name, handle and picture; no chips, number or Open', text(pg, '.results') == 'PEOPLE LW Lee Ward @leeward' and heads(pg) == ['People'] and not chips(pg) and not pg.locator('.searchline').is_visible() and not pg.locator('.results mark').count(), (text(pg), chips(pg)))
+        check('the row opens their page, and it’s read out', pg.locator('.results a').get_attribute('href') == '#/m/leeward' and said(pg) == [f'1 person for “{LEEMAIL}”'], (said(pg), pg.locator('.results').inner_html()))
+        check('two calls, with the address alone', asks(pg, 'member_by_email') == [{'p_email': LEEMAIL}] * 2 and not asks(pg, 'find_member'), asks(pg, 'member_by_email')); shot(pg, 'email')
+        enter(pg, LEEMAIL); enter(pg, '  LEE＠longwhite.example '); check('never twice for the same one while the page is open', mails(pg) == [LEEMAIL] * 2 and rows(pg) == ['Lee Ward @leeward'], mails(pg))
+        enter(pg, 'sam@post.example'); check('nobody, as drawn', text(pg, '.results') == NOBODY.replace('{q}', 'sam@post.example') and said(pg) == ['Nobody comes up for “sam@post.example”'] and len(mails(pg)) == 4, (text(pg), mails(pg))); shot(pg, 'email-nobody')
+        enter(pg, 'over@post.example'); check('the day’s limit', text(pg, '.results') == LIMIT and said(pg) == [LIMIT], (text(pg), said(pg))); shot(pg, 'email-limit')
+        enter(pg, 'lee@longwhite.example'); enter(pg, 'over@post.example'); check('what came before is still known, without asking', len(mails(pg)) == 6 and text(pg, '.results') == LIMIT, mails(pg))
+        check('no address is kept in the last searches', kept(pg) is None, kept(pg)); c.close()
+        # typing
+        c, pg = mail(); box = pg.locator('.searchpage input[type=search]')
+        # typed inside the page, on its own clock: a slow machine can't make a pause of it
+        box.evaluate("async (i, parts) => { for (const v of parts) { i.value = v; i.dispatchEvent(new Event('input')); await new Promise(r => setTimeout(r, 400)); } window.__before = [(window.__rpcs || []).filter(r => r.fn === 'member_by_email').length, document.querySelector('.results').innerText]; }", ['lee', 'lee@', 'lee@longwhite', 'lee@longwhite.ex', 'lee@longwhite.exampl', LEEMAIL])
+        check('nothing is asked while they type, not for an address that’s whole so far either', pg.evaluate('window.__before') == [0, 'Loading…'], pg.evaluate('window.__before'))
+        pg.wait_for_timeout(1500); check('once they stop, the whole one is', mails(pg) == [LEEMAIL] * 2 and rows(pg) == ['Lee Ward @leeward'], (mails(pg), text(pg)))
+        box.evaluate("i => { i.value = 'sam@post.example'; i.dispatchEvent(new Event('input')); }"); box.press('Enter'); pg.wait_for_timeout(1200); check('Enter asks at once, and the pause asks nothing more', mails(pg)[2:] == ['sam@post.example'] * 2, mails(pg))
+        type_(pg, 'lee@longwhite.example wine'); pg.wait_for_timeout(900); check('an address with something beside it isn’t one', len(mails(pg)) == 4, mails(pg)); c.close()
+        # failing
+        c, pg = mail('#/search/' + LEEMAIL, init="window.__rpcFailIf = n => n === 'member_by_email';")
+        check('a call that fails never says nobody', text(pg, '.results') == f'Couldn’t look up {LEEMAIL}. It’s probably your connection. Try again', text(pg)); shot(pg, 'email-failed')
+        pg.evaluate('window.__rpcFailIf = null'); pg.locator('.results .btn').press('Enter'); pg.wait_for_timeout(300)
+        check('Try again takes both calls, and the keyboard stays', rows(pg) == ['Lee Ward @leeward'] and pg.evaluate("document.querySelector('.results').contains(document.activeElement)"), text(pg)); c.close()
+        c, pg = mail('#/search/' + LEEMAIL, init="window.__rpcFailIf = n => n === 'member_by_email' && window.__rpcs.filter(r => r.fn === n).length > 1;")
+        check('the second call failing is a failure', 'Couldn’t look up' in text(pg) and 'Nobody' not in text(pg), text(pg)); c.close()
+        for what, a in (('again', {'state': 'again'}), ('something unknown', {'state': 'later'}), ('nothing', None), ('found, and nobody in it', {'state': 'found'})):
+            c, pg = mail('#/search/' + LEEMAIL, init="Object.defineProperty(window.__MOCK.rpc, 'member_by_email', { value: " + json.dumps(a) + ' });' if a else "window.__MOCK.byEmail = {}; window.__MOCK.byEmail['" + LEEMAIL + "'] = { state: null };")
+            check(f'a second answer of {what}: a failure, never nobody', 'Couldn’t look up' in text(pg) and 'Nobody' not in text(pg) and len(mails(pg)) == (2 if what in ('again', 'nothing') else 1), (text(pg), mails(pg)))
+            if what == 'again': pg.locator('.results .btn').click(); pg.wait_for_timeout(300); check('and Try again asks the same way', len(mails(pg)) == 4 and 'Couldn’t look up' in text(pg), mails(pg))
+            c.close()
+        c, pg = mail('#/search/' + LEEMAIL, init="window.__rpcError = { member_by_email: { code: 'PGRST202', message: 'Could not find the function', status: 404 } };")
+        check('a database from before the call: the ordinary page', f'Nothing for “{LEEMAIL}” yet.' in text(pg) and 'Looking for a person?' in text(pg), text(pg)); c.close()
+        # beside what the search found
+        KOA = answer(people=[{'kind': 'offline', 'id': 'o1', 'title': 'Koa Reid', 'sub': 'Studio', 'company': 'Studio', 'roles': None, 'city': None}])
+        c, pg = mail('#/search/' + LEEMAIL, rpc={'search_v2': KOA}); check('beside your own contact: both, with the chips', rows(pg) == ['Lee Ward @leeward', 'Koa Reid Studio Open'] and chips(pg) == ['All 2', 'People 2'], (rows(pg), chips(pg)))
+        enter(pg, 'over@post.example'); check('at the limit, what the search found stays', text(pg, '.results').startswith(LIMIT) and rows(pg) == ['Koa Reid Studio Open'], text(pg))
+        enter(pg, 'sam@post.example'); check('found by the search, and nobody by the address: no word of it', rows(pg) == ['Koa Reid Studio Open'] and 'Nobody' not in text(pg), text(pg)); c.close()
+        c, pg = mail('#/search/' + LEEMAIL, rpc={'search_v2': answer(people=[person('leeward', 'Lee Ward', id='p7', connected=True, roles='Driver')])}); check('someone the search found too is there once', len(rows(pg)) == 1 and 'Driver' in rows(pg)[0], rows(pg)); c.close()
+        # late
+        c, pg = mail(init='window.__hold = { member_by_email: true };'); enter(pg, LEEMAIL); check('still being looked up: not "nobody" yet', text(pg, '.results') == 'Loading…', text(pg)); enter(pg, LEEMAIL); check('Enter again while it’s out asks nothing more', len(mails(pg)) == 1, mails(pg))
+        type_(pg, 'wime'); pg.evaluate("window.__release('member_by_email')"); pg.wait_for_timeout(300); check('a late one changes nothing', 'Lee Ward' not in text(pg) and 'Nothing for “wime” yet.' in text(pg), text(pg))
+        enter(pg, LEEMAIL); check('and is there when they go back to it', rows(pg) == ['Lee Ward @leeward'] and len(mails(pg)) == 2, (rows(pg), mails(pg))); c.close()
 
         # 8. A read that fails, and answers that come late
         c, pg = start({'search_v2': WINE}, '#/search/wine', init="window.__rpcFailIf = n => n === 'search_v2';")
@@ -315,4 +366,7 @@ with sync_playwright() as p:
                     x = pg.inner_text('.searchpage'); check(f'{lang} {name}: no words left out', 'search.' not in x and '{' not in x and 'null' not in x and 'undefined' not in x, x)
                     if name == 'one': check(f'{lang}: the count line', line(pg) == w['search.for'].replace('{what}', w['search.count_events'].replace('{count}', '10')).replace('{q}', 'night'), line(pg))
                     shot(pg, f'{name}-{lang}'); c.close()
+                for name, q in (('email', LEEMAIL), ('email-nobody', 'sam@post.example'), ('email-limit', 'over@post.example')):
+                    c, pg = mail('#/search/' + q, lang=lang); x = text(pg)
+                    check(f'{lang} {name}: its own words', {'email': 'Lee Ward', 'email-nobody': w['search.nobody'].replace('{q}', q) + ' ' + w['search.nobody_body'], 'email-limit': w['search.email_limit']}[name] in x and 'search.' not in x, x); shot(pg, f'{name}-{lang}'); c.close()
 print('errors:', errs)

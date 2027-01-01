@@ -540,6 +540,15 @@ const derived = {
     }
     return (S.tables.profiles || []).filter(p => p.id !== uid && !(S.heldMembers || []).includes(p.id) && (p.handle || '').toLowerCase() === s).map(p => Object.assign({}, p, { matched: 'handle' }));
   },
+  // New-look 111 part 1c: a whole email address. Each new one is written down first ('again'), then answered: S.byEmail[address],
+  // else someone whose "Find me by email" is on
+  member_by_email(a) {
+    const s = String(a.p_email || '').trim().toLowerCase(), uid = S.session && S.session.user.id, tries = S.emailTries = S.emailTries || [];
+    if (!tries.includes(s)) { tries.push(s); return { state: 'again' }; }
+    if (S.byEmail && S.byEmail[s]) return S.byEmail[s];
+    const id = foundByEmail(s), p = id && id !== uid && !(S.heldMembers || []).includes(id) && S.tables.profiles.find(x => x.id === id);
+    return p ? { state: 'found', person: { id: p.id, handle: p.handle, name: [p.first_name, p.last_name].filter(Boolean).join(' '), avatar_path: p.avatar_path || null } } : { state: 'nobody' };
+  },
   // Ticket 51: a work email waits in work_email_requests until its link is opened. S.workLimit makes the next
   // add or send answer 'limit'; work_email_confirm answers S.workConfirm (default: confirmed, the first waiting one).
   work_email_add(a) {
