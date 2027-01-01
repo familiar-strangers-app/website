@@ -1663,7 +1663,9 @@ export function createClient(url, key, options) {
     from: q,
     functions: { invoke: (name, opts) => { (window.__rpcs = window.__rpcs || []).push({ fn: 'function:' + name, args: opts && opts.body }); return Promise.resolve({ data: (S.fn || {})[name] ?? { ok: true, deleted: true }, error: null }); } },
     storage: { from: () => ({ upload: (path, blob) => { (window.__writes = window.__writes || []).push({ table: 'storage', op: 'upload', r: { path, type: blob.type, size: blob.size } }); return answer(Promise.resolve({ data: { path }, error: null }), 'storage'); }, remove: paths => answer(storageRemove(paths), 'storage remove'), list: (folder, o) => answer(storageList(folder, o), 'storage list') }) },
-    rpc: (name, args) => answer(rpcAnswer(name, args), name),
+    // as supabase-js: a function call goes out at its builder's first then(), so one nobody awaits or chains is never
+    // sent, and never recorded (review-fixes 70)
+    rpc: (name, args) => { let sent; return Object.assign(answer(null, name), { _go: () => sent || (sent = rpcAnswer(name, args)) }); },
   };
 }
 // ---- Lists (lists-rename 04): the database knows only the list names ----
