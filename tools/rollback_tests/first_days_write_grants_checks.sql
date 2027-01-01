@@ -9,9 +9,9 @@
 -- migration is there (the door function is gone), the connections lines expect no write and the main writes are
 -- refused (check 4); on a database from before it, they expect the narrowed grants and check 4 adds to skipped.
 -- Later columns: the birthday switch (birthday_switch, new-look 104) is one more column the app writes; expected only where
--- it is.
+-- it is. The Ext ID (person_page, new-look 105 part 2) is one more on contact_notes and on offline_contacts, the same way.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
--- declare: gone boolean; bday boolean; ann uuid; ben uuid; cat uuid; bz uuid; ev uuid; le uuid; oc uuid; mt uuid; cn uuid; n int; r record; got text; want text; cl_ann text; cl_ben text; cl_cat text;
+-- declare: gone boolean; bday boolean; ext boolean; ann uuid; ben uuid; cat uuid; bz uuid; ev uuid; le uuid; oc uuid; mt uuid; cn uuid; n int; r record; got text; want text; cl_ann text; cl_ben text; cl_cat text;
 
   perform set_config('request.jwt.claims', '{}', true);
   ann := pg_temp.test_member('zz47.ann', 'Ann', p_business => 'Zz47 Ann Records');
@@ -22,6 +22,7 @@
   cl_cat := json_build_object('sub', cat, 'role', 'authenticated')::text;
   gone := to_regprocedure('private.connections_member_door()') is null;   -- connections_no_direct_writes is there
   bday := exists (select 1 from pg_attribute where attrelid = 'public.profile_private'::regclass and attname = 'birthday_shown' and not attisdropped);
+  ext := exists (select 1 from pg_attribute where attrelid = 'public.contact_notes'::regclass and attname = 'ext_id' and not attisdropped);
   select business_id into bz from public.business_members where profile_id = ann;
   insert into public.events (host_id, business_id, title, starts_at, timezone) values (ann, bz, 'Zz47 night', now() + interval '5 days', 'UTC') returning id into ev;
   insert into public.connections (requester, addressee, status, source, accepted_at) values (ann, ben, 'accepted', 'app', now());
@@ -43,7 +44,9 @@
       select coalesce(string_agg(column_name, ',' order by column_name), '') into got from information_schema.column_privileges
       where table_schema = 'public' and table_name = r.t and grantee = 'authenticated' and privilege_type = r.op;
       want := case when r.t = 'connections' and gone then ''
-        when r.t = 'profile_private' and bday then replace(r.cols, 'birth_month,', 'birth_month,birthday_shown,') else r.cols end;
+        when r.t = 'profile_private' and bday then replace(r.cols, 'birth_month,', 'birth_month,birthday_shown,')
+        when r.t = 'contact_notes' and ext then replace(r.cols, 'contact,', 'contact,ext_id,')
+        when r.t = 'offline_contacts' and ext then replace(r.cols, 'email,', 'email,ext_id,') else r.cols end;
       if got = want then ok := ok + 1; else problems := problems || (r.t || ' ' || r.op || ' is (' || got || '), not (' || want || ')'); end if;
     end loop;
     select string_agg(table_name || ' ' || grantee || ' ' || privilege_type, ', ') into got from information_schema.role_table_grants
@@ -165,14 +168,14 @@
     select coalesce(string_agg(table_name || ':' || privilege_type || ':' || column_name, ',' order by table_name, privilege_type, column_name), '') into got
     from information_schema.column_privileges where table_schema = 'public' and grantee = 'authenticated' and privilege_type in ('INSERT', 'UPDATE')
       and table_name in ('contact_notes', 'event_organizers', 'met_at', 'my_log_events', 'offline_contacts', 'profile_private');
-    if md5(got) = md5('contact_notes:INSERT:contact,contact_notes:INSERT:how_met,contact_notes:INSERT:note,contact_notes:INSERT:owner,'
-        || 'contact_notes:UPDATE:contact,contact_notes:UPDATE:how_met,contact_notes:UPDATE:note,contact_notes:UPDATE:owner,'
+    if md5(got) = md5('contact_notes:INSERT:contact,' || case when ext then 'contact_notes:INSERT:ext_id,' else '' end || 'contact_notes:INSERT:how_met,contact_notes:INSERT:note,contact_notes:INSERT:owner,'
+        || 'contact_notes:UPDATE:contact,' || case when ext then 'contact_notes:UPDATE:ext_id,' else '' end || 'contact_notes:UPDATE:how_met,contact_notes:UPDATE:note,contact_notes:UPDATE:owner,'
         || 'event_organizers:INSERT:event_id,event_organizers:INSERT:profile_id,'
         || 'met_at:INSERT:event_id,met_at:INSERT:log_event_id,met_at:INSERT:member_id,met_at:INSERT:offline_id,met_at:INSERT:owner,'
         || 'my_log_events:INSERT:happened_on,my_log_events:INSERT:name,my_log_events:INSERT:place,'
         || 'my_log_events:UPDATE:happened_on,my_log_events:UPDATE:name,my_log_events:UPDATE:notes,my_log_events:UPDATE:place,'
-        || 'offline_contacts:INSERT:company,offline_contacts:INSERT:email,offline_contacts:INSERT:links,offline_contacts:INSERT:name,offline_contacts:INSERT:notes,offline_contacts:INSERT:roles,'
-        || 'offline_contacts:UPDATE:company,offline_contacts:UPDATE:email,offline_contacts:UPDATE:links,offline_contacts:UPDATE:name,offline_contacts:UPDATE:notes,offline_contacts:UPDATE:roles,'
+        || 'offline_contacts:INSERT:company,offline_contacts:INSERT:email,' || case when ext then 'offline_contacts:INSERT:ext_id,' else '' end || 'offline_contacts:INSERT:links,offline_contacts:INSERT:name,offline_contacts:INSERT:notes,offline_contacts:INSERT:roles,'
+        || 'offline_contacts:UPDATE:company,offline_contacts:UPDATE:email,' || case when ext then 'offline_contacts:UPDATE:ext_id,' else '' end || 'offline_contacts:UPDATE:links,offline_contacts:UPDATE:name,offline_contacts:UPDATE:notes,offline_contacts:UPDATE:roles,'
         || 'profile_private:INSERT:birth_day,profile_private:INSERT:birth_month,' || case when bday then 'profile_private:INSERT:birthday_shown,' else '' end || 'profile_private:INSERT:business_lists,profile_private:INSERT:card_shows,profile_private:INSERT:channels,profile_private:INSERT:id,'
         || 'profile_private:UPDATE:birth_day,profile_private:UPDATE:birth_month,' || case when bday then 'profile_private:UPDATE:birthday_shown,' else '' end || 'profile_private:UPDATE:board_digest,profile_private:UPDATE:business_lists,profile_private:UPDATE:card_shows,profile_private:UPDATE:channels,profile_private:UPDATE:id')
     then ok := ok + 1; else problems := problems || ('after the migration again the grants differ: ' || got); end if;
