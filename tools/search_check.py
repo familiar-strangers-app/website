@@ -52,7 +52,7 @@ with sync_playwright() as p:
     def check(name, ok, info=''):
         print(('ok   ' if ok else 'FAIL ') + f'{W} {name}')
         if not ok: errs.append(f'{W} {name}' + (' :: ' + str(info)[:400] if info != '' else ''))
-    def start(rpc, hsh, lang='en', init='', last=None, tables=None):
+    def start(rpc, hsh, lang='en', init='', last=None, tables=None, seen='.searchpage'):
         m = {'session': {'user': {'id': 'u1', 'email': 'tim@post.example'}}, 'tables': {'profiles': [dict(me, locale=lang)], 'profile_private': [], **(tables or {})}, 'rpc': rpc}
         ctx = b.new_context(viewport={'width': W, 'height': 844}, timezone_id='Pacific/Auckland')
         ctx.clock.set_fixed_time(NOW)
@@ -62,7 +62,7 @@ with sync_playwright() as p:
         ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
         ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(f'{W} page error: {e}'))
-        pg.goto(BASE + '/app/' + hsh); pg.wait_for_selector('.searchpage', timeout=8000); pg.wait_for_timeout(300)
+        pg.goto(BASE + '/app/' + hsh); pg.wait_for_selector(seen, timeout=8000); pg.wait_for_timeout(300)
         return ctx, pg
     def asks(pg, fn='search_v2'): return [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
     def answers(pg, a, fn='search_v2'): pg.evaluate('([f, a]) => { window.__MOCK.rpc[f] = a; }', [fn, a])
@@ -178,6 +178,8 @@ with sync_playwright() as p:
         c, pg = start({'search_v2': WINE}, '#/search/wine', last={'by': 'u1', 'list': ['wine cellar']})
         pg.evaluate("window.__MOCK.session = null; window.__authCb('SIGNED_OUT', null)"); pg.wait_for_timeout(400)
         check('signed out: the last searches go, and the words leave the address', kept(pg) is None and 'wine' not in pg.url and 'wine' not in (pg.evaluate("localStorage.getItem('fs_return')") or ''), (kept(pg), pg.url)); c.close()
+        c, pg = start({'search_v2': WINE}, '#/search/lee@longwhite.example', init='window.__MOCK.session = null;', seen='input[type=email]')
+        check('opened signed out: the words aren’t kept for whoever signs in next', 'longwhite' not in pg.url and (json.loads(pg.evaluate("localStorage.getItem('fs_return')") or '{}')).get('to') == '#/search', (pg.url, pg.evaluate("localStorage.getItem('fs_return')"))); c.close()
         c, pg = start({'search_v2': WINE}, '#/search/wine', last={'by': 'u1', 'list': ['wine cellar']})
         pg.evaluate("window.__MOCK.session = {user: {id: 'u9', email: 'ann@post.example'}}; window.__authCb('SIGNED_IN', window.__MOCK.session)"); pg.wait_for_timeout(400)
         left = [x for x in pg.locator('input[type=search]').evaluate_all('l => l.map(x => x.value)') if x]

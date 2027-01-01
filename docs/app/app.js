@@ -7833,6 +7833,7 @@ function toCardPage(x) { location.replace(cardPage(cardAt(decodeOr(x.h), x.k, x.
 // A link opened while signed out (an event, a person) opens again once you're in
 function rememberReturn() {
   if (/^#\/contacts\/blocked\/[0-9a-f-]{36}$/i.test(location.hash)) history.replaceState(null, '', '#/contacts/blocked');   // whom you've blocked isn't kept for whoever signs in next
+  if (/^#\/search\/./.test(location.hash)) history.replaceState(null, '', '#/search');   // nor is what was searched for: it may be somebody's email
   if (ownAddress()) { try { localStorage.setItem('fs_return', JSON.stringify({ to: location.hash, at: Date.now() })); } catch (e) {} }
 }
 // The way back, { to, at }, if there's one and it's no more than a week old
