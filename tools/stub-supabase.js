@@ -1504,7 +1504,7 @@ const derived = {
     const mine = ms.find(m => m.business_id === a.p_business && m.profile_id === uid); if (!mine) return { status: 'not_on_team' };
     if (mine.role === 'admin' && !ms.some(m => m.business_id === a.p_business && m.role === 'admin' && m.profile_id !== uid)) return { status: 'last_admin' };
     T.business_members = ms.filter(m => m !== mine); clearTicks(a.p_business, uid); return { status: 'left' }; },
-  // The inbox (20270101010000_inbox_store.sql). S.inbox: the member's messages as inbox_page gives them, newest first, plus
+  // The inbox (20261231211721_inbox_store.sql). S.inbox: the member's messages as inbox_page gives them, newest first, plus
   // done_at's place in `done`. A test that has S.notes (or my_notifications) in the old shape gets them turned into messages.
   inbox_page(a) { const tab = a.p_tab || 'priority', picked = (a.p_types || []).length ? a.p_types : INBOX_TYPES, before = m => !a.p_before || m.created_at < a.p_before || (m.created_at === a.p_before && m.id < a.p_before_id);
     if (!['priority', 'everything', 'done'].includes(tab)) return { __error: { code: '22023', message: 'no such tab' } };

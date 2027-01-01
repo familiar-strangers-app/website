@@ -242,6 +242,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
     admin = copy.deepcopy(base)
     admin['rpc']['admin_stats'] = {'tiles': {'active': 1, 'members': 2, 'new_members': 0, 'new_invited': 0, 'connections': 0, 'by_scan': 0, 'events': 0, 'event_businesses': 0, 'checked_in': 0, 'rsvps': 0}}
+    admin['inbox'] = [{'id': 18, 'kind': 'inbox_welcome', 'type': 'other', 'place': 'priority', 'created_at': '2026-12-30T00:00:00Z', 'read': True, 'done': False, 'gone': False, 'count': 1, 'others': 0, 'detail': {}}]   # '#/notes/18'
     run(b, admin, SIGNED_IN, 'admin')
     out = copy.deepcopy(base); out['session'] = None
     out['rpc']['public_event'] = {'id': EV, 'title': 'Thursday club', 'starts_at': '2030-01-01T07:00:00Z', 'timezone': 'Pacific/Auckland', 'venue': 'The Bar', 'city': 'Auckland',
