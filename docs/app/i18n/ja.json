@@ -275,6 +275,8 @@
  "member.unfollow": "フォローをやめる",
  "notes.heading": "メモ",
  "notes.add": "メモを追加",
+ "notes.not_saved": "保存できませんでした。",
+ "notes.kept": "入力した内容は残っています。接続を確認して、もう一度「{button}」を押してください。",
  "notes.only_you": "自分だけに表示されます",
  "notes.adding": "メモを追加中",
  "notes.new": "新しいメモ",

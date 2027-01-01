@@ -11,7 +11,7 @@ import { t } from './i18n.js?v=20270101160852';
 import { read, sendSame, sameMember } from './db.js?v=20270101160852';
 import { track } from './activity.js?v=20270101160852';
 import { dayMonth } from './pubhead.js?v=20270101160852';
-import { renderNote, noteEditor, noteLinks } from './notes.js?v=20270101160852';
+import { renderNote, noteEditor, noteLinks, throwAway } from './notes.js?v=20270101160852';
 import { partFailed } from './person.js?v=20270101160852';
 
 // ctx, from app.js: me() the signed-in member's id; flash(); pop(…) a pop-up about a person, dialogError(error) what it says when its save fails
@@ -20,6 +20,12 @@ export function initNotes(c) { ctx = c; }
 
 export const typedIn = root => [...root.querySelectorAll('.convs form')].some(f => f.typed && f.typed());
 
+// What a save that failed says, in place of the last one. kept: the button to press again, where something's been typed;
+// without it, nothing was. An answer that refused it says its own words
+const saveFailed = (r, kept) => {
+  const words = ctx.dialogError(r.error), failed = r.state === 'failed';
+  return h('div', { class: 'savefail', role: 'alert' }, failed && !kept ? t('settings.not_saved') : [h('strong', { i18n: 'notes.not_saved' }), h('p', { text: failed ? t('notes.kept', { button: t(kept) }) : t(words) })]);
+};
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 const dayWords = day => dayMonth(String(day).slice(0, 10) + 'T12:00:00');   // a date only, so no time zone can shift it
 
@@ -88,7 +94,7 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
       h('p', {}, h('strong', { text: dayWords(c.happened_on) }), pinned ? h('span', { class: 'pinlabel' }, icon('pin', 13), h('span', { i18n: 'notes.pinned' })) : null, place ? h('a', place) : null),
       moreMenu([{ label: t('common.edit'), icon: 'pen', onclick: () => write(c) },
         { label: t(pinned ? 'notes.unpin' : 'notes.pin'), icon: 'pin', onclick: () => pin(c, !pinned) },
-        { label: t('common.delete'), danger: true, onclick: () => remove(c) }], t('notes.more'))),
+        { label: t('common.delete'), onclick: () => remove(c) }], t('notes.more'))),
       h('div', { class: 'note' }, renderNote(c.body)));
     return el;
   };
@@ -108,7 +114,8 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
       submit: async () => {
         const r = await sendSame(s => sb.from('conversations').delete().eq('id', c.id).abortSignal(s));
         if (!mine()) return false;
-        return r.state === 'answered' ? true : ctx.dialogError(r.error);
+        if (r.state === 'answered') return true;
+        const words = ctx.dialogError(r.error); return r.state === 'failed' ? 'settings.not_saved' : words;
       } });
     if (yes && mine()) box.load();
   };
@@ -119,23 +126,31 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
     const key = c ? c.id : 'new', open = forms.get(key);
     if (open) return open.edit();
     const ed = noteEditor(c ? c.body : '', { person: true }), start = ed.value(), wasPinned = !!c && got.pinned === c.id;
-    const tick = h('input', { type: 'checkbox', checked: wasPinned }), err = h('p', { class: 'error', role: 'alert' });
+    const tick = h('input', { type: 'checkbox', checked: wasPinned }), err = h('div', { class: 'error' });
     const save = h('button', { type: 'submit', class: 'btn pink' }, icon('sax', 18), h('span', { i18n: 'common.save' }));
     let note = c ? { id: c.id, body: c.body } : null, lost = null, up = wasPinned, done = false, here = !!c;   // note: what's saved. lost: a new note that was sent and got no answer. here: it points at them
+    // Cancel: what's been typed is asked about first, half saved or not
+    const cancel = async () => {
+      if (form.typed()) {
+        const yes = await throwAway();
+        if (!mine() || !on() || !form.isConnected) return;
+        if (!yes) return ed.focus();
+      }
+      form.shut();
+    };
     const form = h('form', { class: 'convform', novalidate: true, onsubmit: async e => {
       e.preventDefault();
       if (form.inert) return;
       err.textContent = '';
       const body = ed.value();
-      if (!body) { err.textContent = t('notes.empty'); return ed.focus(); }
+      if (!body) { err.replaceChildren(h('p', { role: 'alert', i18n: 'notes.empty' })); return ed.focus(); }
       if (c && body === start && note && note.body === c.body && tick.checked === up) return form.shut();
       form.inert = true; save.setAttribute('aria-busy', 'true');
       const r = await store(c && body === start ? c.body : body, tick.checked);
       form.inert = false; save.removeAttribute('aria-busy');
       if (!mine()) return;
       if (r) {
-        const words = ctx.dialogError(r.error);
-        err.textContent = t(r.state === 'failed' ? 'settings.not_saved' : words);
+        err.replaceChildren(saveFailed(r, 'common.save'));
         return land(save);
       }
       done = true; forms.delete(key);
@@ -145,14 +160,15 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
       if (on()) if (c) toMenu(note.id); else land(add);
     } }, h('div', { class: 'convhead' }, h('strong', { text: c ? dayWords(c.happened_on) : t('notes.today', { date: dayWords(today()) }) }), c ? null : h('span', { class: 'hint', i18n: 'notes.new' })),
       ed, err, h('div', { class: 'noteend' }, h('label', { class: 'pintick' }, tick, h('span', { i18n: 'notes.pin' })),
-        h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => form.shut() }), save)));
+        h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: cancel }), save)));
     ed.addEventListener('input', () => { err.textContent = ''; });
     form.typed = () => !done && (ed.value() !== start || tick.checked !== wasPinned);
     form.edit = () => ed.focus();
     form.shut = () => {
       done = true; forms.delete(key); form.remove(); adding();
       // sent, but it never got to point at anyone, so no page would show it: it goes with the rest of what's cancelled
-      if (note && !here) { const { id } = note; note = null; sendSame(s => sb.from('conversations').delete().eq('id', id).abortSignal(s)); }
+      const half = id => sendSame(s => sb.from('conversations').delete().eq('id', id).abortSignal(s));
+      if (note && !here) { half(note.id); note = null; } else if (!note && lost) findLost(lost).then(f => { if (f.data && mine()) half(f.data.id); });
       if (lost || (note && (!c || note.body !== c.body))) box.load(); else if (got) draw();   // part of it was saved
       if (c) toMenu(c.id); else land(add);
     };
@@ -216,29 +232,29 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
 // ---------- your tags ----------
 // As drawn: the tags, and + Tag. Pressing that opens the box to add one, and an x on each to take it off; Done puts them back.
 export function tagsRow(id, tags, may) {
-  const mine = sameMember(), el = h('div', { class: 'ctags' }), err = h('p', { class: 'error', role: 'alert' });
+  const mine = sameMember(), el = h('div', { class: 'ctags' }), err = h('div', { class: 'error' });
   if (!may) { if (!tags.length) return null; el.append(...tags.map(x => h('span', { class: 'notetag', text: x }))); return el; }
   const input = h('input', { type: 'text', maxlength: 40, autocomplete: 'off', placeholder: t('ctags.add_ph'), 'aria-label': t('ctags.add_ph') });
   let busy = false;
-  const set = async (tag, up) => {   // sent twice it leaves what sending it once does
+  const set = async (tag, up, by) => {   // sent twice it leaves what sending it once does
     if (busy) return false;
     busy = true; err.textContent = '';
     const r = await sendSame(s => sb.rpc('contact_tag_set', { p_contacts: [id], p_tag: tag, p_on: up }).abortSignal(s));
     busy = false;
     if (!mine()) return false;
-    if (r.state !== 'answered') { const words = ctx.dialogError(r.error); err.textContent = t(r.state === 'failed' ? 'settings.not_saved' : words); return false; }
+    if (r.state !== 'answered') { err.replaceChildren(saveFailed(r, by)); return false; }
     return true;
   };
   const same = x => tags.findIndex(y => y.toLowerCase() === x.toLowerCase());
-  const take = async () => {   // what's in the box, as a tag; true once nothing's left to save
+  const take = async by => {   // what's in the box, as a tag; true once nothing's left to save
     const v = input.value.trim(); if (!v) return true;
-    if (same(v) < 0) { if (!await set(v, true)) return false; track('contact_tag'); if (same(v) < 0) tags.push(v); }
+    if (same(v) < 0) { if (!await set(v, true, by)) return false; track('contact_tag'); if (same(v) < 0) tags.push(v); }
     if (input.value.trim() === v) input.value = '';
     return true;
   };
-  const form = h('form', { class: 'tagform', onsubmit: async e => { e.preventDefault(); if (await take()) { open(); input.focus(); } } }, input,
+  const form = h('form', { class: 'tagform', onsubmit: async e => { e.preventDefault(); if (await take('ctags.add_short')) { open(); input.focus(); } } }, input,
     h('button', { class: 'btn small ghost', i18n: 'ctags.add_short' }),
-    h('button', { type: 'button', class: 'link', i18n: 'common.done', onclick: async () => { if (!await take()) return; shut(); land(el.querySelector('.addtag')); } }));
+    h('button', { type: 'button', class: 'link', i18n: 'common.done', onclick: async () => { if (!await take('common.done')) return; shut(); land(el.querySelector('.addtag')); } }));
   form.typed = () => form.isConnected && !!input.value.trim();
   const shut = () => el.replaceChildren(...tags.map(x => h('span', { class: 'notetag', text: x })), h('button', { type: 'button', class: 'chip addtag', onclick: () => { open(); input.focus(); } }, icon('plus', 11), h('span', { i18n: 'ctags.tag' })));
   // the box stays where it is, so the words in it and the caret do too

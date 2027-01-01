@@ -3,7 +3,7 @@
 //   **bold**  *italic*  - list item  [text](https://…)
 //   @[Name](m:<id>) member   @[Name](o:<id>) not a member   @[Name](b:<id>) business
 //   #[Title](e:<id>) event   #[Title](l:<id>) your logged event
-import { sb, h, icon } from './lib.js?v=20270101160852';
+import { sb, h, icon, appDialog } from './lib.js?v=20270101160852';
 import { t } from './i18n.js?v=20270101160852';
 import { read, sameMember } from './db.js?v=20270101160852';
 import { avatar, logoBox } from './media.js?v=20270101160852';
@@ -157,7 +157,7 @@ export function noteEditor(initial, opts = {}) {
   // The look-up couldn't be read: said, never as "No match"
   const notRead = asked => {
     options = [];
-    pop.replaceChildren(h('p', { class: 'hint', role: 'alert' }, h('span', { i18n: 'ask.email_failed' }), ' ', h('button', { type: 'button', class: 'link', i18n: 'common.try_again',
+    pop.replaceChildren(h('div', { class: 'hint', role: 'alert' }, h('strong', { i18n: 'search.failed' }), h('p', { i18n: 'search.failed_body' }), h('button', { type: 'button', class: 'link', i18n: 'common.try_again',
       onmousedown: e => e.preventDefault(), onclick: () => { ed.focus(); if (pending) lookup(asked.trigger, asked.q); } })));
     place();
   };
@@ -219,3 +219,7 @@ export function noteEditor(initial, opts = {}) {
 }
 
 export { CODE as KIND_CODE };
+
+// A note that's been started is asked about before it goes. Answers true to throw it away; Keep writing, the safe one, has the focus
+export const throwAway = () => appDialog({ title: t('wedit.throw_away_confirm'), ok: t('wedit.throw_away'), cancel: t('reports.keep_writing'), danger: true, cls: 'setdlg persondlg notelost',
+  okLast: true, opened: ({ ok }) => ok.previousElementSibling.focus() });

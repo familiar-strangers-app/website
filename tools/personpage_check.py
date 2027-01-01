@@ -211,7 +211,7 @@ with sync_playwright() as p:
     more(1, 'Pin this note'); check('another note pinned: the one being typed stays', typed(pg) == 'Plays bass' and len(calls(pg, 'note_pin')) == 1, text(pg))
     if typed(pg) is None: btn(pg, 'Add a note').click(); pg.wait_for_timeout(300)
     more(0, 'Edit'); forms = pg.locator('.convform'); forms.nth(1).locator('[contenteditable=true]').click(); pg.keyboard.press('End'); pg.keyboard.type(' Ask again')
-    forms.nth(0).get_by_role('button', name='Cancel').click(); pg.wait_for_timeout(500); check('one form cancelled: a note being changed stays, in its place', forms.count() == 1 and 'Ask again' in (typed(pg) or '') and btn(pg, 'Add a note').count() == 1 and pg.locator('.conv').count() == 1, text(pg)); c.close()
+    forms.nth(0).get_by_role('button', name='Cancel').click(); pg.wait_for_timeout(600); pg.locator('dialog.notelost .btn.danger').click(); pg.wait_for_timeout(500); check('one form cancelled: a note being changed stays, in its place', forms.count() == 1 and 'Ask again' in (typed(pg) or '') and btn(pg, 'Add a note').count() == 1 and pg.locator('.conv').count() == 1, text(pg)); c.close()
     c, pg = opened(full()); btn(pg, 'Edit').click(); pg.locator('.phow input').fill('On the ferry'); btn(pg, 'Introduce').first.click(); pg.wait_for_selector('.pintro form'); pg.locator('.pintro select').select_option(FRIEDA); btn(pg, 'Introduce', '.pintro').click(); pg.wait_for_timeout(700)
     check('introduced: the panel closes, and how you met, being typed, stays', len(calls(pg, 'introduce')) == 1 and pg.locator('.pintro form').count() == 0 and pg.locator('.phow input').count() == 1 and pg.locator('.phow input').input_value() == 'On the ferry', text(pg)); c.close()
 

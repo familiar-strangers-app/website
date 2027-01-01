@@ -275,6 +275,8 @@
  "member.unfollow": "Dejar de seguir",
  "notes.heading": "Notas",
  "notes.add": "Agregar una nota",
+ "notes.not_saved": "No se guardó.",
+ "notes.kept": "Lo que escribiste sigue aquí. Revisa tu conexión y vuelve a tocar “{button}”.",
  "notes.only_you": "Solo tú las ves",
  "notes.adding": "Agregando una nota",
  "notes.new": "Nota nueva",
