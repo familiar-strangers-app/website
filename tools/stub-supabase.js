@@ -154,7 +154,7 @@ function q(table) {
       if (table === 'connections' && S.requests) { if (S.requests.used >= 20) { err = { code: 'FS429', message: 'daily request limit', details: S.requests.resets_at || null }; return api; } S.requests.used++; }
       if (PK[table] && (S.tables[table] || []).some(x => PK[table].every(k => x[k] === r[k]))) { err = { code: '23505', message: 'duplicate key' }; return api; }
       if (table === 'profiles' && handleTaken(r)) { err = HANDLE_TAKEN; return api; }
-      (S.tables[table] = S.tables[table] || []).push(Object.assign({ id: 'new-' + Math.random() }, r, table === 'profiles' ? cityLink({}, r) : null)); rows = [S.tables[table].at(-1)];
+      (S.tables[table] = S.tables[table] || []).push(Object.assign({ id: table === 'offline_contacts' ? crypto.randomUUID() : 'new-' + Math.random() }, r, table === 'profiles' ? cityLink({}, r) : null)); rows = [S.tables[table].at(-1)];
       // window.__lost = { table: true } (or a number): it's stored, and no answer comes back
       if (hangs(window.__lost, table)) err = { message: 'network' };
       // like the database's trigger: whoever makes a business is its admin

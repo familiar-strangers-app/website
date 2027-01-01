@@ -28,6 +28,7 @@ iso = lambda d: d.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 day = (datetime.now(timezone.utc) + timedelta(days=2)).replace(hour=10, minute=0, second=0, microsecond=0)
 MONTH = day.strftime('%Y-%m')
 def eid(n): return '00000000-0000-4000-8000-%012d' % n
+OC = '00000000-0000-4000-8000-0000000000c1'   # someone not on the app
 EH, EM, EP, S1, S2 = eid(1), eid(2), eid(3), eid(4), eid(5)
 SECRET, SERIES = 'Secret supper', 'Hidden weekly'
 def ev(i, title, start, vis, biz='b1', **kw):
@@ -64,8 +65,8 @@ def mock(role, signed_in=True, rpc=None):
          'rsvps': [{'event_id': EH, 'profile_id': 'u5', 'status': 'going', 'visibility': 'public'}] + r.get('rsvps', []),
          'event_organizers': r.get('event_organizers', []), 'event_invites': r.get('event_invites', []), 'series_regulars': r.get('series_regulars', []),
          'event_series': [{'id': 'ser1', 'business_id': 'b2', 'title': SERIES, 'every_weeks': 1, 'start_time': '10:00:00', 'timezone': 'UTC', 'visibility': 'hidden'}],
-         'offline_contacts': [{'id': 'oc1', 'owner': 'u1', 'name': 'Kai Friend', 'links': []}],
-         'met_at': [{'id': 'm1', 'owner': 'u1', 'offline_id': 'oc1', 'event_id': EH}],
+         'offline_contacts': [{'id': OC, 'owner': 'u1', 'name': 'Kai Friend', 'links': []}],
+         'met_at': [{'id': 'm1', 'owner': 'u1', 'offline_id': OC, 'event_id': EH}],
          'my_log_events': [], 'connections': [], 'business_follows': []}
     m = {'session': {'user': {'id': 'u1', 'email': 'tim@example.com'}} if signed_in else None, 'tables': t,
          'rpc': {'am_i_admin': False, 'am_i_approved': True, 'events_together': [], 'can_i_manage_event': bool(r.get('manage'))}}
@@ -225,7 +226,7 @@ with sync_playwright() as p:
 
     # 5. A "met at" line: shown to a reader, left out for anyone else -------------------------------------------------------
     for role, sees in (('guest', True), ('other', False)):
-        ctx, pg, pe = open_at(mock(role), '/app/#/person/oc1')
+        ctx, pg, pe = open_at(mock(role), '/app/#/person/' + OC)
         x = text(pg)
         check(f'met at, {role}: ' + ('the line with the event' if sees else 'the line left out'),
               (pg.locator(f'a[href="#/event/{EH}"]').count() == 1 and 'Met at' in x) if sees else (SECRET not in x and 'Met at' not in x and 'Kai Friend' in x), x[:300])
@@ -235,7 +236,7 @@ with sync_playwright() as p:
     #     sight of the event (here an answer changed to not going, no invite) ------------------------------------------------
     for role, sees in (('guest', True), ('notgoing', False)):
         m = mock(role); m['prefs'] = {'contacts': {'hidden': []}}   # every column shown, "How you met" with them
-        m['tables']['met_at'].append({'id': 'm2', 'owner': 'u1', 'offline_id': 'oc1', 'event_id': EM})
+        m['tables']['met_at'].append({'id': 'm2', 'owner': 'u1', 'offline_id': OC, 'event_id': EM})
         ctx, pg, pe = open_at(m, '/app/#/contacts')
         cell = pg.locator('td.dt-c-how_met')
         if W < 700: check(f'contacts, {role}: a phone lists the contact, with no How you met column', cell.count() == 0 and 'Kai Friend' in text(pg), text(pg)[:300])
