@@ -385,8 +385,8 @@ with sync_playwright() as p:
         m = mock(); m['tables']['profiles'] = [me, {'id': 'u2', 'handle': 'nell', 'first_name': 'Nell', 'last_name': 'Park', 'about': {}, 'interests': []}]
         m['rpc']['member_work'] = [{'id': 'f1', 'business_id': None, 'name': 'Harbour Sounds', 'handle': None, 'logo_path': None, 'title': 'Head of sync'}, {'id': 'f2', 'business_id': None, 'name': None, 'handle': None, 'logo_path': None, 'title': None}]
         ctx, pg, dialogs = open_ctx(W, m); pg.goto(BASE + '/app/#/m/nell'); pg.wait_for_timeout(1200)
-        lines = pg.locator('.kv.work')
-        check(W, lines.count() == 1 and 'Harbour Sounds' in lines.inner_text() and 'Head of sync' in lines.inner_text() and lines.locator('a, .logo').count() == 0 and lines.locator('.value').inner_text().strip() == 'Head of sync', f'another member: {lines.all_inner_texts()}')
+        lines = pg.locator('.phead .prole')
+        check(W, lines.count() == 1 and 'Harbour Sounds' in lines.inner_text() and 'Head of sync' in lines.inner_text() and lines.locator('a, .logo').count() == 0, f'another member: {lines.all_inner_texts()}')
         lines.first.scroll_into_view_if_needed(); shot(pg, W, 'member')
         ctx.close()
 

@@ -227,9 +227,8 @@ with sync_playwright() as p:
 
     # (The old Following page is gone (7c): a business's switches, jobs and creative included, are on its page; yournetwork_check covers them.)
 
-    # What you missed (batch 3, ticket 19): Updates asks for every note (p_all), so the one 'holiday_over' note per ended
-    # holiday shows, once, with only the kinds that happened, linking to the business; the menu count includes it, and
-    # opening Updates marks it seen. Called without p_all the stub, like the database, leaves holiday notes out.
+    # What you missed (batch 3, ticket 19): the one 'holiday_over' message per ended holiday shows in the inbox's Everything, once,
+    # with only the kinds that happened, linking to the business. It isn't in Priority, so the menu's number leaves it out.
     mn = copy.deepcopy(m)
     hol = lambda i, name, handle, ev, pr: {'id': i, 'kind': 'holiday_over', 'created_at': '2026-12-09T09:00:00+00:00', 'seen': False, 'business_id': 'b' + str(i),
         'business': name, 'business_handle': handle, 'detail': {'events': ev, 'promos': pr, 'from': '2026-11-09T09:00:00Z', 'until': '2026-12-09T09:00:00Z'}}
@@ -237,34 +236,25 @@ with sync_playwright() as p:
                    {'id': 4, 'kind': 'board_invite', 'created_at': '2026-12-08T09:00:00+00:00', 'seen': True, 'board_id': 'bd1', 'board': 'Sync rights', 'actor': 'Ana Ruiz'}]
     ctx, pg, pe = open_page(mn, '#/notes')
     pg.wait_for_timeout(600)
-    items = pg.locator('.notelist li')
+    check('missed: not in Priority, and not in the menu’s number', pg.locator('.msg').count() == 0 and pg.locator('#side a[href="#/notes"] .navcount').count() == 0)
+    pg.locator('.msgtabs [data-tab=everything]').click(); pg.wait_for_timeout(600)
+    items = pg.locator('.msg')
     lines = [' '.join(x.split()) for x in items.all_text_contents()]
-    check('missed: Updates asks for holiday notes too', (rpcs(pg, 'my_notifications') or [{}])[0].get('p_all') is True, rpcs(pg, 'my_notifications'))
-    check('missed: each note shows once', items.count() == 4 and sum('Northside Records' in x for x in lines) == 1, lines)
+    check('missed: each message shows once', items.count() == 4 and sum('Your holiday from Northside Records' in x for x in lines) == 1, lines)
     check('missed: both kinds', any('Your holiday from Northside Records is over. While you were away: 3 events and 2 promos.' in x for x in lines), lines)
     check('missed: zero of one kind left out, one says one', any('Your holiday from Loop Sync is over. While you were away: 1 promo.' in x for x in lines)
           and any('Your holiday from Halfmoon Records is over. While you were away: 1 event.' in x for x in lines), lines)
-    check('missed: links to the business page', pg.locator('.notelist a[href="#/b/northside"]').count() == 1)
-    check('missed: marks them seen with p_all', rpcs(pg, 'notifications_seen') == [{'p_all': True}], rpcs(pg, 'notifications_seen'))
-    cnt = rpcs(pg, 'my_notification_count')
-    check('missed: the menu count includes them', cnt and all(x == {'p_all': True} for x in cnt), cnt)
+    check('missed: links to the business page, from the line and from its button', pg.locator('.msg a[href="#/b/northside"]').count() == 2 and pg.locator('.msgact[href="#/b/northside"]').inner_text() == 'View Northside Records')
+    check('missed: opening the page marks none of them', rpcs(pg, 'inbox_read') == [] and pg.locator('.msg.new').count() == 3, rpcs(pg, 'inbox_read'))
     pg.screenshot(path=f'/tmp/k/missed_{W}.png', full_page=True)
     check('missed: fits the screen', not wide(pg))
-    pg.evaluate("location.hash = '#/profile'"); pg.wait_for_timeout(700); pg.evaluate("location.hash = '#/notes'"); pg.wait_for_timeout(900)
-    check('missed: once seen, nothing new', pg.locator('.notelist li.unseen').count() == 0 and pg.locator('.notelist li').count() == 4)
+    pg.locator('.msgact[href="#/b/northside"]').click(); pg.wait_for_timeout(900); pg.evaluate("location.hash = '#/notes'"); pg.wait_for_timeout(900)
+    check('missed: the one that was opened is read, and the others still aren’t', pg.locator('.msg.new').count() == 2 and pg.locator('.msg').count() == 4 and rpcs(pg, 'inbox_read') == [{'p_id': 1}], rpcs(pg, 'inbox_read'))
     errs.extend(pe); ctx.close()
 
-    # Between deploys: a database without p_all (PGRST202): Updates and the badge ask the old way and still work
-    mo = copy.deepcopy(mn); mo['oldDb'] = True; mo['notes'][3]['seen'] = False
-    ctx, pg, pe = open_page(mo, '#/notes')
-    pg.wait_for_timeout(600)
-    lines = [' '.join(x.split()) for x in pg.locator('.notelist li').all_text_contents()]
-    check('old database: Updates falls back and lists the notes it has', lines == [x for x in lines if 'holiday' not in x] and len(lines) == 1
-          and rpcs(pg, 'my_notifications')[-1] == {'lim': 60}, [lines, rpcs(pg, 'my_notifications')])
-    cnt = [r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'my_notification_count']
-    check('old database: the badge asks again without p_all', cnt[:2] == [{'p_all': True}, None], cnt)
-    seen = [r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'notifications_seen']
-    check('old database: marks seen the old way', seen == [None], seen)
+    # The calls the inbox took the place of: apps opened before it still make them, the database still answers them, and this one never does
+    ctx, pg, pe = open_page(mn, '#/notes')
+    check('missed: none of the old calls', not any(rpcs(pg, f) for f in ('my_notifications', 'my_notification_count', 'notifications_seen')), pg.evaluate('window.__rpcs.map(r => r.fn)'))
     errs.extend(pe); ctx.close()
 
     # 3. Admin → Blocked addresses

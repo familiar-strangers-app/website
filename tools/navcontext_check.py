@@ -67,7 +67,7 @@ with sync_playwright() as p:
     # ---- a slow screen, then Events ----
     CASES = [
         # label, address, what to hold, text only the old screen would show
-        ('a contact', '#/m/sam', 'member_work', 'Sam Rivera'),
+        ('a contact', '#/m/sam', 'my_blocks', 'Sam Rivera'),
         ('a board', '#/boards/bd1', 'board_view', en['boards.not_found']),
         ('a business page', '#/b/disco', 'business_follower_count', '@disco'),
         ('an event page', '#/event/' + EV, 'can_i_manage_event', 'Weekly.'),
@@ -97,11 +97,11 @@ with sync_playwright() as p:
     # ---- the same screen asked for twice: the second shows, even when the first answers last ----
     ctx, pg, pe = open_ctx(b, mock)
     pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(900)
-    pg.evaluate("window.__hold = { member_work: 1 }")   # only the first contact's read is held
+    pg.evaluate("window.__hold = { my_blocks: 1 }")   # only the first contact's read is held
     go(pg, '#/m/sam', 600)
     go(pg, '#/m/leo', 900)
     check('two contacts: the second drawn', h1(pg) == 'Leo Park', h1(pg))
-    pg.evaluate("window.__release('member_work')"); pg.wait_for_timeout(1000)
+    pg.evaluate("window.__release('my_blocks')"); pg.wait_for_timeout(1000)
     check('two contacts: the first, answering last, doesn\'t replace it', h1(pg) == 'Leo Park' and pg.evaluate('location.hash') == '#/m/leo', [h1(pg), pg.evaluate('location.hash')])
     check('two contacts: the menu lights Contacts', menu_on(pg) == ['#/contacts'], menu_on(pg))
 
@@ -136,8 +136,8 @@ with sync_playwright() as p:
         return sum(1 for i in items if i['kind'] == 'view' and i['page'] == page_name)
     ret = lambda to: "localStorage.setItem('fs_return', JSON.stringify({to: '%s', at: Date.now()}));" % to
     # signed in by the email link: the app opens at its root with a return address kept from before
-    for label, to, start, fn, page_name in (('a contact link', '#/m/sam', '#/', 'member_work', 'm'), ('an event link', '#/event/' + EV, '#/', 'can_i_manage_event', 'event'),
-                                            ('a return address already showing', '#/m/sam', '#/m/sam', 'member_work', 'm')):
+    for label, to, start, fn, page_name in (('a contact link', '#/m/sam', '#/', 'my_blocks', 'm'), ('an event link', '#/event/' + EV, '#/', 'can_i_manage_event', 'event'),
+                                            ('a return address already showing', '#/m/sam', '#/m/sam', 'my_blocks', 'm')):
         ctx, pg, pe = open_ctx(b, mock, ret(to))
         pg.goto(BASE + '/app/' + start); pg.wait_for_timeout(1500)
         check('after sign-in, %s: lands there' % label, pg.evaluate('location.hash') == to, pg.evaluate('location.hash'))
@@ -152,7 +152,7 @@ with sync_playwright() as p:
     check('no return address: one view counted', views_of(pg, 'm') == 1)
     ctx.close()
     # signed in with the code, on the sign-in screen: the return address opens, once
-    for label, to, fn, page_name in (('a contact link', '#/m/sam', 'member_work', 'm'), ('an event link', '#/event/' + EV, 'can_i_manage_event', 'event')):
+    for label, to, fn, page_name in (('a contact link', '#/m/sam', 'my_blocks', 'm'), ('an event link', '#/event/' + EV, 'can_i_manage_event', 'event')):
         out = copy.deepcopy(mock); out['session'] = None
         ctx, pg, pe = open_ctx(b, out, ret(to))
         pg.goto(BASE + '/app/'); pg.wait_for_timeout(1000)

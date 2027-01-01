@@ -272,7 +272,6 @@ UNREAD_CALLS = {
     ('docs/app/admin.js', 'admin_feedback_set'): (1, 'setFb adds p_id to one change at a time (p_status or p_read)'),
     ('docs/app/app.js', 'wire_prefs_set'): (1, "the filters save sets p_types, p_genres or p_territories by name ('p_' + kind)"),
     ('docs/app/app.js', 'business_contacts_table'): (2, 'the bizcRead wrapper: its callers are read through bizcRead('),
-    ('docs/app/boards.js', 'notifications_seen'): (1, 'sends { p_all: true } or no arguments', ('p_all', '')),
     ('docs/app/boards.js', 'inviteToBoard'): (1, 'a list or picked people: one of two literals (p_board p_ids p_list p_as_moderator)'),
     ('docs/app/skipped.js', 'invite_people_to_event'): (1, 'the inviteToEvent wrapper: its callers are read through inviteToEvent('),
     ('docs/app/skipped.js', 'invite_to_event'): (1, 'the inviteToEvent wrapper: its callers are read through inviteToEvent('),
@@ -384,8 +383,10 @@ for fn in ('business_contacts_table', 'business_contact_remove', 'business_notes
            'connect_by_card'):   # new-look 120: only apps opened before a scan asked still call it, with these arguments
     calls.add((fn, None, False))
 calls.add(('connect_by_card', ('p_face', 'p_handle', 'p_tag', 'p_token'), False))
-# the inbox (new-look 106 part 1), by hand until its page calls it (part 2)
-for fn, names in (('inbox_page', 'p_before p_before_id p_for p_limit p_tab p_types'), ('inbox_count', ''), ('inbox_read', 'p_id'), ('inbox_done', 'p_id p_on'), ('inbox_welcome', '')):
+# the inbox (new-look 106): with p_for, which its page doesn't send yet, and the welcome, which nothing calls yet. Then the calls it took the
+# place of, which apps opened before it still make
+for fn, names in (('inbox_page', 'p_before p_before_id p_for p_limit p_tab p_types'), ('inbox_welcome', ''),
+                  ('my_notifications', 'lim p_all'), ('my_notification_count', 'p_all'), ('notifications_seen', 'p_all'), ('notifications_seen', '')):
     calls.add((fn, tuple(names.split()), False))
 
 # the join form: one insert into signups, signed out. Its code is in docs/join.js since review-fixes 37 (the page's policy
@@ -688,7 +689,7 @@ j := public.connection_accept(cn);
 {BACK}
 if j ->> 'state' = 'connected' and exists (select 1 from public.first_links where member_a = least(m, c) and member_b = greatest(m, c))
 then ok := ok + 1; else bad := bad || ' | connection_accept: not connected, or no first link'; end if;""")
-w_insert('contact_notes', 'cl_m', kind='upsert', conflict='owner, contact', vals={'owner': 'm', 'contact': 'c', 'how_met': "'Smoke test'", 'note': 'null'})
+w_insert('contact_notes', 'cl_m', kind='upsert', conflict='owner, contact', vals={'owner': 'm', 'contact': 'c', 'how_met': "'Smoke test'", 'note': 'null', 'ext_id': "'Zzsmoke 0416'"})
 step('Ext ID of a member', f"""{as_('cl_m')}
 insert into public.contact_notes (owner, contact, ext_id) values (m, c, 'Zzsmoke 0417') on conflict (owner, contact) do update set owner = excluded.owner, contact = excluded.contact, ext_id = excluded.ext_id;
 if exists (select 1 from public.contact_notes where owner = m and contact = c and ext_id = 'Zzsmoke 0417' and how_met = 'Smoke test') then ok := ok + 1; else bad := bad || ' | Ext ID of a member: not saved, or the line beside it went'; end if;""")

@@ -139,10 +139,10 @@ with sync_playwright() as p:
           pg.locator('.dt-panel .excerpt', has_text='Ask @a former member and @DISCO about it').count() == 1, pg.locator('.dt-panel').inner_text()[:300])
     check('no link to a gone_ handle anywhere in the inbox', pg.locator('a[href^="#/m/gone_"]').count() == 0)
     pg.screenshot(path=f'/tmp/k/formermember_inbox_{size}.png', full_page=True)
-    # Notes for you: a note a former member set off
+    # The member's inbox: a message a former member set off
     pg.goto(BASE + '/app/#/notes'); pg.wait_for_timeout(1200)
     note = pg.locator('main li', has_text='Who has Marea')
-    check('Notes for you: "a former member", not "someone"', note.count() >= 1 and 'a former member' in note.first.inner_text() and 'Someone' not in note.first.inner_text(),
+    check('the inbox: "a former member", not "someone"', note.count() >= 1 and 'a former member' in note.first.inner_text() and 'Someone' not in note.first.inner_text(),
           note.first.inner_text() if note.count() else pg.locator('main').inner_text()[:300])
     c.close(); b.close()
 print('PASS' if not errs else 'FAIL', errs)
