@@ -145,7 +145,7 @@ with sync_playwright() as p:
     check('private: when it was opened, and read only', "It's in the admin log." in txt and 'Read only.' in txt, txt)
     rows = lambda k: [' '.join(x.split()) for x in pg.locator(VIEW + ' [data-part="' + k + '"] li').all_inner_texts()]
     check('private: people and their answers, an anonymous one unnamed', rows('people') == ['Kenji Abe Going', 'Rosa Vega No reply', '— Maybe'], rows('people'))
-    check('private: email guests and their answers', rows('guests') == ["Ben Guest Can't make it", '— No reply'], rows('guests'))
+    check('private: email guests and their answers', rows('guests') == ["Ben Guest Can’t make it", '— No reply'], rows('guests'))
     html = pg.inner_html('main')
     check('private: no address, link token or anonymous name on the page', not any(x in html for x in ('secret.example', 'typed.example', 'tok-secret', 'Nadia', 'Quiet')) and '@' not in txt, txt)
     check('private: nothing to press but the way back', pg.locator('main button, main input, main select, main textarea, main form').count() == 0

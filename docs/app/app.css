@@ -54,9 +54,9 @@ h2{font:700 var(--text-field) var(--head);margin:24px 0 8px}
 .qr{display:block;margin:20px auto 8px;max-width:100%;height:auto;border:var(--line) solid var(--ink);padding:6px;background:var(--white)}
 
 .f{display:flex;flex-direction:column;gap:4px;margin:0 0 18px}
-.f input,.f select,.f textarea{font:var(--text) var(--mono);border:0;border-bottom:var(--line) solid var(--ink);background:transparent;padding:6px 2px;width:100%;border-radius:var(--corner)}
+.f input,.f select,.f textarea{font:var(--text) var(--mono);border:0;border-bottom:var(--line) solid var(--ink);background-color:transparent;padding:6px 2px;width:100%;border-radius:var(--corner)}
 .f textarea{border:var(--line) solid var(--ink);padding:8px}
-.f input:focus,.f select:focus,.f textarea:focus{outline:none;background:var(--pale);border-color:var(--pink-deep)}
+.f input:focus,.f select:focus,.f textarea:focus{outline:none;background-color:var(--pale);border-color:var(--pink-deep)}
 .at{display:flex;align-items:baseline;gap:2px}.at input{flex:1}
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 24px}
 .ch{display:flex;gap:10px;align-items:flex-start;padding:4px 0;font-size:var(--text)}
@@ -604,7 +604,7 @@ button.chip{background:var(--white);cursor:pointer;font:inherit;font-size:var(--
 input:not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea{font-family:var(--mono);color:var(--ink)}
 input[type=text],input[type=search],input[type=email],input[type=url],input:not([type]),select{font-size:var(--text);border:0;border-bottom:var(--line) solid var(--ink);background:transparent;padding:6px 2px;border-radius:var(--corner);min-width:0}
 textarea{font-size:var(--text);border:var(--line) solid var(--ink);padding:8px;border-radius:var(--corner);background:var(--white)}
-input:focus,select:focus,textarea:focus{outline:none;background:var(--pale);border-color:var(--pink-deep)}
+input:focus,select:focus,textarea:focus{outline:none;background-color:var(--pale);border-color:var(--pink-deep)}
 select{padding-right:22px;-webkit-appearance:none;appearance:none;background:transparent var(--arrow) no-repeat right 4px center}
 @media (max-width:600px){input[type=text],input[type=search],input[type=email],input[type=url],input:not([type]),select,textarea{font-size:var(--text-field)}}
 .lang{border:var(--line) solid var(--ink);padding:4px 26px 4px 6px;font-size:var(--text-note)}
@@ -765,22 +765,9 @@ dialog.setdlg.persondlg.ask .btns{border-top:0;margin-top:6px}
 /* notes: a quiet grey line for every note, black and thicker for the pinned main note (pink is for the main action only) */
 .conv{border-left:var(--line) solid var(--grey)}
 .conv.pinnednote{border-left:var(--line-thick) solid var(--ink)}
-/* batch C: search */
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-.searchpage .searchkinds{margin:12px 0 8px}
-.searchkinds .fchip .n{margin-left:6px;opacity:.7}
-.searchtools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 12px}
-.searchtools .removable{display:inline-flex;align-items:center;gap:4px}
-.searchtools .sortpick{margin-left:auto}
-.filtersheet{border:var(--line) solid var(--ink);padding:12px 16px;margin:0 0 16px;background:var(--white)}
-.filtersheet .headrow{margin-bottom:4px}
-.resultgroup+.resultgroup{margin-top:8px}
-.flip{display:inline-flex;transform:rotate(180deg)}
-.results mark{background:none;color:inherit;text-decoration:underline;text-decoration-color:var(--pink-deep);text-decoration-thickness:var(--line);text-underline-offset:2px}
-ul.recent a{display:inline-flex;align-items:center;gap:8px}
 /* our search fields have their own clear button; hide the browser's */
 .searchfield input[type=search]::-webkit-search-cancel-button,.searchfield input[type=search]::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
-.searchkinds .fchip .n:empty{display:none}
 .mentionwarn{display:flex;gap:8px;align-items:flex-start;border-left:var(--line-thick) solid var(--ink);padding:6px 0 6px 10px;margin:8px 0;font-size:var(--text)}
 /* batch C: business inbox */
 .inboxlist{margin-top:12px}
@@ -1493,6 +1480,7 @@ dialog.setdlg .warn{margin-top:10px}
 .editp .f{margin:14px 0 0}
 .editp .f>span:first-child,.editp .label,.wayline .label{font-size:var(--text-label);font-weight:400}
 .editp .f input,.editp .f select{background-color:var(--white);padding:8px 6px}
+.f select,.newform .f select,.editp .f select{padding-right:22px}   /* room for its arrow */
 .editp .hint{display:block;margin:10px 0 0;font-size:var(--text-small)}
 .editp .f .hint{margin-top:1px}
 .editp>.btns,.editp .editbody>.btns{justify-content:flex-end;gap:10px;margin:28px 0 0;padding-top:14px;border-top:var(--line-thin) solid var(--ink)}
@@ -2028,7 +2016,6 @@ dialog.rolepick .btn[aria-disabled=true]{opacity:.45;cursor:default}
   .msgfilter{position:fixed;top:0;right:0;bottom:0;z-index:20;width:380px;padding:24px;border-left:var(--line) solid var(--ink);overflow-y:auto}
 }
 @media (min-width:1200px){.content:has(.msgfilter:not([hidden])){padding-right:380px}}
-.searchbox{border:var(--line) solid var(--ink);background:var(--pale);padding:14px 16px;margin-top:20px}.searchbox p{margin-top:4px}.searchbox .btn{margin-top:12px}
 .msgnote>.searchbox{margin:14px 0}
 /* The empty inbox's air hockey */
 .hky{display:block;width:100%;max-width:560px;margin:20px auto 6px;overflow:hidden;stroke:var(--ink);stroke-width:3.5}
@@ -2061,3 +2048,51 @@ dialog.rolepick .btn[aria-disabled=true]{opacity:.45;cursor:default}
   .iconspage h2{display:flex;align-items:center;min-height:36px;margin:30px 0 8px;padding-bottom:7px;font-size:var(--text-note)}
   .iconcols>div>h2:first-child{margin-top:0}
 }
+
+/* ==== The search page (new-look 111) ==== */
+.wrap:has(>.searchpage){max-width:1180px;padding:12px 16px 24px}
+.card.searchpage{margin:0;padding:20px 18px 24px}
+.searchpage h1{line-height:1.08;margin:0}
+.searchpage .searchfield{margin-top:14px}
+.searchpage .searchfield>.icon{left:11px;width:18px;height:18px}
+.searchpage .searchfield input[type=search]{font-family:var(--mono);border:var(--line) solid var(--ink);padding:7px 34px 7px 37px;line-height:1.3;color:var(--ink)}
+.searchpage .searchfield input::placeholder{color:var(--muted);opacity:1}
+.searchpage .hint{font-size:var(--text-small)}
+.searchpage .chiprow{flex-wrap:wrap;gap:8px;overflow:visible;margin:14px 0 0;padding:0}
+.searchpage .chiprow.picks{margin-top:10px}.searchpage .chiprow:empty{display:none}
+.searchpage .fchip{line-height:1.2;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.searchpage .fchip.pick{display:inline-flex;align-items:center;gap:6px;background:var(--pale)}.fchip.pick .icon{flex:none}
+.searchline{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-top:14px}
+.searchline .hint{min-width:0;overflow-wrap:anywhere}.searchline .btn{margin-left:auto}
+.searchpage .btn.small{line-height:1.2}
+.filtersheet{margin-top:12px;padding:16px 20px 18px}
+.filtersheet .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 16px}
+.filtersheet .f{min-width:0;justify-content:flex-end}.filtersheet .f select{min-height:39px;text-overflow:ellipsis}
+.filtersheet.editp>.btns{margin-top:18px}
+.searchpage .sechead{flex-wrap:wrap;min-height:36px;margin:30px 0 8px;padding-bottom:7px}
+.searchpage .sechead h2{border:0;padding:0;font-size:var(--text-note)}
+.hitrow{position:relative;display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:var(--line-thin) solid var(--grey-line);color:inherit;text-decoration:none}
+a.hitrow:hover{color:inherit}a.hitrow:hover strong,.hitrow:has(.btn:hover) strong{text-decoration:underline}
+.hittext{flex:1;min-width:0;overflow-wrap:anywhere}.hittext strong,.hittext .hint{display:block}
+.hittext .pills{margin:0 0 4px}.hittext .pill{padding:1px 9px;font-size:var(--text-label);line-height:1.5}
+.hitrow .btn{flex:none}.hitrow .btn::after{content:'';position:absolute;inset:0}   /* the whole row opens it */
+.hitrow .avatar{width:40px;height:40px;font-size:var(--text-note)}
+.hitrow .logo{padding:0}.hitrow .logo:not(:has(img)){background:#f3f3f3}
+.hitrow .pubdate{width:48px;line-height:1.35}.hitrow .pubdate>*{padding:0}
+.hitrow .pubdate .mon{font-size:10px;letter-spacing:.1em;line-height:1.35}.hitrow .pubdate .day{font-size:18px;font-weight:700;line-height:1.35}
+.hitrow mark{background:var(--picked);padding:0}
+.lastrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:var(--line-thin) solid var(--grey-line)}
+.lastrow a{flex:1;min-width:0;padding:4px 0;overflow-wrap:anywhere}
+.lastrow .iconbtn{position:relative;width:30px;height:30px;border-width:var(--line-small)}.lastrow .iconbtn::after{content:'';position:absolute;inset:-8px}
+.searchpage p{margin:0}.searchpage .searchnote{margin-top:12px}
+.searchnone>p:first-child{margin-top:20px;font-weight:700;overflow-wrap:anywhere}.searchnone .mean{margin-top:14px}.searchnone .chiprow{margin-top:8px}
+.searchnone .byhandle{border-top:var(--line-thin) solid var(--grey-line);margin-top:22px;padding-top:14px}.searchnone .byhandle .hint{margin-top:4px}
+.searchbox{border:var(--line) solid var(--ink);background:var(--pale);padding:14px 16px;margin-top:20px}.searchbox p{margin-top:4px}.searchbox .btn{margin-top:12px}
+.results:focus{outline:none}
+.searchempty{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:20px}
+.searchpage .more{margin-top:16px}
+@media (min-width:900px){
+  .wrap:has(>.searchpage){padding:28px 32px 48px}
+  .card.searchpage{padding:28px 32px 32px}
+}
+/* ==== end of the search page ==== */
