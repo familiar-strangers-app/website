@@ -2,7 +2,7 @@
 
 Tim runs Familiar Strangers. This repo is the website (familiarstrangers.org, served by GitHub Pages from `docs/`) and the invite-only members app at `/app/`. The database is the Supabase project `wbxeqxogzdcguwahoqnp`.
 
-**Read `supabase/MIGRATIONS.md` before writing, testing or applying any migration or edge function,** and before writing a brief. The story behind a rule (which pull request, what it cost) is in its last section, "Why each rule is there", never here.
+**Read `supabase/MIGRATIONS.md` before writing, testing or applying any migration or edge function,** and before writing a brief for one, or for a ticket that calls an outside service. The story behind a rule (which pull request, what it cost) is in its last section, "Why each rule is there", never here.
 
 ## What the app is for
 Tracking how relationships start, grow and end. So by default, anything that brings people together records who brought whom in, how, through what (card code, share, event, invite, group, board) and when, without being asked. That covers sign-ups, connections, invites, groups, boards and anything new. A chain that wasn't recorded at the time can't be rebuilt later. Members never edit these records. (Tim, 5 Dec 2026.)
@@ -44,7 +44,7 @@ Tracking how relationships start, grow and end. So by default, anything that bri
 5. **Words:**
    - Every new string goes into `docs/app/i18n/en.json`, `ja.json` and `es-419.json`.
    - For words people read, use the vault's `App/Tone guide.md`. Build drawn words as drawn.
-6. **Pushing:** `main` is protected, so a direct push is refused. Each batch goes on its own branch and becomes a pull request, and the merge is what goes live. Sessions push and open pull requests as the GitHub account `familiar-strangers-build`, the only account `gh` on the Mac is signed in as; it has Write on this repo and nothing more. For the build phase (Tim, 26 Dec, until that gate restores this rule as it was that day), once a fresh reviewer agent has read the change, the session that opened the pull request merges it with `gh pr merge --auto --merge`, which waits for `pr-check`. A session never approves a pull request, never signs `gh` in as anyone else (Tim, 18 Dec) and never changes a GitHub setting. A pull request that touches a file named in `CODEOWNERS` waits for Tim's review. Push and open the pull request without asking once every test rule 2 asks for before a push passes and the board's Push order line names the branch as clear; otherwise tell Tim why first (Tim, 20 Dec). If `pr-check` fails, fix it on the branch and push again, never merge past it. A pull request with a migration is pushed only after production has the migration (staging, then production, then the push), and says so in its first line; the merge must never put the app ahead of the database (Tim, 13 Dec). Before pushing, read the board for another open pull request; the pull request says which should merge first (19 Dec: one can merge between your push and your merge).
+6. **Pushing:** `main` is protected, so a direct push is refused. Each batch goes on its own branch and becomes a pull request, and the merge is what goes live. Sessions push and open pull requests as the GitHub account `familiar-strangers-build`, the only account `gh` on the Mac is signed in as; it has Write on this repo and nothing more. For the build phase (Tim, 26 Dec, until that gate restores this rule as it was that day), once a fresh reviewer agent has read the change, the session that opened the pull request merges it with `gh pr merge --auto --merge`, which waits for `pr-check`. A session never approves a pull request, never signs `gh` in as anyone else (Tim, 18 Dec) and never changes a GitHub setting. A pull request that touches a file named in `CODEOWNERS` waits for Tim's review. Push and open the pull request without asking once every test rule 2 asks for before a push passes and no open pull request changes a file this branch changes; otherwise tell Tim why first (Tim, 20 Dec). If `pr-check` fails, fix it on the branch and push again, never merge past it. A pull request with a migration is pushed only after production has the migration (staging, then production, then the push), and says so in its first line; the merge must never put the app ahead of the database (Tim, 13 Dec). Before pushing, list the open pull requests and their files; the pull request says which should merge first (19 Dec: one can merge between your push and your merge).
 
 ## Working fast without breaking things
 Agreed with Tim, Dec 2026, while there are few members:
@@ -52,22 +52,22 @@ Agreed with Tim, Dec 2026, while there are few members:
 - **Agents' working folders stay out of git** (the session's scratch folder, or `.claude/worktrees/`, ignored on this Mac). Never `git add -A` while an agent is working in the checkout: add files by name.
 - **Every brief for a worker or reviewer subagent** forbids searching or reading outside the repo and its worktrees, the vault folder the brief names, and the session's scratch folder: no `find /`, `find ~`, `mdfind` or home-wide grep (12 Dec: such a search makes macOS ask Tim for access to his private folders).
 - **Simplest thing first (Tim, 13 Dec, after the deletion batch):** before designing for a case, check whether members can do it in the app. If only the API reaches it, close that path instead of building a state for it. Be strict about a person's own information and relaxed about rare cases: do our best, and never write code that searches or rewrites text other people wrote. A choice members will notice goes to the designer (privacy: to Tim) before it's built.
-- **Everything else is tested once per batch** (a roadmap step, or a clear chunk of one), not after every edit: while building, run only the screen test for the part you're touching (`python3 tools/<name>_check.py`); run `stamp.py` and what rule 2 asks for once, just before the push.
+- **Everything else is tested once per batch** (a roadmap step, or a clear chunk of one), not after every edit: while building, run only the screen test for the part you're touching; the rest of rule 2 once, just before the push.
 - **One pull request per batch,** with one changelog entry.
 - **Support pages wait for the gate (decided 5 Dec, before launch):** until then, don't update the support center per batch. Instead each changelog entry's "built" section lists what changed for members, in a few lines. The gate does one support center pass from those notes, alongside the help pictures and the translator check, with one `help_sync` run.
-- **After a merge,** switch to `main` and pull before anything else, then remove that batch's worktrees and branches once they show as merged into `main`, the merged branch on GitHub included (only this batch's own, never another session's). Check the live check through to its last step, the browser step included, then carry on. A run takes a minute or two, so wait for it; Tim gets an email if it fails.
+- **After a merge,** switch to `main` and pull before anything else, then remove that batch's worktrees and branches once they show as merged into `main`, the merged branch on GitHub included (only this batch's own, never another session's). Check the live check through to its last step, the browser step included, then carry on. A run takes a minute or two, so wait for it.
 - **Supabase's prompt shows only at Tim's Mac** (not his phone) and expires after 10 minutes. Before a call whose own statements hold `drop`, `delete`, `truncate`, `alter … drop` or an `update` with no `where` (anywhere in the call, inside a `do` block too), write "Confirmation needed at the Mac" and what it's for; a subagent sends its parent that line first. A clean-up `drop` or `delete` is sent as itself, never wrapped in a block to avoid the prompt. If one expires or comes back cancelled, say so and wait; never retry in a loop or work around it.
   - Which calls prompt and which don't: `supabase/MIGRATIONS.md`, "Supabase's prompt". If a prompt comes on a call listed there as safe, post it on the status board the same turn.
-- **Tim's yes is not a prompt.** Each production apply and each deploy waits for Tim's yes in chat (rule 3), whether or not a prompt follows. When a yes could cover more than one action and one of them is an apply or a deploy, the session confirms which in one line before acting (Tim, 19 Dec). A permanent action (a delete, a drop) gets its own question, never joined to another.
+- **Tim's yes is not a prompt.** Each production apply and each deploy waits for Tim's yes in chat (rule 3), whether or not a prompt follows. When a yes could cover more than one action and one of them is an apply or a deploy, the session confirms which in one line before acting (Tim, 19 Dec). A build removes its own leftovers (worktrees, branches, scratch blocks, what it stored on staging) without asking (Tim, 2 Jan). Any other delete on production gets its own question, never joined to another.
 - **A link that expires is sent on its own, first in the message.**
-- **Drawings (Tim, 28 Dec):** the newest drawing wins over a ticket and today's app; never ask whether to keep it (`App/Drawings.md`). Questions about how a screen looks or works go to the designer on the board, with a picture.
+- **Drawings (Tim, 28 Dec):** the newest drawing wins over a ticket and today's app; never ask whether to keep it (`App/Drawings.md`). Questions about how a screen looks or works go to the designer: a file in `App/Design questions/` with a picture, and a line each on the board and to Tim. The designer's brief, then the spec; never Tim's earlier answers (30 Dec).
+- **Not in the drawings (Tim, 30 Dec):** what the app does today for links, privacy, security or people's saved information is kept, and asked about before it is removed.
+- **Backend health pass:** `supabase/HEALTH.md` says when (Tim, 2 Jan).
 - Ask Tim before building only when a choice is his to make (privacy, the order of features). Pick sensible defaults for the rest and list them in the changelog's "Decided".
 
 ## Docs and changelog
-The background doc, changelog, wireframes and public support center live in Tim's Obsidian vault on his Mac: `~/HD docs/Obsidian Vault/Familiar Strangers` (`Changelog.md`, `Background.md`, `App/`, `Website/`, `Support center/`). They're kept out of this repo because the repo is public.
+The background doc, changelog, wireframes and public support center live in Tim's Obsidian vault on his Mac: `~/HD docs/Obsidian Vault/Familiar Strangers` (`Changelog.md`, `Background.md`, `App/`, `Website/`, `Support center/`).
 - After any meaningful change, add an entry to the top of `Changelog.md` with three headings: built, decided, bugs (with the cause).
-- If a change affects how members use the app, update the matching support center page.
-- If the folder isn't connected to the chat, ask Tim to connect it.
 
 ## Where things are
 - `docs/app/`: the app, as plain ES modules.
@@ -79,16 +79,16 @@ The background doc, changelog, wireframes and public support center live in Tim'
 ## Roadmap
 What to build next, in order, is in the vault at `App/Roadmap.md` (a copy for chats without the vault is the Claude project doc `claude/roadmap.md`). That list wins if it disagrees with `supabase/built.md`, which keeps the technical detail of what's built. Pull before starting and before pushing, since more than one chat works on these files.
 
-**Other sessions:** Claude Code sessions build; Claude chats in the "Familiar Strangers App" project do product (the roadmap) and design (the canvases). One roadmap (the vault's `App/Roadmap.md`, mirrored in the project's `claude/roadmap.md`) and one status board (the vault's `App/Status.md`) are the shared truth. The vault is private and this repo is public, so security details go on the board or in the changelog, never here.
-- Read the status board at the start of a session, before starting a roadmap step and before every push.
-- **Decisions:** when Tim decides something in your session, put it on the status board in the same turn, before carrying on. A decision only in one session doesn't count.
-- **Pushes:** before pushing, pull and read the board; right after, post the commit hash and what went out in your section. Before every push, search the board's Messages and Product sections for your branch name and the day's date, and say in the push post that you did.
-- **Database changes:** post each applied migration in your section straight away. The database is shared and live.
-- **Who edits what:** the backend owns `docs/app/`, `supabase/` and `tools/`. Design works on the `launch-site` branch and the canvases. If two Claude Code sessions build at once, each works on its own branch in its own git worktree, and merges as rule 6 says. Anything outside your patch: ask on the board first.
+**Other sessions:** Claude Code sessions build; the design chat does design. A build starts from its tickets or the last done note in `App/Build notes/` (Tim, 2 Jan). The roadmap, the status board (`App/Status.md`, what is happening now only) and the decisions log (`App/Decisions.md`) are the shared truth. The vault is private and this repo is public, so security details go on the board or in the changelog, never here.
+- Read the board with `tools/board.py`: `now` at the start of a session; before every push, `find <branch> <ticket>` with `--also` the decisions log, and say in the push post that you did. Never read the log or the archive whole.
+- **Decisions:** when Tim decides something in your session, log it the same turn (`board.py … decide`, starting `Everyone:` or `Only <what>:`); an `Everyone` one also goes into the rule file it changes. A decision only in one session doesn't count.
+- **Pushes:** pull first; right after, post the commit hash and what went out in your section.
+- **Database changes:** post each applied migration in your section straight away.
+- **Who edits what:** the backend owns `docs/app/`, `supabase/` and `tools/`. Design works on the `launch-site` branch and the canvases. Each build works on its own branch in its own git worktree. Anything outside your patch: ask on the board first.
 
 ## Agent skills
 
-These files live in `agents/` at the repo root, not the skills' default `docs/agents/`, because `docs/` is the live website. For the same reason ADRs go in `adr/`, not `docs/adr/`.
+These files live in `agents/`, and ADRs in `adr/`, at the repo root, because `docs/` is the live website.
 
 ### Issue tracker
 
@@ -96,7 +96,7 @@ Issues and specs are markdown files in the vault at `App/Tickets/<feature>/`, ne
 
 ### Triage labels
 
-The five default names (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), written as a `Status:` line in each issue file. See `agents/triage-labels.md`.
+A `Status:` line in each issue file. See `agents/triage-labels.md`.
 
 ### Domain docs
 
