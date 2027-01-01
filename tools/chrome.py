@@ -5,7 +5,9 @@ from `python3 -m playwright install chromium`. Usage: p.chromium.launch(**CHROME
 Importing this also makes every `page.wait_for_timeout(ms)` in the screen tests wait for
 the page itself, not just the clock (ticket 24): after the old fixed wait it carries on
 waiting while the page is still busy, so a slow or shared machine (GitHub's runners, or
-the Mac running two checks at once) gets the time it needs. See settle() below."""
+the Mac running two checks at once) gets the time it needs. See settle() below.
+
+And a test run with no server on its port stops with one line saying so. See _served() below."""
 import os
 # The local test server's port: FS_TEST_PORT if set (so parallel worktrees each test
 # their own files), else 8791. check.sh starts the server on the same port.
@@ -97,6 +99,32 @@ try:
                 return
             _sleep(page, 50)
 
+    # --- No server on the port (working-notes 28) ------------------------------------------------
+    # Before this, `FS_TEST_PORT=8874 python3 tools/faces_check.py 390` with nothing listening there printed a Python
+    # traceback of 19 lines through Playwright's own files and exited 1. It ended (1 Jan 2027):
+    #   playwright._impl._errors.Error: Page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:8874/app/#/card
+    #   Call log:
+    #     - navigating to "http://localhost:8874/app/#/card", waiting until "load"
+    # and then an empty line, which is all check.sh and run_checks.sh show as a test's result.
+    # Now the first time a test sends a page to an address under BASE, one connection is tried. If nothing takes it, the
+    # test stops there with one line. Never on import, since some tools read BASE or PORT with no server running, and
+    # not for any other address (a test's own server, about:blank). SystemExit, so a test's `except Exception` can't
+    # swallow it.
+    _looked = False
+
+    def _served(url):
+        global _looked
+        if _looked or not (url == BASE or str(url).startswith(BASE + '/')): return
+        _looked = True
+        import socket
+        try: socket.create_connection(('localhost', PORT), timeout=5).close()
+        except OSError:
+            raise SystemExit('no server on port %s (FS_TEST_PORT, or 8791 when unset): run this test through tools/run_checks.sh, which starts one' % PORT) from None
+
+    def _goto(self, url, *a, **k):
+        _served(url)
+        return _orig_goto(self, url, *a, **k)
+
     # --- Content security policy violations fail the test (review-fixes 37) ----------------------
     # Every page under docs/ carries a policy (a meta tag; see supabase/built.md). Each page a test opens reports any
     # violation as a console error marked [fs-csp], and the browser prints its own "Refused to ..." error too. Both land
@@ -163,10 +191,10 @@ try:
             return orig(self, *a, **k)
         return close
 
-    _orig_context, _orig_page = Browser.new_context, Browser.new_page
+    _orig_context, _orig_page, _orig_goto = Browser.new_context, Browser.new_page, Page.goto
     if not getattr(Page.wait_for_timeout, '_fs', False):
         Page.wait_for_timeout = settle; settle._fs = True
-        Browser.new_context, Browser.new_page = _new_context, _new_page
+        Browser.new_context, Browser.new_page, Page.goto = _new_context, _new_page, _goto
         BrowserContext.close, Page.close = _closing(BrowserContext.close), _closing(Page.close)
 except ImportError:          # tools that import BASE without Playwright installed
     pass
