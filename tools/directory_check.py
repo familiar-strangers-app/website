@@ -76,14 +76,16 @@ def pick(pg, key, label):
     chip(pg, key).click(); pg.wait_for_timeout(150)
     pg.locator('.dt-menu:visible .dt-menuitem', has_text=label).first.click(); pg.wait_for_timeout(500)
 def to_directory(pg):
-    pg.evaluate("location.hash='#/contacts/everyone'"); pg.wait_for_selector(DT + ' [data-id]', timeout=5000); pg.wait_for_timeout(500)
+    pg.click('.peoplescope [data-scope="everyone"]'); pg.wait_for_selector(DT + ' [data-id]', timeout=5000); pg.wait_for_timeout(500)
 
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
 
-    # 1. My contacts: no switch (Contacts_phone, 1 Jan: "Search the whole app" is the way on), and a request waiting with its message
+    # 1. My contacts: the switch, and a request waiting with its message
     ctx, pg = open_page(b, mock(), '#/contacts')
-    check('no switch to everyone findable on Contacts', pg.locator('.peoplescope, a[href="#/contacts/everyone"]').count() == 0)
+    scope = [' '.join(x.split()) for x in pg.locator('.peoplescope .segbtn').all_inner_texts()]
+    check('People has the switch: My contacts | Everyone findable', scope == ['My contacts', 'Everyone findable'], scope)
+    check('My contacts is on by default', pg.locator('.peoplescope [data-scope="mine"]').get_attribute('aria-current') == 'page')
     check('requests come from my_requests', len(rpcs(pg, 'my_requests')) == 1, rpcs(pg, 'my_requests'))
     req = pg.locator('.reqrow')
     check('Rae\'s request shows, with her message', req.count() == 1 and 'Rae Holt' in req.inner_text() and NOTE in req.inner_text(), req.all_inner_texts())
@@ -98,7 +100,7 @@ with sync_playwright() as p:
     ctx, pg = open_page(b, mock(), '#/contacts')
     to_directory(pg)
     check('the address is #/contacts/everyone', pg.evaluate('location.hash') == '#/contacts/everyone', pg.evaluate('location.hash'))
-    check('its old address still opens it, under the three tabs', pg.locator('.ctabs a[href="#/contacts"]').is_visible() and 'Members who chose to be listed.' in pg.locator('main').inner_text())
+    check('Everyone findable is on', pg.locator('.peoplescope [data-scope="everyone"]').get_attribute('aria-current') == 'page')
     check('browsable without typing: asked with no search', (last(pg, 'directory_table') or {}).get('p_q') is None, last(pg, 'directory_table'))
     check('only findable members, never yourself; Zed and Gus (switch off) never, even though Gus is connected',
           names(pg) == ['Ana Diaz', 'Bea Ruiz', 'Cal Ng', 'Dee Moss', 'Rae Holt'], names(pg))
@@ -247,7 +249,7 @@ with sync_playwright() as p:
     ctx, pg = open_page(b, m, '#/contacts')
     check('old database: My contacts and Rae\'s request still show', pg.locator('.reqrow').count() == 1 and pg.locator('.dt[data-table="contacts"]').count() == 1,
           pg.locator('main').inner_text()[:300])
-    pg.evaluate("location.hash='#/contacts/everyone'"); pg.wait_for_timeout(2600)
+    pg.click('.peoplescope [data-scope="everyone"]'); pg.wait_for_timeout(2600)
     txt = pg.locator('main').inner_text()
     check('old database: the directory says it isn\'t open yet', "The directory isn't open yet." in txt and pg.locator(DT + ' button', has_text='Try again').count() == 1, txt[:400])
     check('old database: no flash error, no old search', not pg.locator('p.flash.bad').count() and rpcs(pg, 'find_member') == [], lastflash(pg))
@@ -265,13 +267,14 @@ with sync_playwright() as p:
     ctx.close()
 
     # 6c. A slow directory load that lands after you've left leaves the page and the address alone
-    ctx, pg = open_page(b, mock(), '#/contacts/everyone', '.ctabs', 'window.__rpcSlow={directory_table:1500};')
-    pg.click('.ctabs a[href="#/contacts"]'); pg.wait_for_selector('.dt[data-table="contacts"]', timeout=5000)
+    ctx, pg = open_page(b, mock(), '#/contacts/everyone', '.peoplescope', 'window.__rpcSlow={directory_table:1500};')
+    pg.click('.peoplescope [data-scope="mine"]'); pg.wait_for_selector('.dt[data-table="contacts"]', timeout=5000)
     pg.wait_for_timeout(2200)
     check('slow load: the address stays #/contacts', pg.evaluate('location.hash') == '#/contacts', pg.evaluate('location.hash'))
-    check('slow load: My contacts stays on the page', pg.locator('.dt[data-table="contacts"]').count() == 1 and pg.locator(DT).count() == 0)
-    pg.evaluate("location.hash='#/contacts/everyone'"); pg.wait_for_selector(DT + ' [data-id]', timeout=6000); pg.wait_for_timeout(300)
-    check('slow load: the directory still opens afterwards', pg.evaluate('location.hash') == '#/contacts/everyone' and len(names(pg)) == 5, [pg.evaluate('location.hash'), names(pg)])
+    check('slow load: My contacts stays on the page', pg.locator('.dt[data-table="contacts"]').count() == 1 and pg.locator(DT).count() == 0
+          and pg.locator('.peoplescope [data-scope="mine"]').get_attribute('aria-current') == 'page')
+    pg.click('.peoplescope [data-scope="everyone"]'); pg.wait_for_selector(DT + ' [data-id]', timeout=6000); pg.wait_for_timeout(300)
+    check('slow load: the switch still works afterwards', pg.evaluate('location.hash') == '#/contacts/everyone' and len(names(pg)) == 5, [pg.evaluate('location.hash'), names(pg)])
     ctx.close()
 
     # 6d. Both of you asked: shown as their request (with Accept), as the database ranks it

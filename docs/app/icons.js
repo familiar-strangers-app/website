@@ -4,10 +4,10 @@
 // A row is here only while its icon is in the app and its name and line are true. SOON holds back one whose words are
 // ready: take the word off its row and it shows. A new row needs its name and line, icons.<key> and icons.<key>_sub, in the
 // three language files.
-import { h, icon, star } from './lib.js?v=20270101103146';
-import { t, sentenceGap } from './i18n.js?v=20270101103146';
-import { badge } from './scan.js?v=20270101103146';
-import { avatar } from './media.js?v=20270101103146';
+import { h, icon, star } from './lib.js?v=20270101160852';
+import { t, sentenceGap } from './i18n.js?v=20270101160852';
+import { badge } from './scan.js?v=20270101160852';
+import { avatar } from './media.js?v=20270101160852';
 
 const SOON = true;
 const pic = name => () => icon(name, 20);

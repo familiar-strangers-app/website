@@ -551,7 +551,7 @@ with sync_playwright() as p:
         c, pg = page_for(m, init); pg.goto(BASE + '/app/#/contacts'); pg.wait_for_timeout(1500); return c, pg
     ask = lambda: conn(LEE, mine=False, at=ago(days=1))
     c, pg = contacts(mock(conns=[ask()])); row = pg.locator('.reqrow'); m = text(pg, '.waitbox') if row.count() else text(pg)
-    check('a request: Accept, Not now, and what each does', all(x in m for x in ['Lee Park', 'Accept', 'Not now', 'You’ll both see what the other shares.', 'Nobody’s told if you press Not now.']), m)
+    check('a request: Accept and Not now, and no line under it (Contacts_phonewaiting)', all(x in m for x in ['Lee Park', 'Accept', 'Not now']) and 'You’ll both see' not in m, m)
     shot(pg, 'Nconnect'); fits(pg, 'requests')
     btn(pg, 'Not now').click(); pg.wait_for_timeout(700)
     check('Not now takes it off the list', pg.locator('.reqrow').count() == 0 and len(calls(pg, 'connection_decline')) == 1 and not calls(pg, 'connection_remove'))

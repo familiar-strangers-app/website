@@ -9,8 +9,8 @@
 // Sorting, filtering, search and paging happen on the server: `fetch` gets { status, q, filters, sort, dir, limit, offset }
 // (and still(), false once a later pick has asked again) and returns { counts, total, rows }. Everything is drawn with h(),
 // so nothing from the database is put on the page as HTML.
-import { h, icon } from './lib.js?v=20270101103146';
-import { t } from './i18n.js?v=20270101103146';
+import { h, icon } from './lib.js?v=20270101160852';
+import { t } from './i18n.js?v=20270101160852';
 
 const memory = {};    // per table id and member: status, search, filters, sort, dir (kept while the app is open)
 const PHONE = '(max-width: 700px)';
@@ -38,7 +38,7 @@ function savedPrefs(key, cols) {
 //   run answers 'cancel' when nothing was done: the selection is kept; change the array later, then call
 //   table.bulkChanged()),
 //   empty: status => text, failed: retry => node, onData: data => {}, loadPrefs: async () => prefs, savePrefs: prefs => {}, reorder: true, resize: true,
-//   tools: node (shown on the right of the row with search), colsLabel: the columns button's words, colsNote: a line at the menu's foot }
+//   tools: node (shown on the right of the row with search), colsLabel: the columns button's words, colsNote: a line at the menu's foot, and its choices are switches }
 export function dataTable(o) {
   const mine = o.id + ' ' + (o.user || '');   // what one member picked or searched for isn't there for the next
   const st = memory[mine] = memory[mine] || { status: o.statuses ? o.statuses[0].key : null, q: '', filters: {}, sort: (o.sort || {}).key || null, dir: (o.sort || {}).dir || 'desc' };
@@ -68,7 +68,7 @@ export function dataTable(o) {
   const chips = h('div', { class: 'dt-chips', role: 'group', 'aria-label': t('table.status') });
   const search = h('input', { type: 'search', class: 'dt-search', placeholder: o.searchLabel || t('table.search'), 'aria-label': o.searchLabel || t('table.search'), value: st.q });
   const find = h('label', { class: 'dt-searchwrap' }, icon('search', 16), search);
-  const colsBtn = h('button', { type: 'button', class: 'btn small ghost dt-colsbtn', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, icon('columns', 14), ' ', o.colsLabel ? h('span', { text: o.colsLabel }) : h('span', { i18n: 'table.columns' }));
+  const colsBtn = h('button', { type: 'button', class: 'btn small ghost dt-colsbtn', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, icon('columns', 14), o.colsLabel ? '' : ' ', o.colsLabel ? h('span', { text: o.colsLabel }) : h('span', { i18n: 'table.columns' }));
   const colsMenu = h('div', { class: 'dt-menu' + (o.colsNote ? ' dt-colsdrop' : ''), hidden: true, role: 'menu' });
   const picks = o.picker ? h('div', { class: 'dt-chips dt-picks', hidden: true }) : null;
   const bar = h('div', { class: 'dt-bar', hidden: true, role: 'region', 'aria-label': t('table.bulk') });
@@ -109,9 +109,9 @@ export function dataTable(o) {
     const items = ordered().filter(c => !c.always).map((c, i, all) => {
       const item = h('div', { class: 'dt-menuitem dt-colitem', 'data-col': c.key, draggable: o.reorder ? 'true' : null },
         o.reorder ? h('span', { class: 'dt-grip', 'aria-hidden': 'true', text: '⋮⋮' }) : null,
-        h('label', {}, h('input', { type: 'checkbox', checked: !hidden.has(c.key), onchange: e => {
+        h('label', o.colsNote ? { class: 'switchrow' } : {}, o.colsNote ? h('span', { class: 'swlabel', text: c.label }) : null, h('input', { type: 'checkbox', checked: !hidden.has(c.key), onchange: e => {
           if (e.target.checked) hidden.delete(c.key); else hidden.add(c.key);
-          savePrefs(); draw(); } }), ' ', c.label),
+          savePrefs(); draw(); } }), o.colsNote ? h('span', { class: 'sw', 'aria-hidden': 'true' }) : [' ', c.label]),
         o.reorder && i > 0 ? h('button', { type: 'button', class: 'dt-up', 'aria-label': t('table.move_up', { name: c.label }), text: '↑',
           onclick: () => moveCol(c.key, all[i - 1].key) }) : null);
       if (o.reorder) {

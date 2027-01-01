@@ -267,22 +267,17 @@ with sync_playwright() as p:
 
     zero = {k: 0 for k in ('people', 'businesses', 'events', 'boards', 'notes', 'help')}
     none = {k: [] for k in zero}
+    # Where you met isn't one of the search page's filters (new-look 111): an address that still has it opens without it, and names no event
     f = json.dumps({'f': {'met_at': EH}}).replace(' ', '')
-    for named in (True, False):
-        # named False: once listed with no name, once not listed at all, as the database now answers
-        for facet in ([{'id': EH, 'title': SECRET}],) if named else ([{'id': EH, 'title': None}], []):
-            ans = {'counts': zero, 'total': 0, 'results': none, 'facets': {'cities': [], 'tags': [], 'met_at': facet + [{'id': EM, 'title': 'Open night'}]}}
-            ctx, pg, pe = open_at(mock('guest' if named else 'notgoing', rpc={'search_v2': ans}), '/app/#/search//people/' + f)
-            label = 'named' if named else 'no name' if facet else 'not listed'
-            chip = pg.locator('.searchtools .removable').inner_text().strip()
-            check(f'search, Where you met, {label}: the chosen filter reads', chip == (SECRET if named else 'An event'), chip)
-            pg.locator('.searchtools button', has_text='Filters').click(); pg.wait_for_timeout(500)
-            opts = pg.locator('.filtersheet label.f', has_text='Where you met').locator('option').all_inner_texts()
-            check(f'search, Where you met, {label}: the choices', opts[1:] == ([SECRET] if named else []) + ['Open night'], opts)
-            check(f'search, Where you met, {label}: no page errors', not pe, pe); ctx.close()
+    ans = {'counts': zero, 'total': 0, 'results': none, 'facets': {'cities': [], 'tags': [], 'met_at': [{'id': EH, 'title': SECRET}, {'id': EM, 'title': 'Open night'}]}}
+    ctx, pg, pe = open_at(mock('notgoing', rpc={'search_v2': ans}), '/app/#/search//people/' + f)
+    pg.locator('.searchline .btn').click(); pg.wait_for_timeout(300)
+    x = pg.inner_text('.searchpage'); sent = pg.evaluate("window.__rpcs.filter(r => r.fn === 'search_v2').map(r => r.args.p_filters)")
+    check('search, an old address with Where you met: dropped, and no event named', sent == [{}] and pg.locator('.picks .fchip').count() == 0 and SECRET not in x and 'An event' not in x and 'Open night' not in x, (sent, x))
+    check('search, an old address with Where you met: no page errors', not pe, pe); ctx.close()
     link = lambda kind, i, name: {'kind': kind, 'id': i, 'name': name, 'handle': None, 'pinned': False}
-    for what, links, want in (('named', [link('event', EH, SECRET)], ['#/event/' + EH] * 2), ('no name', [link('event', EH, None)], []),
-                              ('no name, and an entry of my own log', [link('event', EH, None), link('log', 'lg1', 'Studio day')], ['#/log/lg1'] * 2)):
+    for what, links, want in (('named', [link('event', EH, SECRET)], ['#/event/' + EH]), ('no name', [link('event', EH, None)], []),
+                              ('no name, and an entry of my own log', [link('event', EH, None), link('log', 'lg1', 'Studio day')], ['#/log/lg1'])):
         ans = {'counts': dict(zero, notes=1), 'total': 1, 'results': dict(none, notes=[{'id': 'c1', 'body': 'Good talk', 'happened_on': '2026-12-01', 'links': links}]), 'facets': {'about': []}}
         ctx, pg, pe = open_at(mock('notgoing', rpc={'search_v2': ans}), '/app/#/search/talk/notes')
         hrefs = pg.locator('.results a').evaluate_all('l => l.map(a => a.getAttribute("href"))')

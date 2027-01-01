@@ -32,7 +32,8 @@ places_check.py
 views_check.py 390
 views_check.py 1280
 network_check.py
-search_check.py
+search_check.py 390
+search_check.py 1280
 paging_check.py
 settings_check.py 390
 settings_check.py 1280

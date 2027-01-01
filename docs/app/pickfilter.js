@@ -2,8 +2,8 @@
 // drop it, and every choice with its count in one box: a sheet along the bottom of a phone, a panel beside the list on a
 // computer. A pick works at once; Done only closes the box. table.js draws it for a table that gives it as `picker`, and
 // keeps what's picked in its state: { heading: [values] }. Picks under one heading widen, headings narrow each other.
-import { h, icon, land } from './lib.js?v=20270101103146';
-import { t } from './i18n.js?v=20270101103146';
+import { h, icon, land } from './lib.js?v=20270101160852';
+import { t } from './i18n.js?v=20270101160852';
 
 const SHEET = '(max-width: 899px)';
 

@@ -68,6 +68,7 @@ focus = lambda pg: pg.evaluate("(e => (e.dataset.pick || e.dataset.status || e.c
 tick = lambda pg, key: (pg.locator(f'.pickbox [data-pick="{key}"]').click(), pg.wait_for_timeout(500))
 opened = lambda pg: (pg.click('.dt-pickbtn'), pg.wait_for_selector('dialog.pickbox[open]'))
 hash_ = lambda pg: pg.evaluate('location.hash')
+at = lambda sel: pg.locator(sel).first.bounding_box()['y']
 typed = lambda pg, q: (pg.fill('.dt-search', q), pg.wait_for_timeout(800))
 whys = lambda pg: texts(pg, '.dt[data-table="contacts"] .why')
 part = lambda pg, i: texts(pg, f'.pickbox .pickpart:nth-of-type({i}) .pickrow')
@@ -102,6 +103,10 @@ with sync_playwright() as p:
         check('columns: Name, Role, Business, City, Lists', heads() == ['Name', 'Role', 'Business', 'City', 'Lists'], heads())
         pg.click('.dt-colsbtn'); pg.wait_for_timeout(200)
         check('Columns: a line says Name stays, and Name isn’t a choice', 'Name always stays' in pg.locator('.dt-colsdrop').inner_text() and pg.locator('.dt-colitem[data-col="name"]').count() == 0)
+        menu = pg.locator('.dt-colsdrop'); css = lambda sel, k: pg.locator(sel).first.evaluate('(e, k) => getComputedStyle(e)[k]', k)
+        check('Columns: switches, a black shadow, and its button stays white', menu.locator('.switchrow .sw').count() == menu.locator('input').count() and css('.dt-colsdrop', 'boxShadow') == 'rgb(17, 17, 17) 6px 6px 0px 0px' and css('.dt-colsbtn', 'backgroundColor') == 'rgb(255, 255, 255)', [css('.dt-colsdrop', 'boxShadow'), css('.dt-colsbtn', 'backgroundColor')])
+        pg.mouse.move(5, 5); quiet = css('.dt-colsdrop .dt-up', 'opacity'); pg.locator('.dt-colitem').nth(1).hover()
+        check('moving a column shows only with the pointer or the focus on its row', quiet == '0' and pg.locator('.dt-colitem').nth(1).locator('.dt-up').evaluate('e => getComputedStyle(e).opacity') == '1', quiet); pg.mouse.move(5, 5)
         shot(pg, 'columns'); pg.keyboard.press('Escape')
         check('Escape closes the menu, and its button says so', pg.locator('.dt-colsbtn').get_attribute('aria-expanded') == 'false' and not pg.locator('.dt-colsdrop').is_visible())
     check('fits the screen', nowide(pg)); shot(pg, 'waitingone', True)
@@ -176,9 +181,8 @@ with sync_playwright() as p:
 
     # 3b. The search
     ctx, pg = open_page(b, mock()); last = lambda: rpcs(pg, 'my_contacts_table')[-1]; chips = lambda: pg.locator('.dt-pickbtn').is_visible()
-    at = lambda sel: pg.locator(sel).first.bounding_box()['y']
     check('the search is under the tabs and what waits for you, over the chips', at('.ctabs') < at('.waitbox') < at('.dt-searchwrap') < at('.dt-pickbtn') and pg.locator('.dt-search').get_attribute('placeholder') == 'Search your contacts')
-    check('no switch to everyone findable', pg.locator('.peoplescope').count() == 0)
+    check('the switch to everyone findable is between the tabs and the rest', at('.ctabs') < at('.peoplescope') < at('.waitbox') and texts(pg, '.peoplescope .segbtn') == ['My contacts', 'Everyone findable'])
     typed(pg, 'venues')
     check('a list’s name: everyone on it, and how many', names(pg) == ['Ben Ortiz', 'Ted Bern'] and clean(pg.locator('.dt-found b').inner_text()) == '2 people for “venues”', [names(pg), texts(pg, '.dt-found')])
     check('the chips and Filter step aside', not chips() and not pg.locator('.dt-picks').is_visible())
@@ -226,10 +230,13 @@ with sync_playwright() as p:
     ctx, pg = open_page(b, nobody())
     check('nobody yet: the words, and Add someone once', [clean(x) for x in pg.locator('.ct-nobody p').all_inner_texts()] == ['Nobody here yet.', 'People you connect with show up here. You can add people who aren’t on the app too.']
           and pg.locator('.ct-nobody a.btn[href="#/person/new"]').is_visible() and not pg.locator('.addone').is_visible() and not pg.locator('.dt-chips').first.is_visible() and not pg.locator('.dt-search').is_visible())
+    gap = pg.locator('.ct-nobody p').first.bounding_box()['y'] - sum(pg.locator('.ctabs').bounding_box()[k] for k in ('y', 'height'))
+    check('the words 22px under the tabs, and the switch under Add someone', abs(gap - 22) < 1 and pg.locator('.peoplescope:visible').count() == 1 and at('.ct-nobody .btn') < at('.ct-nobody .peoplescope'), gap)
     shot(pg, 'nobody'); ctx.close()
     ctx, pg = open_page(b, mock(), extra='window.__rpcFailIf=f=>["my_contacts_table","my_requests"].includes(f);')
     wait_until(pg, "document.querySelector('.dt-body .couldnt')", 30000)
     check('the list couldn’t be read: says so, never that it’s empty', 'Couldn’t load this' in pg.locator('.dt-body').inner_text() and pg.locator('.ct-nobody,.dt-empty').count() == 0 and texts(pg, '.dt-chip')[:2] == ['All', 'Connected'], pg.locator('.dt').inner_text())
+    check('and that nothing’s been lost, in the search page’s box', all('Nothing’s been lost.' in x for x in texts(pg, '.searchbox')) and pg.locator('.searchbox').count() == 2, texts(pg, '.searchbox'))
     check('nor could the requests: the box says so', 'Couldn’t load this' in pg.locator('.waitbox').inner_text()); shot(pg, 'failed')
     pg.evaluate('window.__rpcFailIf=null')
     pg.locator('.waitbox .couldnt button').click(); pg.locator('.dt-body .couldnt button').click(); pg.wait_for_timeout(1200)
