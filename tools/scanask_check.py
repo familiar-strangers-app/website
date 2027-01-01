@@ -653,6 +653,7 @@ with sync_playwright() as p:
     FIELD, value = '.dt-searchwrap input', lambda pg, sel: pg.locator(sel).first.evaluate("e => (e === document.activeElement || e.contains(document.activeElement) ? 'in ' : 'out ') + (e.value === undefined ? e.innerText.trim() : e.value)")
     asks2 = lambda: [conn(SAM, mine=False, at=ago(days=2)), ask()]
     def slow(name, m, url, wait, press, fn, field=FIELD):
+        m['tables']['offline_contacts'] = [{'id': 'o1', 'owner': ME, 'name': 'Ben Ortiz', 'created_at': ago(days=9)}]   # the search is there once someone is
         c, pg = opened(m, BASE + '/app/' + url, wait=wait); pg.wait_for_timeout(500); pg.evaluate(f"window.__hold = {{{fn}: true}}")
         pg.locator(press).first.click(); pg.locator(field).first.click(); pg.keyboard.type('le')
         went = pg.evaluate(f"window.__release('{fn}')"); pg.wait_for_timeout(900); pg.keyboard.type('e'); v = value(pg, field)
