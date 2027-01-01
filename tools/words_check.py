@@ -74,15 +74,15 @@ CLAUDE_MD_LIMIT = 12000
 def claude_md_error(size, limit=CLAUDE_MD_LIMIT):
     if size <= limit: return None
     return ('CLAUDE.md is %d bytes; the limit is %d. A rule keeps its sentence, who said it, the date and a few words '
-            'of why. The story behind it (which pull request, what it cost) goes in supabase/MIGRATIONS.md, '
-            '"Why each rule is there"' % (size, limit))
+            'of why. The story behind it (which pull request, what it cost) goes in supabase/RULE_STORIES.md'
+            % (size, limit))
 if claude_md_error(CLAUDE_MD_LIMIT) or not claude_md_error(CLAUDE_MD_LIMIT + 1) \
-        or 'Why each rule is there' not in claude_md_error(CLAUDE_MD_LIMIT + 1):
+        or 'supabase/RULE_STORIES.md' not in claude_md_error(CLAUDE_MD_LIMIT + 1):
     errors.append("the CLAUDE.md size test doesn't fail one byte over its limit, or doesn't say where a story goes")
 e = claude_md_error(os.path.getsize('CLAUDE.md'))
 if e: errors.append(e)
-if '## Why each rule is there' not in open('supabase/MIGRATIONS.md', encoding='utf-8').read():
-    errors.append('supabase/MIGRATIONS.md has no section "Why each rule is there", which CLAUDE.md points at')
+if not os.path.exists('supabase/RULE_STORIES.md'):
+    errors.append('supabase/RULE_STORIES.md is not there, and CLAUDE.md points at it')
 
 for e in errors[:40]: print('FAIL', e)
 if len(errors) > 40: print('… and %d more' % (len(errors) - 40))
