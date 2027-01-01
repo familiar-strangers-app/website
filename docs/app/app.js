@@ -1,38 +1,38 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, initials, isHandle, dropSearches, lastSearches, keepSearch, dropSearch, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap, isAddress } from './lib.js?v=20270101194752';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20270101194752';
-import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270101194752';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20270101194752';
-import { iconsCard, iconsRow } from './icons.js?v=20270101194752';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate, sentenceGap } from './i18n.js?v=20270101194752';
-import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270101194752';
-import { placePicker } from './places.js?v=20270101194752';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20270101194752';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20270101194752';
-import { plainNote, refHref, KIND_CODE } from './notes.js?v=20270101194752';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270101194752';
-import { initInbox, inboxView, inboxNumber, inboxAt, countInbox } from './inbox.js?v=20270101194752';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270101194752';
-import { businessWireSection } from './wire_biz.js?v=20270101194752';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270101194752';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270101194752';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270101194752';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20270101194752';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270101194752';
-import { addPeopleButton } from './bizimport.js?v=20270101194752';
-import { noteDoor } from './doors.js?v=20270101194752';
-import { pubHeader, withNode, dayMonth, dayParts, shortTime, deletedOn, fullDay } from './pubhead.js?v=20270101194752';
-import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270101194752';
-import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE } from './roles.js?v=20270101194752';
-import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold, detail as detailRow } from './scan.js?v=20270101194752';
-import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270101194752';
-import { watchAsks } from './asks.js?v=20270101194752';
-import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, partFailed, drawnSoon } from './person.js?v=20270101194752';
-import { pickFilter } from './pickfilter.js?v=20270101194752';
-import { initNotes, notesBlock, tagsRow, typedIn, dropIn } from './contactnotes.js?v=20270101194752';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, initials, isHandle, dropSearches, lastSearches, keepSearch, dropSearch, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap, isAddress } from './lib.js?v=20270102101145';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20270102101145';
+import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270102101145';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20270102101145';
+import { iconsCard, iconsRow } from './icons.js?v=20270102101145';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate, sentenceGap } from './i18n.js?v=20270102101145';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270102101145';
+import { placePicker } from './places.js?v=20270102101145';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20270102101145';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20270102101145';
+import { plainNote, refHref, KIND_CODE } from './notes.js?v=20270102101145';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270102101145';
+import { initInbox, inboxView, inboxNumber, inboxAt, countInbox } from './inbox.js?v=20270102101145';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270102101145';
+import { businessWireSection } from './wire_biz.js?v=20270102101145';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270102101145';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270102101145';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270102101145';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20270102101145';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270102101145';
+import { addPeopleButton } from './bizimport.js?v=20270102101145';
+import { noteDoor } from './doors.js?v=20270102101145';
+import { pubHeader, withNode, dayMonth, dayParts, shortTime, deletedOn, fullDay } from './pubhead.js?v=20270102101145';
+import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270102101145';
+import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE } from './roles.js?v=20270102101145';
+import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold, detail as detailRow } from './scan.js?v=20270102101145';
+import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270102101145';
+import { watchAsks } from './asks.js?v=20270102101145';
+import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, partFailed, drawnSoon } from './person.js?v=20270102101145';
+import { pickFilter } from './pickfilter.js?v=20270102101145';
+import { initNotes, notesBlock, tagsRow, typedIn, dropIn } from './contactnotes.js?v=20270102101145';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20270101194752';
+const STAMP = '20270102101145';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -3134,7 +3134,7 @@ async function invitesBlock() {
     h('ul', { class: 'plain' }, data.map(i => h('li', { class: 'contact' + (i.seen ? '' : ' fresh') },
       h('p', {}, h('strong', { text: t('invites.from', { name: i.from_name || '—' }) }), i.business_name ? h('span', { class: 'hint', text: ' · ' + i.business_name }) : null),
       i.message ? h('p', { class: 'typed pre', text: i.message }) : null,
-      h('p', {}, h('a', { href: '#/event/' + i.event_id, onclick: () => { sb.rpc('invite_opened_in_app', { p_event: i.event_id }); },
+      h('p', {}, h('a', { href: '#/event/' + i.event_id, onclick: () => { sb.rpc('invite_opened_in_app', { p_event: i.event_id }).then(() => {}, () => {}); },
         text: ((i.translations && i.translations[locale()] && i.translations[locale()].title) || i.title) + ' · ' + formatDate(i.starts_at, i.timezone) }))))));
 }
 
@@ -5777,7 +5777,7 @@ async function eventView(id, mode) {
         if (!savedOrSaid(form, err, res, 'events.stale', () => nav.run(() => eventView(id, mode)))) return; flash(t('common.saved')); location.hash = '#/event/' + id; }, biz, organizer),
       h('p', {}, h('a', { href: '#/event/' + id, i18n: 'common.cancel' }))));
   }
-  if (!canManage) sb.rpc('invite_opened_in_app', { p_event: id });   // marks your invite opened, if you have one
+  if (!canManage) sb.rpc('invite_opened_in_app', { p_event: id }).then(() => {}, () => {});   // marks your invite opened, if you have one
   const mine = (rsvps || []).find(r => r.profile_id === me.id);
   // a former member's "going" still counts, without a name: among the others, not in the list of names
   const goingPublic = (rsvps || []).filter(r => r.status === 'going' && r.visibility === 'public' && !isFormer(people[r.profile_id]));
@@ -6973,7 +6973,7 @@ async function helpHomeView() {
     results.replaceChildren(found.length ? h('ul', { class: 'plain helplist' }, found.map(a => h('li', {}, h('a', { class: 'helprow', href: '#/help/' + a.slug }, h('span', { text: a.title }), h('span', { 'aria-hidden': 'true', text: '›' })))))
       : h('p', { class: 'typed', text: t('help.no_results', { q }) }));
     // help searches that find nothing are counted, without a name, so we know what's missing
-    if (!found.length) timer = setTimeout(() => { if (q !== missedFor) { missedFor = q; sb.rpc('help_missed', { p_q: q }); } }, 1500);
+    if (!found.length) timer = setTimeout(() => { if (q !== missedFor) { missedFor = q; sb.rpc('help_missed', { p_q: q }).then(() => {}, () => {}); } }, 1500);
   } });
   const sections = h('div', {}, HELP_SECTIONS.map(sec => {
     const here = list.filter(a => a.section === sec);
@@ -7009,7 +7009,7 @@ async function helpArticleView(slug, anchor) {
     if (!me) { if (!nav.live()) return; rememberReturn(); return nav.run(signInView); }   // members-only article: sign in, then come back here
     return page(h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'help.not_found' }), h('p', {}, h('a', { href: '#/help', i18n: 'help.heading' }))));
   }
-  if (me) track('help_read', a.slug); else sb.rpc('help_anon_read', { p_slug: a.slug });
+  if (me) track('help_read', a.slug); else sb.rpc('help_anon_read', { p_slug: a.slug }).then(() => {}, () => {});
   const day = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(d));
   const voted = h('p', { class: 'hint', role: 'status' });
   const vote = yes => () => { track(yes ? 'help_helpful' : 'help_not_helpful', a.slug); yn.hidden = true; voted.textContent = t('help.thanks'); };
@@ -7046,7 +7046,7 @@ function feedbackBanner() {
     h('button', { type: 'button', class: 'iconbtn bare', 'aria-label': t('common.close'), onclick: () => { seenFeedback(); bar.remove(); } }, icon('x', 16)));
   return bar;
 }
-function seenFeedback() { if (!fbNotice) return; fbNotice = null; sb.rpc('feedback_notices_seen'); document.querySelectorAll('.navdot').forEach(d => d.remove()); }
+function seenFeedback() { if (!fbNotice) return; fbNotice = null; sb.rpc('feedback_notices_seen').then(() => {}, () => {}); document.querySelectorAll('.navdot').forEach(d => d.remove()); }
 function feedbackForm(where, done) {
   const box = h('textarea', { rows: 3, maxlength: 4000, 'aria-label': t('feedback.prompt') });
   const note = h('p', { class: 'hint', role: 'status' });
@@ -7799,11 +7799,11 @@ const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions
   rpc: askFirst(adminAwake, rpcTwice) };
 function rpcWithin(fn, args, signal) { return sb.rpc(fn, args).abortSignal(signal); }   // for db.js's read and sendSame, which end a slow try
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20270101194752'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20270102101145'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20270101194752'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20270102101145'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
-  areports: { load: () => import('./areports.js?v=20270101194752'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
+  areports: { load: () => import('./areports.js?v=20270102101145'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
     here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {
