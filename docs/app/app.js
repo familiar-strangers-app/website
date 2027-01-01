@@ -1,34 +1,34 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, initials, isHandle, dropSearches, lastSearches, keepSearch, dropSearch, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20270101160852';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20270101160852';
-import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270101160852';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20270101160852';
-import { iconsCard, iconsRow } from './icons.js?v=20270101160852';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate, sentenceGap } from './i18n.js?v=20270101160852';
-import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270101160852';
-import { placePicker } from './places.js?v=20270101160852';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20270101160852';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20270101160852';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20270101160852';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270101160852';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270101160852';
-import { businessWireSection } from './wire_biz.js?v=20270101160852';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270101160852';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270101160852';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270101160852';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20270101160852';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270101160852';
-import { addPeopleButton } from './bizimport.js?v=20270101160852';
-import { noteDoor } from './doors.js?v=20270101160852';
-import { pubHeader, withNode, dayMonth, dayParts, shortTime, deletedOn, fullDay } from './pubhead.js?v=20270101160852';
-import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270101160852';
-import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE } from './roles.js?v=20270101160852';
-import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20270101160852';
-import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270101160852';
-import { watchAsks } from './asks.js?v=20270101160852';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, initials, isHandle, isAddress, dropSearches, lastSearches, keepSearch, dropSearch, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20270101170525';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20270101170525';
+import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270101170525';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20270101170525';
+import { iconsCard, iconsRow } from './icons.js?v=20270101170525';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate, sentenceGap } from './i18n.js?v=20270101170525';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270101170525';
+import { placePicker } from './places.js?v=20270101170525';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20270101170525';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20270101170525';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20270101170525';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270101170525';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270101170525';
+import { businessWireSection } from './wire_biz.js?v=20270101170525';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270101170525';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270101170525';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270101170525';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20270101170525';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270101170525';
+import { addPeopleButton } from './bizimport.js?v=20270101170525';
+import { noteDoor } from './doors.js?v=20270101170525';
+import { pubHeader, withNode, dayMonth, dayParts, shortTime, deletedOn, fullDay } from './pubhead.js?v=20270101170525';
+import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270101170525';
+import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE } from './roles.js?v=20270101170525';
+import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20270101170525';
+import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270101170525';
+import { watchAsks } from './asks.js?v=20270101170525';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20270101160852';
+const STAMP = '20270101170525';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -3822,6 +3822,7 @@ async function listSettingsBlock() {
 // holds the words, the kind and the filters, so Back and a shared link still work. An old filter this page no longer has is dropped.
 const SEARCH_KINDS = ['people', 'notes', 'businesses', 'events', 'wires', 'boards', 'help'];   // in the drawn order
 const SEARCH_PICKS = { when: ['month', 'past'], linked: ['contact', 'offline'] }, SEARCH_SORTS = ['latest', 'name'];   // and any city
+const SEARCH_PAUSE = 900;   // a whole email address is looked up once nobody has typed for this long, on top of the box's own 250
 const SEARCH_FIRST = 5, SEARCH_MORE = 20;   // one kind picked: the rows drawn first, and each Show more
 const searchFold = s => [...String(s || '')].map(c => c.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase());   // no accents, capitals or full-width letters, as the database compares
 
@@ -3889,7 +3890,8 @@ function searchView(raw, kindArg, fArg) {
         [log ? h('span', { class: 'pill', i18n: 'search.only_you' }) : null, e.hosting ? h('span', { class: 'pill', i18n: 'events.hosting' }) : e.rsvp ? h('span', { class: 'pill', i18n: 'rsvp.' + e.rsvp }) : null].filter(Boolean)));
   };
   const row = {
-    people: p => { const work = [p.roles, p.company].filter(Boolean).join(' · ');
+    people: p => { if (p.byEmail) return link(memberHref(p), avatar(p), text(p.title, '@' + p.handle));   // never which address it was
+      const work = [p.roles, p.company].filter(Boolean).join(' · ');
       return withOpen(avatar(p), text(mark(p.title), mark(lineFor(p.title, [work, [work, p.city].filter(Boolean).join(' · '), p.sub, p.met && t('search.met_at', { place: p.met }), p.handle && '@' + p.handle])),
         p.blocked ? [blockedPill()] : null), p.kind === 'member' ? memberHref(p) : '#/person/' + p.id); },
     notes: c => { const names = (c.links || []).map(l => l.name).filter(Boolean).join(', '), said = snippet(c.body);
@@ -3904,6 +3906,8 @@ function searchView(raw, kindArg, fArg) {
   // ---- what is known: the last answer for these words, the rows of a picked kind, and the person a whole @handle names ----
   let seq = 0, phase = 'loading', ans = null, items = [], more = '', hand = null, sheetOpen = false;
   const asked = () => { const q = st.q.normalize('NFKC'); return isHandle(q) ? q : null; };   // the words are one @handle, and nothing else
+  const address = () => { const q = st.q.normalize('NFKC').toLowerCase(); return isAddress(q) ? q : null; };   // or one whole email address
+  const tried = new Map();   // what each address came to: none is asked about twice while the page is open, unless it failed
   // Not already among the rows. Someone you can't see in full has no city here, and nothing says how you're linked.
   const named = () => {
     const p = hand && hand.row, rows = !p ? [] : st.kind === 'people' ? items : ((ans && ans.results) || {}).people || [];
@@ -3950,6 +3954,8 @@ function searchView(raw, kindArg, fArg) {
     st.kind = k; sync(); run(); const chip = chips.querySelector(`[data-kind="${k}"]`); if (chip) chip.focus({ preventScroll: true }); window.scrollTo(0, 0); } });
   const head = (k, side) => h('div', { class: 'sechead' }, h('h2', { i18n: k === 'notes' ? 'search.h_notes' : 'search.k_' + k }), side);
   const nothing = () => {
+    // the same page whatever the reason: nobody has the address, or someone who doesn't come up for it
+    if (hand && hand.state === 'nobody') return h('div', { class: 'searchnone' }, h('p', { text: t('search.nobody', { q: st.q }) }), h('p', { class: 'why', i18n: 'search.nobody_body' }));
     const typedWords = words(), near = ((ans && ans.near) || []).filter(w => !typedWords.includes(searchFold(w).join('')));
     return h('div', { class: 'searchnone' }, h('p', { text: t('search.none', { q: st.q }) }),
       near.length ? [h('p', { class: 'mean', i18n: 'search.mean' }), h('div', { class: 'chiprow' }, near.map(w => h('button', { type: 'button', class: 'fchip', text: w, onclick: () => searchFor(w) })))] : null,
@@ -3981,8 +3987,9 @@ function searchView(raw, kindArg, fArg) {
   }
   function drawAll() {
     const atStart = !st.q && st.kind === 'all', any = SEARCH_KINDS.some(k => alone(k) > 0) || !!(hand && hand.row);
+    const only = !!(hand && hand.row && hand.email) && st.kind === 'all' && !picked().length && !SEARCH_KINDS.some(k => alone(k) > 0);   // drawn by itself: no chips, no number
     const waiting = phase === 'loading' || (phase === 'ready' && st.q && !any && hand && hand.state === 'asking');
-    const bar = !atStart && !!ans && (!st.q || any);   // the chips and the filter: once the words have found something
+    const bar = !atStart && !!ans && (!st.q || any) && !only;   // the chips and the filter: once the words have found something
     const canFilter = bar && (!!ans.found || st.kind !== 'all');
     const onChip = chips.contains(document.activeElement) && document.activeElement.dataset.kind, onPick = picks.contains(document.activeElement);
     chips.replaceChildren(...(!bar ? [] : ['all', ...SEARCH_KINDS].filter(k => k === 'all' || k === st.kind || (st.q ? alone(k) || found(k) : k in (ans.counts || {}))).map(k =>
@@ -4000,17 +4007,18 @@ function searchView(raw, kindArg, fArg) {
     if (onPick) filterBtn.focus({ preventScroll: true });
     drawCities(); fields.sort.value = st.sort; fields.when.value = st.f.when || ''; fields.linked.value = st.f.linked || '';
 
-    const lookup = hand && hand.state === 'failed' ? h('div', { class: 'searchempty', role: 'alert' }, h('p', { text: t('search.handle_failed', { handle: hand.q }) }), button('common.try_again', () => { lookUp(); draw(); })) : null;
+    const lookup = hand && hand.state === 'failed' ? h('div', { class: 'searchempty', role: 'alert' }, h('p', { text: t('search.handle_failed', { handle: hand.email ? st.q : hand.q }) }), button('common.try_again', () => { lookUp(true); draw(); }))
+      : hand && hand.state === 'limit' ? h('p', { class: 'searchlimit', i18n: 'search.email_limit' }) : null;
     if (atStart) return results.replaceChildren(...start().filter(Boolean));
     if (waiting) return results.replaceChildren(h('p', { class: 'hint searchnote', i18n: 'common.loading' }));
-    if (phase === 'failed') return results.replaceChildren(failure(() => { if (hand && hand.state === 'failed') lookUp(); run(); }));
-    if (st.q && !any) { if (!lookup) said.textContent = t('search.none', { q: st.q }); return results.replaceChildren(lookup || nothing()); }   // a handle that couldn't be looked up is never "nothing"
+    if (phase === 'failed') return results.replaceChildren(failure(() => { if (hand && hand.state === 'failed') lookUp(true); run(); }));
+    if (st.q && !any) { if (!lookup) said.textContent = t(hand && hand.state === 'nobody' ? 'search.nobody' : 'search.none', { q: st.q }); else if (hand.state === 'limit') said.textContent = lookup.textContent; return results.replaceChildren(lookup || nothing()); }   // a handle that couldn't be looked up is never "nothing"
     const p = named(), kinds = st.kind === 'all' ? SEARCH_KINDS : [st.kind];
     const rows = kinds.map(k => {
       const list = [...(k === 'people' && p ? [p] : []), ...(st.kind === 'all' ? (ans.results || {})[k] || [] : items)], shown = st.kind === 'all' ? list.slice(0, 3) : list;
       return shown.length ? h('section', {}, head(k, st.kind === 'all' && found(k) > shown.length ? seeAll(k, found(k)) : null), shown.map(row[k])) : null;
     }).filter(Boolean);
-    said.textContent = !rows.length && lost() ? t('search.none_filtered') : count.textContent;
+    said.textContent = !rows.length && lost() ? t('search.none_filtered') : only ? t('search.for', { what: numberOf('people', 1), q: st.q }) : count.textContent;
     const left = st.kind !== 'all' && items.length < found(st.kind) - (st.kind === 'people' && p ? 1 : 0);
     results.replaceChildren(lookup, ...(rows.length ? rows : [empty()]),
       more === 'failed' ? failure(() => run('more')) : left ? h('button', { type: 'button', class: 'btn ghost block more', i18n: more ? 'common.loading' : 'common.show_more', disabled: !!more, onclick: () => run('more') }) : null);
@@ -4035,9 +4043,10 @@ function searchView(raw, kindArg, fArg) {
     const next = how === 'more' && ok && results.querySelectorAll('.hitrow')[had + (named() ? 1 : 0)];   // Show more has gone: on to the first new row
     if (next) land(next.matches('a') ? next : next.querySelector('a'), results);
   }
-  // One person, by the whole of what was typed, asked beside the search. asked() says which words count: a whole @handle and
-  // nothing else today. Nothing else is sent, and only the row for that handle is used.
-  async function lookUp() {
+  // One person, by the whole of what was typed, asked beside the search: a whole @handle here, and only the row for that handle is
+  // used; a whole email address below. Nothing else is sent. now: they pressed Enter, or opened the page with the words in its address
+  async function lookUp(now) {
+    if (address()) return byAddress(address(), now);
     const q = asked(), it = hand = q ? { q, state: 'asking', row: null } : null;
     if (!q) return;
     const still = () => hand === it && mine() && nav.live();
@@ -4049,9 +4058,28 @@ function searchView(raw, kindArg, fArg) {
     if (p) it.row = { ...p, kind: 'member', title: [p.first_name, p.last_name].filter(Boolean).join(' '), sub: p.aka ? 'aka ' + p.aka : null, blocked: !!blocks && blocks.has(p.id) };
     draw();
   }
+  // Each new address is one of the day's tries, so one still being typed waits for a pause. A new one takes two calls: the first
+  // writes the try down and says "again", the second has the answer (supabase/app.md). "again" twice is no answer
+  async function byAddress(q, now) {
+    const it = hand = tried.get(q) || (hand && hand.q === q && hand.state === 'asking' && !now ? hand : { q, email: true, state: 'asking', row: null });
+    if (tried.has(q)) return;
+    if (!now) { await new Promise(r => setTimeout(r, SEARCH_PAUSE)); if (hand !== it || tried.has(q) || !mine() || !nav.live()) return; }
+    tried.set(q, it);
+    const still = () => mine() && nav.live(), ask = () => read(s => sb.rpc('member_by_email', { p_email: q }).abortSignal(s), null, still);
+    let r = await ask();
+    if (still() && r.state === 'answered' && r.data && r.data.state === 'again') r = await ask();
+    if (!still()) return;
+    const d = (r.state === 'answered' && r.data) || {}, p = d.state === 'found' && d.person;
+    if (r.error) console.error(r.error);
+    // a database from before the call: the ordinary page
+    it.state = p || (r.state === 'refused' && noSuchFn(r.error)) ? 'done' : ['nobody', 'limit'].includes(d.state) ? d.state : 'failed';
+    if (p) it.row = { ...p, kind: 'member', title: p.name, byEmail: true };
+    if (it.state === 'failed') tried.delete(q);
+    if (hand === it) draw();
+  }
   function typed(v, again) {
     if (v === st.q && !again) return;
-    st.q = v; ans = null; sync(); lookUp(); run();
+    st.q = v; ans = null; sync(); lookUp(again); run();
   }
   // Kept once they've typed, submitted or pressed the words. Ones that only came with the address may be somebody else's: a link,
   // or the page another member's sign-in ran out on.
@@ -4067,7 +4095,7 @@ function searchView(raw, kindArg, fArg) {
   sf.input.focus();
   sf.input.addEventListener('input', () => { theirs = true; });
   sf.input.addEventListener('blur', remember);
-  lookUp(); run();
+  lookUp(true); run();
 }
 
 // ---------- recurring events ----------
@@ -7805,6 +7833,7 @@ function toCardPage(x) { location.replace(cardPage(cardAt(decodeOr(x.h), x.k, x.
 // A link opened while signed out (an event, a person) opens again once you're in
 function rememberReturn() {
   if (/^#\/contacts\/blocked\/[0-9a-f-]{36}$/i.test(location.hash)) history.replaceState(null, '', '#/contacts/blocked');   // whom you've blocked isn't kept for whoever signs in next
+  if (/^#\/search\/./.test(location.hash)) history.replaceState(null, '', '#/search');   // nor is what was searched for: it may be somebody's email
   if (ownAddress()) { try { localStorage.setItem('fs_return', JSON.stringify({ to: location.hash, at: Date.now() })); } catch (e) {} }
 }
 // The way back, { to, at }, if there's one and it's no more than a week old
@@ -7985,11 +8014,11 @@ const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions
   rpc: askFirst(adminAwake, rpcTwice) };
 function rpcWithin(fn, args, signal) { return sb.rpc(fn, args).abortSignal(signal); }   // for db.js's read and sendSame, which end a slow try
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20270101160852'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20270101170525'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20270101160852'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20270101170525'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
-  areports: { load: () => import('./areports.js?v=20270101160852'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
+  areports: { load: () => import('./areports.js?v=20270101170525'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
     here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {

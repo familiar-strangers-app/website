@@ -1,6 +1,6 @@
 import { createClient } from './vendor/supabase-js-2.49.4.js';
-import { t, locale } from './i18n.js?v=20270101160852';
-import { nextMember, sameMember } from './db.js?v=20270101160852';
+import { t, locale } from './i18n.js?v=20270101170525';
+import { nextMember, sameMember } from './db.js?v=20270101170525';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
@@ -321,6 +321,8 @@ export function pendingCard(uid) {
 // nor is a phone number: they're somebody else's details. A whole @handle is, and so is a year.
 const SEARCHES = 'fs_recent_searches', SEARCHES_MAX = 8;
 export const isHandle = w => /^@[a-z0-9_]{2,30}$/i.test(w.normalize('NFKC'));
+// One whole email address, as the database reads one (find_member, member_by_email)
+export const isAddress = w => w.length <= 254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(w);
 // Seven digits or more with no word between them, whatever else is: +64 (21) 555-0100, 090ー1234ー5678, tel:, or a name in front.
 // Some dates go the same way (31/12/2026), which costs nothing.
 const isPhone = q => /\p{Nd}(?:[^\p{L}\p{Nd}]*\p{Nd}){6}/u.test(q.replace(/ー/g, '-'));
