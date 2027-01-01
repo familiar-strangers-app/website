@@ -655,7 +655,7 @@ label.mini{display:flex;flex-direction:column;gap:2px}
 .moremenu>summary{list-style:none;cursor:pointer}
 .moremenu>summary::-webkit-details-marker{display:none}
 /* an open menu's button is black */
-.moremenu>summary .icon{stroke-width:var(--line-thick)}
+.moremenu>summary .icon,.iconspage [data-icon=more] .icon{stroke-width:var(--line-thick)}
 .moremenu[open]>summary.iconbtn,.iconbtn[aria-expanded=true],.dt-colsbtn[aria-expanded=true]{background:var(--ink);color:var(--white)}
 /* an open one stays black under the pointer, so its white label can still be read */
 .moremenu[open]>summary.iconbtn:hover,.iconbtn[aria-expanded=true]:hover,.dt-colsbtn[aria-expanded=true]:hover{background:var(--ink)}
@@ -1672,7 +1672,7 @@ dialog.setdlg.persondlg .reportform .hint{margin-top:10px;font-size:var(--text-s
 .settings .setlink:hover span{text-decoration:underline}
 /* sounds (new-look 104 part 3): the speaker at the top of the menus, and the kinds in Settings */
 .speaker .icon{width:20px;height:20px}
-.speaker .waves{stroke:var(--pink-deep)}
+.waves{stroke:var(--pink-deep)}
 .side-top+.notsaved,.side-backrow+.notsaved{margin:0}
 .side-backrow{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
 .side-backrow .side-back{padding-top:6px}
@@ -1939,6 +1939,26 @@ dialog.rolepick .btn[aria-disabled=true]{opacity:.45;cursor:default}
 .mypage .citytags{margin-top:8px}.mypage .citytags .citytag{min-height:32px}.mypage .citytags .cityx{width:32px;height:32px}.mypage .citytags .cityx .icon{width:12px;height:12px}.mypage .citytags>.btn{min-height:36px}
 .mypage #cities .notsaved{margin:10px 0 0}
 /* ==== end of cities ==== */
+/* what the icons mean (new-look 111 part 4): on a phone the way back is inside the box, on a computer above it */
+.iconspage .hint{margin:8px 0 0}
+.iconspage>.backlink{margin:0 0 12px}
+.iconspage h2{margin:24px 0 10px;padding-bottom:6px;border-bottom:var(--line) solid var(--ink);font-size:var(--text-small);letter-spacing:.1em;text-transform:uppercase}
+.iconspage li{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:var(--line-thin) solid var(--grey-line);font-size:var(--text-note);line-height:1.45}
+.iconspage li>span:last-child{min-width:0;padding-top:4px}
+.iconpic{display:flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px}
+.iconpic .navdot{margin:0}
+.iconpic .badge{position:static;width:28px;height:28px;border-color:var(--pink-deep)}
+@media (max-width:899px){
+  .iconspage{border:var(--line) solid var(--ink);padding:20px;margin:4px 0 0}
+  .iconspage>.card{border:0;margin:0;padding:0}
+}
+@media (min-width:900px){
+  .wrap:has(>.iconspage){max-width:1180px;padding:28px 32px 48px}
+  .iconspage>.card{margin:0;padding:28px 32px 32px}
+  .iconcols{display:grid;grid-template-columns:1fr 1fr;gap:44px;margin-top:24px}
+  .iconspage h2{display:flex;align-items:center;min-height:36px;margin:30px 0 8px;padding-bottom:7px;font-size:var(--text-note)}
+  .iconcols>div>h2:first-child{margin-top:0}
+}
 
 /* ==== The search page (new-look 111) ==== */
 .wrap:has(>.searchpage){max-width:1180px;padding:12px 16px 24px}

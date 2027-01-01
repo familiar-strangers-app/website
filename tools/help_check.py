@@ -1,5 +1,7 @@
 # Help in the app: home, search, articles (Markdown, links, tables), Try it, "Was this helpful?",
 # feedback from an article, languages with English fallback, and the two public articles signed out.
+# What the icons mean (new-look 111 part 4): its row on Help and the way back, which rows show and in what order, that each
+# icon is the one the app draws, one column on a phone and two on a computer, three languages, and sign-in when signed out.
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, sys
@@ -29,6 +31,14 @@ def mock(session=True, lang='en', rows=None):
     return {'session':{'user':{'id':'u1','email':'tim@example.com'}} if session else None,
             'tables':{'profiles':[dict(me, locale=lang)],'profile_private':[],'work_emails':[],'businesses':[],'business_members':[],'help_articles':rows if rows is not None else arts},
             'rpc':{'am_i_admin':False,'my_signup':None,'search_all':{'people':[],'conversations':[],'events':[],'businesses':[]}}}
+# The rows that are true today, by heading. A ticket that builds one of the others adds it here and in docs/app/icons.js
+ICON_ROWS = {'people': 'connected follow new', 'menu': 'menu profile contacts businesses events boards help settings sound_on sound_off',
+             'press': 'sax add edit share filter more save listen close', 'signs': 'place tick pinned info right down'}
+ICON_KEYS = ' '.join(ICON_ROWS.values()).split()
+words = lambda loc: json.load(open(f'docs/app/i18n/{loc}.json'))
+def icon_words(loc):
+    w, gap = words(loc), '' if loc == 'ja' else ' '
+    return [w['icons.' + k] + gap + w['icons.' + k + '_sub'] for k in ICON_KEYS]
 errs = []
 def check(name, ok, detail=''):
     print(('ok   ' if ok else 'FAIL ') + name + ('' if ok else '  ' + str(detail)))
@@ -92,6 +102,46 @@ with sync_playwright() as p:
     check('fits the screen', not wide)
     c.close()
 
+    # what the icons mean
+    c, pg = ctx_for(mock())
+    pg.goto(BASE + '/app/#/help'); pg.wait_for_timeout(900)
+    start = pg.evaluate("(() => { const out = []; let e = document.querySelector('.helpsec').nextElementSibling; while (e && e.matches('.helprow')) { out.push(e.getAttribute('href')); e = e.nextElementSibling; } return out; })()")
+    check('Help lists it last under the first heading', start == ['#/help/getting-started', '#/help/icons'], start)
+    pg.locator('.helpsearch input').fill('icons'); pg.wait_for_timeout(300)
+    check("Help's search finds it", pg.locator('.helplist a').evaluate_all("l => l.map(a => a.getAttribute('href'))") == ['#/help/icons'])
+    pg.locator('.helpsearch input').fill(''); pg.wait_for_timeout(200)
+    pg.locator('.helprow[href="#/help/icons"]').click(); pg.wait_for_timeout(600)
+    page = pg.locator('.iconspage'); keys = page.locator('li').evaluate_all("l => l.map(x => x.dataset.icon)")
+    check('the rows that are true today, in the drawn order', keys == ICON_KEYS, keys)
+    check('its four headings', page.locator('h2').evaluate_all("l => l.map(x => x.textContent)") == ['On people and businesses', 'The menu', 'Things you can press', 'Small signs'])
+    said = page.locator('li').evaluate_all("l => l.map(x => x.textContent)")
+    check('each row has its name and one line', said == icon_words('en'), said)
+    # each path is one of the set's, and only More draws the three dots an unknown name falls back to
+    odd = pg.evaluate('''async () => { const src = performance.getEntriesByType('resource').map(r => r.name).find(n => /[/]app[/]lib[.]js/.test(n)), { ICONS } = await import(src);
+      return [...document.querySelectorAll('.iconspage li')].filter(li => { const d = [...li.querySelectorAll('path')].map(p => p.getAttribute('d'));
+        return d.some(x => !Object.values(ICONS).includes(x) || (x === ICONS.more) !== (li.dataset.icon === 'more')) || (!d.length && !li.querySelector('.navdot')); }).map(li => li.dataset.icon); }''')
+    check('every icon is from the one set', odd == [], odd)
+    drifted = pg.evaluate('''() => Object.entries({ profile: 'profile', contacts: 'contacts', businesses: 'contacts/businesses', events: 'events', boards: 'boards', help: 'help', settings: 'settings' })
+      .filter(([k, to]) => { const d = s => (document.querySelector(s) || {}).outerHTML, at = (d('#side .nav-item[href="#/' + to + '"] path') || 'none in the menu');
+        return at !== d('.iconspage [data-icon=' + k + '] path'); }).map(x => x[0])''')
+    check("the menu's icons are the menu's own", drifted == [], drifted)
+    same = pg.evaluate('''() => document.querySelector('#side .speaker svg').innerHTML === document.querySelector('.iconspage [data-icon=sound_off] svg').innerHTML''')
+    check('the speaker is the one in the menu', same)
+    lefts = page.locator('h2').evaluate_all("l => new Set(l.map(x => Math.round(x.getBoundingClientRect().left))).size")
+    check('one column on a phone, two on a computer', lefts == (1 if size < 900 else 2), lefts)
+    check('it fits the screen', not pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1'))
+    pg.screenshot(path=f'/tmp/k/icons_{size}.png', full_page=True)
+    page.locator('.backlink').click(); pg.wait_for_timeout(600)
+    check('the way back goes to Help', pg.evaluate('location.hash') == '#/help' and pg.locator('.helpsearch').count() == 1)
+    c.close()
+    for loc in ('ja', 'es-419'):
+        c, pg = ctx_for(mock(lang=loc), loc)
+        pg.goto(BASE + '/app/#/help/icons'); pg.wait_for_timeout(900)
+        said = pg.locator('.iconspage li').evaluate_all("l => l.map(x => x.textContent)")
+        check(f'the icons page in {loc}', said == icon_words(loc) and pg.locator('.iconspage h1').inner_text() == words(loc)['icons.heading'], said)
+        check(f'it fits the screen in {loc}', not pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1'))
+        c.close()
+
     # Japanese: draft note, falls back to English where there's no translation yet
     c, pg = ctx_for(mock(lang='ja'), 'ja')
     pg.goto(BASE + '/app/#/help'); pg.wait_for_timeout(900)
@@ -115,6 +165,10 @@ with sync_playwright() as p:
     pg.goto(BASE + '/app/#/help'); pg.wait_for_timeout(900)
     txt = pg.locator('main').inner_text()
     check('signed-out help lists only public articles', 'Getting started' in txt and 'Privacy' in txt and 'Your card' not in txt, txt[:200])
+    check('and not the icons page, which is for members', pg.locator('a[href="#/help/icons"]').count() == 0)
+    pg.goto(BASE + '/app/#/help/icons'); pg.wait_for_timeout(900)
+    check('the icons page asks you to sign in, then comes back', pg.locator('input[type=email]').count() == 1 and pg.locator('.iconspage').count() == 0
+          and json.loads(pg.evaluate("localStorage.getItem('fs_return')") or '{}').get('to') == '#/help/icons')
     c.close()
     b.close()
 print('errors:', errs)
