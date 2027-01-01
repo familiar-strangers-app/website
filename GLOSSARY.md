@@ -100,7 +100,7 @@ Each member's choice of how other members can come across them. There are three 
 - _Only people with my handle_: you aren't listed. Someone who types your handle exactly can ask to connect.
 - _Nobody_: there is no way to find you. You connect only by reaching out yourself or by showing your card.
 
-**Find me by email** is a switch of its own. While it's on, on the first two levels alike, an event invite sent to your address is yours, and someone who can already open your profile finds you by typing your exact email. A stranger who types it learns nothing. On _Nobody_ it's off.
+**Find me by email** is a switch of its own. While it's on, on the first two levels alike, an event invite sent to your address is yours, and anyone who types your exact email into search finds you: name, handle and picture, never the email (Tim, 1 Jan: "if that is on, then yes a stranger should be able to find them with the exact email"). While it's off they see nothing, and aren't told why. It never finds someone under 18, or someone you've blocked. On _Nobody_ it's off.
 
 Whatever the level, your name still shows where you chose to appear (a board post, a team, an RSVP you chose to show). Unless you're on the first level, your profile opens only for people you're connected to.
 _Avoid_: searchable, opt-in search (the old single switch).
