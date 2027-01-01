@@ -661,6 +661,11 @@ j := public.role_business_set(p_business => bb, p_role => tk);
 if exists (select 1 from public.business_members where business_id = bb and profile_id = b and role_id = tk and title_own) then ok := ok + 1; else bad := bad || ' | role_business_set: not on the team'; end if;""")
 w_insert('offline_contacts', 'cl_m', into='oc', vals={'name': "'Zzsmoke Contact'", 'company': 'null', 'roles': 'null', 'email': 'null', 'notes': 'null', 'links': "'[]'"})
 w_update('offline_contacts', 'cl_m', 'id = oc')
+# the Ext ID (new-look 105 part 2), by hand until the app saves it: on a typed-in contact, then on a member's own note of someone
+step('Ext ID of a typed-in contact', f"""{as_('cl_m')}
+update public.offline_contacts set ext_id = 'Zzsmoke 0417' where id = oc;
+get diagnostics n = row_count;
+if n = 1 and exists (select 1 from public.offline_contacts where id = oc and ext_id = 'Zzsmoke 0417') then ok := ok + 1; else bad := bad || ' | Ext ID of a typed-in contact: not saved'; end if;""")
 w_insert('my_log_events', 'cl_m', into='le', vals={'name': "'Zzsmoke night'", 'happened_on': TODAY, 'place': 'null'})
 w_update('my_log_events', 'cl_m', 'id = le')
 w_insert('met_at', 'cl_m', into='mt', vals={'owner': 'm', 'member_id': 'null', 'offline_id': 'oc', 'event_id': 'null', 'log_event_id': 'le'})
@@ -684,6 +689,16 @@ j := public.connection_accept(cn);
 if j ->> 'state' = 'connected' and exists (select 1 from public.first_links where member_a = least(m, c) and member_b = greatest(m, c))
 then ok := ok + 1; else bad := bad || ' | connection_accept: not connected, or no first link'; end if;""")
 w_insert('contact_notes', 'cl_m', kind='upsert', conflict='owner, contact', vals={'owner': 'm', 'contact': 'c', 'how_met': "'Smoke test'", 'note': 'null'})
+step('Ext ID of a member', f"""{as_('cl_m')}
+insert into public.contact_notes (owner, contact, ext_id) values (m, c, 'Zzsmoke 0417') on conflict (owner, contact) do update set owner = excluded.owner, contact = excluded.contact, ext_id = excluded.ext_id;
+if exists (select 1 from public.contact_notes where owner = m and contact = c and ext_id = 'Zzsmoke 0417' and how_met = 'Smoke test') then ok := ok + 1; else bad := bad || ' | Ext ID of a member: not saved, or the line beside it went'; end if;""")
+# new-look 111 part 1b: a connection comes up by the address they sign in with, in the menu's search and in Contacts, and for nobody else
+step('a connection by their email', f"""{as_('cl_m')}
+n := (public.search_v2('zzsmoke.cal@example.test', 'people') ->> 'total')::int * 10 + (public.my_contacts_table(p_q => 'zzsmoke.cal@example.test') ->> 'total')::int;
+if n = 11 then ok := ok + 1; else bad := bad || ' | a connection by their email: not found, or not once'; end if;
+{as_('cl_u')}
+n := (public.search_v2('zzsmoke.cal@example.test') -> 'found' ->> 'people')::int + (public.my_contacts_table(p_q => 'zzsmoke.cal@example.test') ->> 'total')::int;
+if n = 0 then ok := ok + 1; else bad := bad || ' | a connection by their email: found by someone not connected'; end if;""")
 # new-look 58: a disconnect puts each in the other's contacts, and is recorded
 step('connection_remove', f"""{as_('cl_m')}
 j := public.connection_remove(p_connection => cn);
@@ -729,6 +744,9 @@ j := public.member_block(d);
 if j ->> 'state' = 'blocked' and jsonb_typeof(j -> 'shared') = 'array' then ok := ok + 1; else bad := bad || ' | member_block: not blocked'; end if;
 if public.my_blocks() -> 0 ->> 'id' = d::text and jsonb_array_length(public.my_blocks()) = 1 then ok := ok + 1; else bad := bad || ' | my_blocks: not the one blocked'; end if;
 if public.my_contacts_table(p_limit => 500)::text not like '%' || d::text || '%' then ok := ok + 1; else bad := bad || ' | my_contacts_table: has someone you block'; end if;
+j := public.my_contacts_table(p_limit => 500, p_filters => '{{"choices": true, "kind": ["connected", "on_app"], "city": []}}');
+if (j -> 'choices' ->> 'all')::int = (public.my_contacts_table() ->> 'total')::int and (j ->> 'total')::int = jsonb_array_length(j -> 'rows') and j::text not like '%' || d::text || '%'
+then ok := ok + 1; else bad := bad || ' | my_contacts_table, choices: counts someone you block, or none given'; end if;
 if public.directory_table(p_limit => 500)::text not like '%' || d::text || '%' then ok := ok + 1; else bad := bad || ' | directory_table: has someone you block'; end if;
 if public.connect_request(d, null, 'app') ->> 'state' = 'blocked' then ok := ok + 1; else bad := bad || ' | connect_request: the one who blocked is not told so'; end if;""")
 step('an ask and a scan by someone blocked', f"""{as_('cl_d')}
@@ -994,6 +1012,17 @@ if (public.email_choice_set(etok, 'invites', false) ->> 'ok')::boolean then ok :
 if (public.email_stop(etok) ->> 'ok')::boolean then ok := ok + 1; else bad := bad || ' | email stop: no'; end if;
 if (public.email_confirm(ctok) ->> 'ok')::boolean then ok := ok + 1; else bad := bad || ' | email confirm: no'; end if;""")
 
+# what a person's page reads (new-look 105 part 2), by hand until the app calls them: Dov, whom Cal blocks, still reads the board both are on
+step('a person\'s page'.replace("'", "''"), f"""{as_('cl_d')}
+if exists (select 1 from public.boards_together(p_other => c) t where t.slug = 'zzsmoke-block') then ok := ok + 1; else bad := bad || ' | boards_together: not the board both are on'; end if;
+{as_('cl_b')}
+if jsonb_typeof(public.other_roles_of(p_other => u)) = 'array' then ok := ok + 1; else bad := bad || ' | other_roles_of: no list'; end if;
+if jsonb_typeof(public.common_connections(p_other => d, p_lim => 5) -> 'people') = 'array' then ok := ok + 1; else bad := bad || ' | common_connections: no people for someone not connected'; end if;
+select count(*) into n from public.events_together(p_other => u);
+if n is not null then ok := ok + 1; else bad := bad || ' | events_together: no answer'; end if;
+update public.offline_contacts set ext_id = 'Zzsmoke 0418' where name = 'Zzsmoke Dov';
+insert into public.contact_notes (owner, contact, ext_id) values (b, u, 'Zzsmoke 0418') on conflict (owner, contact) do update set ext_id = excluded.ext_id;""")
+
 # 7. the "can't" block
 add("", "  -- 7. \"can't\": each tries what it must not do; reading or changing any row fails the test")
 add("  -- (a) a stranger")
@@ -1049,6 +1078,10 @@ cant('save an unlisted member, then read their handle, role or city', 'cl_c',
      "perform public.contact_save(u, 'member_page', null);\n"
      "select count(*) into n from jsonb_array_elements(public.my_contacts_table('all') -> 'rows') x\n"
      "  where x ->> 'id' = u::text and coalesce(x ->> 'handle', x ->> 'roles', x ->> 'city') is not null;")
+cant('find an unlisted member you saved by picking their city, or their role', 'cl_c',
+     "perform public.contact_save(u, 'member_page', null);\n"
+     "select count(*) into n from unnest(array['{\"city\": [\"Lima\"]}', '{\"role\": [\"Producer\"]}']) f, jsonb_array_elements(public.my_contacts_table(p_filters => f::jsonb) -> 'rows') x\n"
+     "  where x ->> 'id' = u::text;")
 cant('follow a person', 'cl_c', "insert into public.person_follows (follower, followed) values (c, u) on conflict do nothing;\nget diagnostics n = row_count;")
 cant('find an unlisted member you saved, by name', 'cl_c',
      "select count(*) into n from jsonb_array_elements(public.search_all('Una') -> 'people') x where x ->> 'id' = u::text;")
@@ -1428,6 +1461,16 @@ cant("write a teammate's role at your business", 'cl_b', "update public.business
 for call in ('my_roles()', "role_main_set(null, 'Zz')", "role_other_add(null, 'Zz')", 'role_other_remove(u)', 'role_other_to_main(u)', 'role_offer_answer(u, true)'):
     cant(f'call {call.split("(")[0]} (a stranger)', 'anon', f"perform public.{call};\nn := 1;")
 
+# a person's page (new-look 105 part 2): an Ext ID is its owner's alone, and a stranger calls none of the reads
+for who, whom in (('anon', 'a stranger'), ('cl_c', 'a member'), ('cl_u', 'the one it is about, a connection')):
+    cant(f"read someone else's Ext IDs ({whom})", who, "select (select count(*) from public.contact_notes where owner = b and ext_id is not null) + (select count(*) from public.offline_contacts where name = 'Zzsmoke Dov' and ext_id is not null) into n;")
+    cant(f"change someone else's Ext ID ({whom})", who, "update public.contact_notes set ext_id = 'Zz' where owner = b;\nget diagnostics n = row_count;\nif n = 0 then update public.offline_contacts set ext_id = 'Zz' where name = 'Zzsmoke Dov'; get diagnostics n = row_count; end if;")
+    cant(f'write an Ext ID as someone else ({whom})', who, "insert into public.contact_notes (owner, contact, ext_id) values (b, v, 'Zz');\nget diagnostics n = row_count;")
+cant("read who someone else knows, connected to neither", 'cl_c', "n := (public.common_connections(u, 500) ->> 'count')::int;")
+cant("read a board you're not on by asking about someone who is", 'cl_v', "select count(*) into n from public.boards_together(c);")
+for call in ('boards_together(c)', 'other_roles_of(u)', 'common_connections(u)', 'events_together(u)'):
+    cant(f'call {call.split("(")[0]} (a stranger)', 'anon', f"perform public.{call};\nn := 1;")
+
 # other cities (new-look 104 part 4): each member's list is theirs alone, and the shared list of cities is written by nobody straight
 for who, whom in (('anon', 'a stranger'), ('cl_c', 'a member'), ('cl_b', 'a connection')):
     for t in ('member_other_cities', 'member_city_adds'):
@@ -1672,6 +1715,11 @@ L.append("""  declare hh text; tk uuid; fc uuid; bh text; ev uuid; begin
     rl := j -> 'facets' -> 'roles' ->> 0; ev := (j -> 'facets' -> 'attended' -> 0 ->> 'id')::uuid;
     j := public.my_contacts_table('all', null, jsonb_strip_nulls(jsonb_build_object('role', rl, 'attended', ev, 'city', 'Nowhere')), 'name', 'asc', 5, 0);
     if (j ->> 'total') is not null then ok := ok + 1; else bad := bad || ' | contacts filters'; end if;
+    -- the Contacts filter (new-look 105): several picks under a heading, and a count beside every choice
+    j := public.my_contacts_table(p_filters => '{"choices": true, "kind": ["connected", "not_on_app"]}', p_limit => 500);
+    if j -> 'choices' ?& array['all', 'kind', 'city', 'role', 'list', 'attended'] and jsonb_array_length(j -> 'choices' -> 'kind') = 3
+       and (j ->> 'total')::int = (j -> 'choices' -> 'kind' -> 0 ->> 'count')::int + (j -> 'choices' -> 'kind' -> 2 ->> 'count')::int
+       and not public.my_contacts_table() ? 'choices' then ok := ok + 1; else bad := bad || ' | contacts filter: wrong shape, or its counts do not add up'; end if;
     j := public.my_lists(null);
     if jsonb_typeof(j) = 'array' and (jsonb_array_length(j) = 0 or (j -> 0) ? 'last_invited') then ok := ok + 1; else bad := bad || ' | lists: no last invited'; end if;
   exception when others then bad := bad || ' | people filters: ' || sqlerrm; end;
