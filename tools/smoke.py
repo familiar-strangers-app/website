@@ -997,13 +997,19 @@ if exists (select 1 from public.find_member(q => 'zzsmoke.dov@example.test') f w
 update public.profiles set find_level = 'exact' where id = d;
 {as_('cl_c')}
 if not exists (select 1 from public.find_member(q => 'zzsmoke.dov@example.test')) then ok := ok + 1; else bad := bad || ' | find me by email, on: an email finds someone a stranger does not see in full'; end if;""")
-# new-look 111 part 1c: the whole address finds Dov on the middle choice while the switch is on, and with it off he is nobody
-step('someone by their whole email address', f"""{as_('cl_c')}
+# new-look 111 part 1c: the whole address finds Dov on the middle choice while the switch is on, and with it off he is nobody.
+# Vic looks: Cal has blocked Dov by now
+step('someone by their whole email address', f"""{as_('cl_v')}
+j := jsonb_build_array(public.member_by_email(p_email => 'zzsmoke.dov@example.test'), public.member_by_email(p_email => 'zzsmoke.nobody@example.test'));
+if j = '[{{"state": "again"}}, {{"state": "again"}}]' then ok := ok + 1; else bad := bad || ' | by whole address, the first call: ' || coalesce(j::text, 'null'); end if;
+{BACK}
+update private.email_lookups set added_in = '3' where member = v;   -- as if that was an earlier call: this test is one transaction
+{as_('cl_v')}
 j := public.member_by_email(p_email => 'zzsmoke.dov@example.test');
 if j ->> 'state' = 'found' and j -> 'person' ->> 'id' = d::text and position('@' in j::text) = 0 then ok := ok + 1; else bad := bad || ' | by whole address, on: ' || coalesce(j::text, 'null'); end if;
 {BACK}
 update public.profiles set find_by_email = false where id = d;
-{as_('cl_c')}
+{as_('cl_v')}
 if public.member_by_email(p_email => 'zzsmoke.dov@example.test') = '{{"state": "nobody"}}' and public.member_by_email(p_email => 'zzsmoke.nobody@example.test') = '{{"state": "nobody"}}'
 then ok := ok + 1; else bad := bad || ' | by whole address, off: not nobody'; end if;""")
 cant('look someone up by address as a stranger', 'anon', "perform public.member_by_email(p_email => 'zzsmoke.dov@example.test');\nn := 1;")

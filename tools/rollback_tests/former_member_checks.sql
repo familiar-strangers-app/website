@@ -283,6 +283,10 @@
     exception when others then problems := problems || ('setup sandbox_marks: ' || sqlerrm); end;
   end if;
   -- new-look 128: a day of what Xan did (it goes when Xan does)
+  if to_regclass('private.email_lookups') is not null then   -- how many addresses Xan looked up today
+    begin execute 'insert into private.email_lookups (member, day) values ($1, current_date), ($2, current_date)' using x, y;
+    exception when others then problems := problems || ('setup email_lookups: ' || sqlerrm); end;
+  end if;
   if to_regclass('private.daily_counts') is not null then
     begin execute 'insert into private.daily_counts (member_id, day, activity, device, times, counted) values ($1, current_date, ''card_shared'', ''phone'', 1, 1)' using x;
     exception when others then problems := problems || ('setup daily_counts: ' || sqlerrm); end;

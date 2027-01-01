@@ -1,14 +1,20 @@
 -- Finding someone by their exact email address, the words that say why a person came up, and birthdays (new look, ticket 111
 -- part 1c, the database).
 --
--- 1. public.member_by_email(email), for signed-in members: one whole address in, one of three answers out
+-- 1. public.member_by_email(email), for signed-in members: one whole address in, one of four answers out
+--      {"state": "again"}     a new address today: the try is written down. Ask the same again at once for the answer
 --      {"state": "found", "person": {"id", "handle", "name", "avatar_path"}}
 --      {"state": "nobody"}
 --      {"state": "limit"}     the day's 20 different addresses are used up; the same whatever the address
---    Found: the address is someone's sign-in email or a confirmed work email, and their "Find me by email" lets it
+--    A new address takes two calls. The first only counts it, and says the same whatever the address, without looking; the second
+--    answers, and counts nothing. An answer never comes in the transaction that counted a try, so nothing that undoes a request
+--    after its answer can undo the try that paid for it.
+--    Found: the address is someone's sign-in email or a work email they proved is theirs (work_emails.confirmed_how 'link'; one
+--    kept from before there was a check, or written by hand, doesn't count), and their "Find me by email" lets it
 --    (private.found_by_email). Never someone under 18, on hold, being deleted or gone, the office account, a block between the
 --    two either way, or the caller. Each of those is "nobody", as is an address nobody has: every question is asked every
---    time, about a stand-in when the address is nobody's, and only then is there one answer. It never says which address.
+--    time, about the caller when the address is nobody's, and only then is there one answer. It never says which address.
+--    Of two people with one address, it is the one who signs in with it; a proved work email has one owner (work_emails_one_owner).
 --    One of the caller's own connections answers by the same rule. The caller's own search finds them by any address they see.
 --    Something that isn't one whole address is "nobody", and no try.
 --    find_member is as it was.
@@ -24,12 +30,13 @@
 -- 2. found_text, a new key beside found_by on a person's row in search_v2 and my_contacts_table: the words for the line that says
 --    why they came up. It is the one entry that matched (the address, the number as written, the list's name, the Ext ID, the
 --    title in the reader's language); for a note, how they met or an event, at most about 80 letters around the match, the note's
---    marks taken out. It comes from private.contact_hay and from what the row itself is made of, nowhere else. Null whenever
+--    marks taken out. It comes from private.own_hay and from what the row itself is made of, nowhere else. Null whenever
 --    found_by is, and when someone who isn't a connection came up by a business that isn't in their row.
 --
 -- 3. A birthday is searched in both, as their page shows it, in the reader's language (profiles.locale): "12 March", "3月12日",
 --    "12 de marzo". Whose, and whether, is public.my_contact_dates()'s answer, the read the page uses. found_by is 'birthday',
---    in the order after city; but when several words are typed and the birthday has them all, it goes first.
+--    in the order after city; but when several words are typed and the birthday has them all, it goes first. private.own_hay adds
+--    them to private.contact_hay's text, and reads them only for words that can be a birthday.
 --
 -- Adds only: one table, new functions, one key on two reads. Safe to run twice.
 -- Test: tools/rollback_tests/exact_email_search_checks.sql.
@@ -40,6 +47,7 @@ create table if not exists private.email_lookups (
   day date not null,                                  -- Pacific/Auckland's
   salt uuid not null default gen_random_uuid(),       -- this row's own
   marks bytea[] not null default '{}',                -- one for each different address asked for that day
+  added_in xid8,                                      -- the transaction that added the last one
   primary key (member, day)                           -- also the index on the member
 );
 revoke all on private.email_lookups from public, anon, authenticated;
@@ -49,18 +57,22 @@ insert into private.former_member_rules (tbl, col, action, why) values
   ('private.email_lookups', 'member', 'delete', 'how many addresses they looked up that day')
 on conflict (tbl, col) do update set action = excluded.action, why = excluded.why;
 
--- May this member look this address up now? Counts it when it is a new one today
-create or replace function private.email_lookup_try(p_member uuid, p_email text) returns boolean
+-- What a member asking for this address is told before anything is looked up: 'limit'; 'again', when this call, or another in its
+-- transaction, wrote a try down; or 'answer', when the try was kept by an earlier one
+create or replace function private.email_lookup_try(p_member uuid, p_email text) returns text
 language plpgsql volatile security definer set search_path = '' as $$
 declare today date := private.app_day(now()); mine record; mark bytea;
 begin
   insert into private.email_lookups (member, day) values (p_member, today) on conflict do nothing;
-  select l.salt, l.marks into mine from private.email_lookups l where l.member = p_member and l.day = today for update;
+  select l.salt, l.marks, l.added_in into mine from private.email_lookups l where l.member = p_member and l.day = today for update;
   mark := sha256(convert_to(mine.salt::text || ':' || p_email, 'UTF8'));
-  if mark = any (mine.marks) then return true; end if;
-  if cardinality(mine.marks) >= 20 then return false; end if;
-  update private.email_lookups l set marks = array_append(l.marks, mark) where l.member = p_member and l.day = today;
-  return true;
+  if mark = any (mine.marks) then
+    if mine.added_in = pg_current_xact_id() then return 'again'; end if;
+    return 'answer';
+  end if;
+  if cardinality(mine.marks) >= 20 then return 'limit'; end if;
+  update private.email_lookups l set marks = array_append(l.marks, mark), added_in = pg_current_xact_id() where l.member = p_member and l.day = today;
+  return 'again';
 end $$;
 
 -- ---------- 2. the look-up ----------
@@ -71,15 +83,28 @@ language sql stable security definer set search_path = '' as $$
     from public.profile_private x where x.id = p_who and x.birth_year is not null), false);
 $$;
 
+-- whose address this is, for member_by_email: the member who signs in with it, else who proved it as a work email, else p_else.
+-- The same look-ups every time, whether or not one finds someone
+create or replace function private.proved_address_member(p_email text, p_else uuid) returns uuid
+language plpgsql stable security definer set search_path = '' as $$
+declare signs_in uuid; proved uuid; has_profile boolean;
+begin
+  signs_in := (select u.id from auth.users u where lower(u.email) = p_email order by u.created_at, u.id limit 1);
+  proved := (select w.profile_id from public.work_emails w where lower(w.email) = p_email and w.confirmed_how = 'link');   -- one owner: work_emails_one_owner
+  has_profile := exists (select 1 from public.profiles p where p.id = coalesce(signs_in, p_else));
+  return coalesce(case when has_profile then signs_in end, proved, p_else);
+end $$;
+
 create or replace function public.member_by_email(p_email text) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
-declare uid uuid := (select auth.uid()); s text := lower(btrim(normalize(coalesce(p_email, ''), NFKC))); who uuid; answers boolean[]; person jsonb;
+declare uid uuid := (select auth.uid()); s text := lower(btrim(normalize(coalesce(p_email, ''), NFKC))); told text; who uuid; answers boolean[]; person jsonb;
 begin
   if uid is null or not private.is_member() then raise exception 'not allowed' using errcode = '42501'; end if;
   if length(s) > 254 or s !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then return jsonb_build_object('state', 'nobody'); end if;   -- about what was typed, not about anyone
-  if not private.email_lookup_try(uid, s) then return jsonb_build_object('state', 'limit'); end if;
-  -- one path for every address: nobody's is asked about as a member who isn't there
-  who := coalesce(private.address_member(s), '00000000-0000-0000-0000-000000000000');
+  told := private.email_lookup_try(uid, s);
+  if told <> 'answer' then return jsonb_build_object('state', told); end if;
+  -- one path for every address, and the same rows to read: nobody's is asked about as the caller, who is never an answer
+  who := private.proved_address_member(s, uid);
   select jsonb_build_object('id', p.id, 'handle', p.handle, 'name', btrim(concat_ws(' ', p.first_name, p.last_name)), 'avatar_path', p.avatar_path)
     into person from public.profiles p where p.id = who;
   -- an array, so that each one is asked whatever the others say
@@ -93,19 +118,27 @@ begin
     who <> uid];
   return case when true = all (answers) then jsonb_build_object('state', 'found', 'person', person) else jsonb_build_object('state', 'nobody') end;
 end $$;
-revoke all on function private.email_lookup_try(uuid, text), private.is_under_18(uuid) from public, anon, authenticated;
+revoke all on function private.email_lookup_try(uuid, text), private.proved_address_member(text, uuid), private.is_under_18(uuid) from public, anon, authenticated;
 revoke all on function public.member_by_email(text) from public, anon;
 grant execute on function public.member_by_email(text) to authenticated;
 
 -- ---------- 3. the words ----------
+-- a month's name; none in Japanese, where a month is a number. This and the next are plpgsql, which is quicker asked many times
+create or replace function private.month_name(p_month int, p_lang text) returns text
+language plpgsql immutable set search_path = '' as $$
+begin
+  return (case p_lang when 'ja' then null
+    when 'es-419' then array['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+    else array['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] end)[p_month];
+end $$;
+
 -- a birthday as the app writes it (birthWords in docs/app/app.js); null when there is none
 create or replace function private.birthday_words(p_day int, p_month int, p_lang text) returns text
-language sql immutable set search_path = '' as $$
-  select case p_lang
-    when 'ja' then p_month || '月' || p_day || '日'
-    when 'es-419' then p_day || ' de ' || (array['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'])[p_month]
-    else p_day || ' ' || (array['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'])[p_month] end
-$$;
+language plpgsql immutable set search_path = '' as $$
+begin
+  return case p_lang when 'ja' then p_month || '月' || p_day || '日' when 'es-419' then p_day || ' de ' || private.month_name(p_month, p_lang)
+    else p_day || ' ' || private.month_name(p_month, p_lang) end;
+end $$;
 
 -- a note without its marks, as plainNote in docs/app/notes.js reads them: list marks, mentions, links, bold and italic
 create or replace function private.note_plain(p text) returns text
@@ -151,7 +184,7 @@ begin
   return case when lo > 1 then '…' else '' end || btrim(substr(t, lo, hi - lo + 1)) || case when hi < long_ then '…' else '' end;
 end $$;
 
--- fields as private.contact_hay gives them, from name, text, name, text ...
+-- fields as private.own_hay gives them, from name, text, name, text ...
 create or replace function private.search_fields(variadic p text[]) returns jsonb
 language sql immutable set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_array(p[i], private.search_norm(p[i + 1]), p[i + 1]) order by i), '[]'::jsonb) from generate_series(1, cardinality(p), 2) i where p[i + 1] is not null
@@ -233,16 +266,29 @@ language sql stable security definer set search_path = '' as $$
     union all select c.id, 'role', private.search_norm(r.value ->> 'name', (select string_agg(n.value, ' ')
         from jsonb_each_text(case when jsonb_typeof(r.value -> 'names') = 'object' then r.value -> 'names' else '{}'::jsonb end) n)),
       coalesce(nullif(r.value -> 'names' ->> me.lang, ''), r.value ->> 'name'), null from me, card c, jsonb_array_elements(public.other_roles_of(c.id)) r
-      where exists (select 1 from private.member_other_roles o where o.profile_id = c.id)
-    -- a birthday, by the read their page takes it from: only a connection's, and only while they show it
-    union all select d.id, 'birthday', private.search_norm(b.t), b.t, null from me, public.my_contact_dates() d,
-      lateral (select private.birthday_words(d.birth_day, d.birth_month, me.lang) as t) b where b.t is not null)
+      where exists (select 1 from private.member_other_roles o where o.profile_id = c.id))
   select b.id, string_agg(b.txt, ' '), (select string_agg(regexp_replace(normalize(way.v, NFKC), '[^0-9]', '', 'g'), ' ') from way where way.id = b.id and way.num),
     jsonb_agg(jsonb_build_array(b.field, b.txt, b.shown, b.digits))
   from bits b where b.id is not null group by b.id
 $$;
+
+-- the same for a search, with birthdays, by the read their page takes them from: only a connection's, and only while they show it.
+-- They are read only for words that can be one: a digit in them, or part of a month's name in the caller's language
+create or replace function private.own_hay(p_words text[]) returns table (id uuid, txt text, digits text, fields jsonb)
+language sql stable security definer set search_path = '' as $$
+  with me as materialized (select p.locale as lang from public.profiles p where p.id = (select auth.uid())),
+  can as materialized (select exists (select 1 from unnest(p_words) w where w ~ '[0-9]'
+    or exists (select 1 from me, generate_series(1, 12) m where private.search_norm(private.month_name(m, me.lang)) like w)) as be),
+  born as materialized (   -- lower() is all private.search_norm does to these words, for a fraction of its time
+    select w.id, lower(w.t) as txt, w.t from (select d.id, private.birthday_words(d.birth_day, d.birth_month, me.lang) as t
+      from me, public.my_contact_dates() d where (select can.be from can) offset 0) w where w.t is not null)
+  select h.id, case when b.t is null then h.txt else h.txt || ' ' || b.txt end, h.digits,
+    case when b.t is null then h.fields else h.fields || jsonb_build_array(jsonb_build_array('birthday', b.txt, b.t)) end
+  from private.contact_hay() h left join born b on b.id = h.id
+$$;
 revoke all on function private.birthday_words(int, int, text), private.note_plain(text), private.search_piece(text, text),
-  private.search_fields(text[]), private.search_found(text[], text, text, text, jsonb), private.contact_hay() from public, anon, authenticated;
+  private.search_fields(text[]), private.search_found(text[], text, text, text, jsonb), private.contact_hay(), private.own_hay(text[]),
+  private.month_name(int, text) from public, anon, authenticated;
 
 -- ---------- 4. the reads that use them, and the daily clearing ----------
 -- Each text is on one line and starts at its first word, so a function's indentation doesn't matter. It must be there once, or
@@ -257,6 +303,8 @@ begin
   d := pg_get_functiondef(f[1]::regprocedure);
   if position(f[2] in d) > 0 then continue; end if;
   foreach p slice 1 in array array[
+    array['private.sv_people(uuid,text[],jsonb,text)', 'private.contact_hay() h where cardinality(words) > 0),', 'private.own_hay(words) h where cardinality(words) > 0),'],
+    array['public.my_contacts_table(text,text,jsonb,text,text,integer,integer)', 'private.contact_hay() h where cardinality(words) > 0),', 'private.own_hay(words) h where cardinality(words) > 0),'],
     -- the field and its words are worked out once for each row, beside it
     array['private.sv_people(uuid,text[],jsonb,text)', '''found_by'', case when cardinality(words) > 0 then private.search_field(words, nr.num, k.title, h.digits,',
       '''found_by'', why.j ->> ''found_by'', ''found_text'', why.j ->> ''found_text'','],

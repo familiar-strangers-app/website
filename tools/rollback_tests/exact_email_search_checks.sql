@@ -22,7 +22,13 @@
     reset role; perform set_config('request.jwt.claims', '{}', true);
     return o;
   end $f$;
-  create or replace function pg_temp.ee(p_me uuid, p_email text) returns jsonb language sql as $f$ select pg_temp.ee_call(p_me, format('public.member_by_email(p_email => %L)', p_email)) $f$;
+  -- one call, and the two a page makes. This block is one transaction, so between them its tries are marked as an earlier one's
+  create or replace function pg_temp.ee1(p_me uuid, p_email text) returns jsonb language sql as $f$ select pg_temp.ee_call(p_me, format('public.member_by_email(p_email => %L)', p_email)) $f$;
+  create or replace function pg_temp.ee(p_me uuid, p_email text) returns jsonb language plpgsql as $f$ declare o jsonb; begin
+    o := pg_temp.ee1(p_me, p_email);
+    if o ->> 'state' = 'again' then update private.email_lookups set added_in = '3' where member = p_me; o := pg_temp.ee1(p_me, p_email); end if;
+    return o;
+  end $f$;
   -- the same after something the owner of the database does, undone again
   create or replace function pg_temp.ee_after(p_act text, p_me uuid, p_email text) returns jsonb language plpgsql as $f$ declare o jsonb; begin
     begin
@@ -57,10 +63,10 @@
   cam := pg_temp.test_member('zzeecam.signin', 'Eecam'); sal := pg_temp.test_member('zzeesal.signin', 'Eesal', p_searchable => true); lis := pg_temp.test_member('zzeelis.signin', 'Eelis', p_searchable => true);
   mar := pg_temp.test_member('zzee.mar', 'Eemar', p_business => 'Zzee Marteam');
   select email into wmail from public.work_emails where profile_id = tar;
-  update public.profiles set find_level = 'exact', find_by_email = true, avatar_path = tar::text || '/a.jpg' where id = tar;
+  update public.profiles set find_level = 'exact', find_by_email = true, avatar_path = 'u/' || tar || '/a.jpg' where id = tar;
 
   -- 1. found: by either address, however it is typed, on both choices, connected or not
-  want := jsonb_build_object('state', 'found', 'person', jsonb_build_object('id', tar, 'handle', (select handle from public.profiles where id = tar), 'name', 'Eetar Zzmember', 'avatar_path', tar::text || '/a.jpg'))::text;
+  want := jsonb_build_object('state', 'found', 'person', jsonb_build_object('id', tar, 'handle', (select handle from public.profiles where id = tar), 'name', 'Eetar Zzmember', 'avatar_path', 'u/' || tar || '/a.jpg'))::text;
   for r in select * from (values ('the sign-in address', 'zzee.tar@example.test'), ('the work address', wmail), ('capitals and spaces', '  ZZEE.Tar@Example.TEST '), ('full-width letters', 'ｚｚｅｅ．ｔａｒ＠ｅｘａｍｐｌｅ．ｔｅｓｔ')) v(label, q) loop
     got := pg_temp.ee(val, r.q)::text;
     if got = want then ok := ok + 1; else problems := problems || format('1 %s: %s', r.label, got); end if;
@@ -106,7 +112,39 @@
   got := pg_temp.ee(val, 'zzee.waits@label.test')::text;
   if n = 1 and got = want then ok := ok + 1; else problems := problems || format('2 an address not confirmed yet (%s waiting): %s', n, got); end if;
 
-  -- 3. the limit
+  -- only a work address someone proved: not one kept from before there was a check, nor one written by hand
+  foreach x in array array['migration', 'by_hand'] loop
+    got := pg_temp.ee_after(format('update public.work_emails set confirmed_how = %L where profile_id = %L', x, tar), val, wmail)::text;
+    if got = want then ok := ok + 1; else problems := problems || format('2 a work address, %s: %s', x, got); end if;
+  end loop;
+  -- two people with one address: who proved it over who didn't, whoever had it first; and who signs in with it over who proved it
+  got := pg_temp.ee_after(format('insert into public.work_emails (profile_id, email, confirmed_how, created_at) values (%L, %L, ''migration'', ''2020-01-01'')', oda, wmail), val, wmail) -> 'person' ->> 'id';
+  if got = tar::text then ok := ok + 1; else problems := problems || format('2 an address two have, one proved: %s', got); end if;
+  got := pg_temp.ee_after(format('update public.work_emails set email = ''zzee.oda@example.test'' where profile_id = %L', tar), val, 'zzee.oda@example.test') -> 'person' ->> 'id';
+  if got = oda::text then ok := ok + 1; else problems := problems || format('2 an address one signs in with and another proved: %s', got); end if;
+  got := pg_temp.ee_after(format('insert into auth.users (instance_id, id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values (''00000000-0000-0000-0000-000000000000'', gen_random_uuid(), ''authenticated'', ''authenticated'', %L, ''{}'', ''{}'', now(), now())', wmail), val, wmail) -> 'person' ->> 'id';
+  if got = tar::text then ok := ok + 1; else problems := problems || format('2 a proved address of someone else''s sign-in with no profile: %s', got); end if;
+
+  -- 3. a new address is counted first and answered by the next call, and not in the same transaction
+  begin
+    delete from private.email_lookups; i := 0;
+    foreach x in array array['zzee.tar@example.test', wmail, 'zzee.none@example.test', 'zzee.val@example.test'] loop
+      j := pg_temp.ee1(val, x); k := pg_temp.ee1(val, x); i := i + 1;
+      n := (select cardinality(marks) from private.email_lookups where member = val);
+      if j = '{"state": "again"}' and k = j and n = i then ok := ok + 1; else problems := problems || format('3 the first call for %s: %s, then %s, %s counted', x, j, k, n); end if;
+    end loop;
+    -- counted by an earlier transaction, one is answered, and it counts nothing. While this one has written a try, none is
+    update private.email_lookups set added_in = '3' where member = val;
+    j := pg_temp.ee1(val, wmail); n := (select cardinality(marks) from private.email_lookups where member = val);
+    perform pg_temp.ee1(val, 'zzee.none2@example.test'); k := pg_temp.ee1(val, wmail);
+    if j ->> 'state' = 'found' and n = 4 and k = '{"state": "again"}' then ok := ok + 1; else problems := problems || format('3 the second call: %s, %s counted; after another try: %s', j, n, k); end if;
+    -- a try undone after its call leaves no answer behind
+    begin perform pg_temp.ee1(val, 'zzee.none3@example.test'); raise exception 'ee_undo'; exception when others then null; end;
+    update private.email_lookups set added_in = '3' where member = val; j := pg_temp.ee1(val, 'zzee.none3@example.test');
+    if j = '{"state": "again"}' then ok := ok + 1; else problems := problems || format('3 after an undone try: %s', j); end if;
+  exception when others then problems := problems || ('3 ' || sqlerrm); end;
+
+  -- the limit
   begin
     delete from private.email_lookups;
     for i in 1..19 loop j := pg_temp.ee(val, 'zzee.none' || i || '@example.test'); if j::text <> want then problems := problems || format('3 address %s: %s', i, j); end if; end loop;
@@ -119,11 +157,13 @@
     if j = '{"state": "limit"}' and k = j then ok := ok + 1; else problems := problems || format('3 the 21st: %s for one that would be found, %s for nobody''s', j, k); end if;
     if (select cardinality(marks) from private.email_lookups where member = val) = 20 then ok := ok + 1; else problems := problems || '3 a refused one was counted'::text; end if;
     if pg_temp.ee(val, 'zzee.tar@example.test') ->> 'state' = 'found' and pg_temp.ee(val, 'zzee.none5@example.test')::text = want then ok := ok + 1; else problems := problems || '3 one asked for already isn''t answered after the 20'::text; end if;
-    if pg_temp.ee(oda, wmail) ->> 'state' = 'found' and (select cardinality(marks) from private.email_lookups where member = oda) = 1 then ok := ok + 1; else problems := problems || '3 Val''s tries count against Oda'::text; end if;
+    j := pg_temp.ee(oda, wmail);   -- on its own line: a statement doesn't see what a call inside it writes
+    if j ->> 'state' = 'found' and (select cardinality(marks) from private.email_lookups where member = oda) = 1 then ok := ok + 1; else problems := problems || '3 Val''s tries count against Oda'::text; end if;
     -- the next day
     select marks into m1 from private.email_lookups where member = val;
     update private.email_lookups set day = day - 1 where member = val;
-    if pg_temp.ee(val, wmail) ->> 'state' = 'found' and pg_temp.ee(val, 'zzee.tar@example.test') ->> 'state' = 'found' and (select cardinality(marks) from private.email_lookups where member = val and day = private.app_day(now())) = 2
+    j := pg_temp.ee(val, wmail); k := pg_temp.ee(val, 'zzee.tar@example.test');
+    if j ->> 'state' = 'found' and k ->> 'state' = 'found' and (select cardinality(marks) from private.email_lookups where member = val and day = private.app_day(now())) = 2
     then ok := ok + 1; else problems := problems || '3 the next day doesn''t start again'::text; end if;
   exception when others then problems := problems || ('3 ' || sqlerrm); end;
   -- one row to lock for a member's day, and it is locked before it is counted
@@ -153,7 +193,7 @@
   exception when others then problems := problems || ('4 ' || sqlerrm); end;
   j := pg_temp.ee_call(val, '(select count(*) from private.email_lookups)');
   if j ->> 'code' = '42501' then ok := ok + 1; else problems := problems || format('4 a member reads the tries: %s', j); end if;
-  for x in select unnest(array['private.email_lookup_try(uuid,text)', 'private.is_under_18(uuid)', 'private.birthday_words(integer,integer,text)', 'private.note_plain(text)', 'private.search_piece(text,text)', 'private.search_fields(text[])', 'private.search_found(text[],text,text,text,jsonb)', 'private.contact_hay()']) loop
+  for x in select unnest(array['private.email_lookup_try(uuid,text)', 'private.proved_address_member(text,uuid)', 'private.is_under_18(uuid)', 'private.birthday_words(integer,integer,text)', 'private.month_name(integer,text)', 'private.own_hay(text[])', 'private.note_plain(text)', 'private.search_piece(text,text)', 'private.search_fields(text[])', 'private.search_found(text[],text,text,text,jsonb)', 'private.contact_hay()']) loop
     if to_regprocedure(x) is null then problems := problems || ('4 missing: ' || x); continue; end if;
     if has_function_privilege('anon', x, 'execute') or has_function_privilege('authenticated', x, 'execute') then problems := problems || ('4 members can call ' || x); else ok := ok + 1; end if;
   end loop;
@@ -172,7 +212,7 @@
   insert into public.connections (requester, addressee, status, source, accepted_at) values (val, cam, 'accepted', 'app', now());
   insert into public.saved_contacts (owner, member, source) values (val, sal, 'member_page');
   insert into public.offline_contacts (owner, name, company, roles, email, notes, ext_id, links) values (val, 'Eeoff Zzmember', 'Zzoffcompany', 'Zzoffrole', 'Zzoff@Label.test', 'Zzoffoldnote', 'ZZOFF-7', '[{"label": "Zzofflabel", "url": "https://zzoffsite.test/a"}]') returning id into off_;
-  insert into public.lists (owner, name, created_by) values (val, 'Zzee Vénues', val) returning id into lst;
+  insert into public.lists (owner, name, created_by) values (val, 'Zzlisted Vénues', val) returning id into lst;
   insert into public.list_members (list_id, profile_id, added_by) values (lst, cam, val), (lst, sal, val);
   insert into public.events (host_id, title, starts_at, visibility, translations) values (mar, 'Zzeenight', now() - interval '3 days', 'members', '{"es-419": {"title": "Zzeenoche"}}') returning id into ev;
   insert into public.met_at (owner, member_id, event_id) values (val, cam, ev);
@@ -182,7 +222,7 @@
   insert into public.conversation_links (conversation_id, owner, kind, target) values (cv, val, 'member', cam);
   for r in select v.who, v.q, v.want from (values (cam, 'zzeecam.signin@', 'email: zzeecam.signin@example.test'), (cam, 'zzcam.two', 'email: zzcam.two@label.test'), (cam, '021 555 0123', 'phone: +64 21 555 0123'), (cam, '5550123', 'phone: +64 21 555 0123'), (cam, 'zzcaminsta', 'instagram: zzcaminsta'),
       (cam, 'zzcamtele', 'telegram: @zzcamtele'), (cam, 'zzcamsig', 'signal: zzcamsig.42'), (cam, 'zzcamlinked', 'linkedin: https://www.linkedin.com/in/zzcamlinked'), (cam, 'zzcamaka', 'aka: Zzcamaka'), (cam, 'zzcamrole', 'role: Zzcamrole Player'), (cam, 'zzcamsecond', 'role: Zzcamsecond Two'),
-      (cam, 'zzcamcompany', 'business: Zzcamcompany Ltd'), (cam, 'zzcamother', 'business: Zzcamother Two'), (cam, 'zzcamville', 'city: Zzcámville'), (cam, 'zzcam-9', 'ext_id: ZZcam-9'), (cam, 'zzee venues', 'list: Zzee Vénues'), (cam, 'zzcamtag', 'tag: Zzcamtag'), (cam, 'zzcamhowmet', 'met: Zzcamhowmet at a gig'),
+      (cam, 'zzcamcompany', 'business: Zzcamcompany Ltd'), (cam, 'zzcamother', 'business: Zzcamother Two'), (cam, 'zzcamville', 'city: Zzcámville'), (cam, 'zzcam-9', 'ext_id: ZZcam-9'), (cam, 'zzlisted venues', 'list: Zzlisted Vénues'), (cam, 'zzcamtag', 'tag: Zzcamtag'), (cam, 'zzcamhowmet', 'met: Zzcamhowmet at a gig'),
       (cam, 'zzeenight', 'met: Zzeenight'), (cam, 'zzeenoche', 'met: Zzeenight'), (cam, 'zzkick', 'note: Wants the zzkick mic back by Monday, says @Ana Ruiz'), (cam, 'eecam zzcamtag', 'tag: Zzcamtag'), (cam, 'eecam', 'null: null'),
       (cam, '@' || (select handle from public.profiles where id = cam), 'handle: @' || (select handle from public.profiles where id = cam)),
       (off_, 'zzoff@label', 'email: Zzoff@Label.test'), (off_, 'zzoffrole', 'role: Zzoffrole'), (off_, 'zzoffcompany', 'business: Zzoffcompany'), (off_, 'zzoffoldnote', 'note: Zzoffoldnote'), (off_, 'zzoff-7', 'ext_id: ZZOFF-7'), (off_, 'zzofflabel', 'link: Zzofflabel'), (off_, 'zzoffsite', 'link: https://zzoffsite.test/a')) v(who, q, want) loop
@@ -262,10 +302,17 @@
   end loop;
   got := concat_ws(' / ', pg_temp.ee_why(oda, cam, '12 March'), pg_temp.ee_why(val, sal, '9 November'), pg_temp.ee_why(val, lis, '9 November'));
   if got = '- | - / - | - / - | -' then ok := ok + 1; else problems := problems || format('8 someone not connected: %s', got); end if;
+  -- words that can't be a birthday don't read them; "de" is in every Spanish one
+  update public.profiles set locale = 'es-419' where id = val;
+  got := pg_temp.ee_why_after(format('update public.contact_notes set how_met = null, ext_id = null where contact = %L', cam), val, cam, 'de');
+  if position('birthday' in got) = 0 then ok := ok + 1; else problems := problems || format('8 "de": %s', got); end if;
+  update public.profiles set locale = 'en' where id = val;
   -- the year is no part of it
   update public.profile_private set birth_year = 1987 where id = cam; got := pg_temp.ee_why(val, cam, '1987');
   if got = '- | -' then ok := ok + 1; else problems := problems || format('8 the year: %s', got); end if;
   begin
     select string_agg(private.birthday_words(29, m.m, l.l), ' ' order by l.o, m.m) into got from generate_series(1, 12) m(m), (values ('en', 1), ('es-419', 2), ('ko', 3)) l(l, o) where m.m in (1, 9, 12);
     if got = '29 January 29 September 29 December 29 de enero 29 de septiembre 29 de diciembre 29 January 29 September 29 December' and private.birthday_words(null, null, 'ja') is null and private.birthday_words(1, 2, null) = '1 February' then ok := ok + 1; else problems := problems || format('8 the words: %s', got); end if;
+    select count(*) into n from generate_series(1, 31) d, generate_series(1, 12) m, unnest(array['en', 'ja', 'es-419']) l where lower(private.birthday_words(d, m, l)) is distinct from private.search_norm(private.birthday_words(d, m, l));
+    if n = 0 then ok := ok + 1; else problems := problems || format('8 %s birthdays aren''t written as search reads them', n); end if;
   exception when others then problems := problems || ('8 ' || sqlerrm); end;
