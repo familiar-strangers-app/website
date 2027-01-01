@@ -59,6 +59,13 @@ The technical detail of what's built, moved out of `CLAUDE.md`. What to build ne
 ## Decided earlier
 - **Member roles and boards v1 ship as one batch (decided 5 Dec):** build roles first inside it, since boards depends on them.
 
+## Where things are
+- `docs/app/`: the app, as plain ES modules.
+  - `app.js` is the main file.
+  - The other modules, and notes on running the tools on the Mac, are below.
+- `supabase/app.md` describes the tables. `supabase/email-invite.html` is the sign-in email that Tim pastes into Supabase.
+- `tools/` holds the tests. `stub-supabase.js` fakes the database for the screen tests.
+
 ## The app's modules (`docs/app/`)
 - `lib.js` holds `h()`, `fullName` and `cardUrl`.
 - `card.js` is the public card page (`card.html`), and `scan.js` draws the card in every state for it and for the app (new-look 120). Signed in, `card.html` hands the card to the app's `#/scan/<handle>/<code>/<face or ->/<share tag or ->` (`scanView`), which sits in the app's frame, opens with no profile yet, and hands it back (`toCardPage`) when signed out or when the first reads can't load. The hand-over goes to `./?v=<release>#/scan/…`, so a browser still holding the last release's app page never gets it. `cardguard.js`, a plain script in `index.html` that uses nothing of the app's, sends a card's address to the card page when a script fails to load or no card is drawn in 8 seconds. Sent back, `card.html` has `stay=1` in its address and draws the card itself. On a card, `admin_status`, your work emails and `feedback_notices` aren't waited for (`cardNext`, `moreReads`). Opening asks nobody: a press calls `ask_by_card`. A kept card (`fs_pending_card`) and the way back (`fs_return`) are used only when the app opens with no address of its own: the newest goes first and the other is kept (`nextStop`). A kept card is let go once shown.

@@ -15,25 +15,8 @@ Tracking how relationships start, grow and end. So by default, anything that bri
    - Only "Make a new code" is meant to kill an old card link.
    - A link to a removed business face falls back to the personal card.
    - Every load or save on those paths retries before it gives up. A connection failure must never look like a dead link.
-2. **Test before every push, and again after** (the build phase's lines: Tim, 26 Dec, until the roadmap's gate, "the first small groups of people", restores that day's):
-   - `python3 tools/stamp.py` (version tags, so phones fetch the new files), only when the branch changes something under `docs/`. Stamping rewrites the tag in every app file, so two open pull requests that both stamp must conflict. On a branch with no change under `docs/` the tool changes nothing and says why; `--force` makes it stamp (Tim, 19 Dec).
-   - Before a push, run the screen tests for the part the branch touched (`python3 tools/<name>_check.py`) and the quick check, `sh tools/check.sh quick` (every check that needs no browser and no server, in seconds).
-   - `pr-check` is the full run: `sh tools/check.sh` on GitHub (screen tests at phone and desktop sizes, against a stub, plus `critical_check.py`). It must pass before the merge. On the Mac it takes about 15 minutes; `JOBS=1 sh tools/check.sh` runs the tests one by one if one looks flaky.
-   - The real-database smoke test, only for a batch with a migration or an edge function: `python3 tools/smoke.py`, then run the printed SQL with execute_sql (through `tools/sql_send.py`, since it's long). It acts as Tim, rolls everything back, and must end `SMOKE ok=… problems=none` (a ` known=…` tail lists holes left open on purpose for a later ticket). What it tries, and when to run it after a migration: `supabase/MIGRATIONS.md`.
-   - Then GitHub's pull request check and live link check (`supabase/MIGRATIONS.md`, "Checks on GitHub").
-   - The rolled-back smoke test on production before a push is covered by this rule and needs no yes of its own; the session says so as it starts (Tim, 19 Dec).
-   - When `main` moves under a branch, `pr-check` is the run on the new head. A merge of `main` that changed nothing under `docs/` needs no new stamp (Tim, 19 Dec: so every session chooses the same way).
-3. **Database changes:**
-   - No migration is applied without its file in the same pull request (Tim, 11 Dec).
-   - Migrations only add. New columns are nullable. Drops and renames (of a table, column, function or argument) go a batch after the app stops using them (Tim, 11 Dec).
-   - There are no automatic SELECT, INSERT, UPDATE or DELETE grants. Every new column needs its GRANT, including SELECT. A missing SELECT grant once broke sign-in.
-   - Until 5 Dec 2026 new tables did get TRUNCATE, REFERENCES, TRIGGER and MAINTAIN for anon and authenticated by default. Never grant those to anon or authenticated (`table_grants_check.py`).
-   - Members can't update `id`. Strip it from update payloads.
-   - Write policies with `(select auth.uid())`, not a bare `auth.uid()` (`policy_uid_check.py`).
-   - Index every foreign key (`fk_index_check.py`).
-   - Security-definer functions live in `public`, helpers in `private`.
-   - **Production keeps the md5-checked loads through `sql_send.py pieces`.**
-   - **Edge function deploys** (`supabase/MIGRATIONS.md`). Staging first.
+2. **Test before every push, and again after** (the build phase's lines: Tim, 26 Dec, until the roadmap's gate, "the first small groups of people", restores that day's). Stamp with `python3 tools/stamp.py` only when the branch changes something under `docs/` (Tim, 19 Dec). Before a push, run the screen tests for the part the branch touched and `sh tools/check.sh quick`. `pr-check` must pass before the merge; when `main` moves under a branch, it is the run on the new head (Tim, 19 Dec). A batch with a migration or an edge function also runs the rolled-back smoke test on production, which needs no yes of its own; the session says so as it starts (Tim, 19 Dec). How each is run: `supabase/MIGRATIONS.md`, "Tests before a push".
+3. **Database changes:** no migration is applied without its file in the same pull request (Tim, 11 Dec). Migrations only add. New columns are nullable. Drops and renames (of a table, column, function or argument) go a batch after the app stops using them (Tim, 11 Dec). There are no automatic grants: every new column needs its GRANT, including SELECT. The rest (grants, policies, indexes, where functions live, production loads, deploys) is in `supabase/MIGRATIONS.md`, "Rules for every migration".
 4. **Privacy:**
    - Never show members' emails publicly. The one exception: an email a member puts on their own card shows to anyone who opens their card link (Tim, 26 Dec).
    - Search is opt-in (`profiles.searchable`). "Find me by email" is its own switch: it starts off for everyone today; from new-look 121 part 1b it starts on only for someone joining (Tim, 26 Dec).
@@ -44,7 +27,7 @@ Tracking how relationships start, grow and end. So by default, anything that bri
 5. **Words:**
    - Every new string goes into `docs/app/i18n/en.json`, `ja.json` and `es-419.json`.
    - For words people read, use the vault's `App/Tone guide.md`. Build drawn words as drawn.
-6. **Pushing:** `main` is protected, so a direct push is refused. Each batch goes on its own branch and becomes a pull request, and the merge is what goes live. Sessions push and open pull requests as the GitHub account `familiar-strangers-build`, the only account `gh` on the Mac is signed in as; it has Write on this repo and nothing more. For the build phase (Tim, 26 Dec, until that gate restores this rule as it was that day), once a fresh reviewer agent has read the change, the session that opened the pull request merges it with `gh pr merge --auto --merge`, which waits for `pr-check`. A session never approves a pull request, never signs `gh` in as anyone else (Tim, 18 Dec) and never changes a GitHub setting. A pull request that touches a file named in `CODEOWNERS` waits for Tim's review. Push and open the pull request without asking once every test rule 2 asks for before a push passes and no open pull request changes a file this branch changes; otherwise tell Tim why first (Tim, 20 Dec). If `pr-check` fails, fix it on the branch and push again, never merge past it. A pull request with a migration is pushed only after production has the migration (staging, then production, then the push), and says so in its first line; the merge must never put the app ahead of the database (Tim, 13 Dec). Before pushing, list the open pull requests and their files; the pull request says which should merge first (19 Dec: one can merge between your push and your merge).
+6. **Pushing:** `main` is protected. Each batch goes on its own branch and becomes a pull request, and the merge is what goes live. For the build phase (Tim, 26 Dec, until that gate restores this rule as it was that day), once a fresh reviewer agent has read the change, the session that opened the pull request merges it with `gh pr merge --auto --merge`, which waits for `pr-check`. A session never approves a pull request, never signs `gh` in as anyone else (Tim, 18 Dec) and never changes a GitHub setting. A pull request that touches a file named in `CODEOWNERS` waits for Tim's review. Push and open the pull request without asking once rule 2's tests pass and no open pull request changes a file this branch changes; otherwise tell Tim why first (Tim, 20 Dec). If `pr-check` fails, fix it on the branch, never merge past it. A pull request with a migration is pushed only after production has the migration, and says so in its first line (Tim, 13 Dec). The rest: `supabase/MIGRATIONS.md`, "Pushing and merging".
 
 ## Working fast without breaking things
 Agreed with Tim, Dec 2026, while there are few members:
@@ -54,10 +37,9 @@ Agreed with Tim, Dec 2026, while there are few members:
 - **Simplest thing first (Tim, 13 Dec, after the deletion batch):** before designing for a case, check whether members can do it in the app. If only the API reaches it, close that path instead of building a state for it. Be strict about a person's own information and relaxed about rare cases: do our best, and never write code that searches or rewrites text other people wrote. A choice members will notice goes to the designer (privacy: to Tim) before it's built.
 - **Everything else is tested once per batch** (a roadmap step, or a clear chunk of one), not after every edit: while building, run only the screen test for the part you're touching; the rest of rule 2 once, just before the push.
 - **One pull request per batch,** with one changelog entry.
-- **Support pages wait for the gate (decided 5 Dec, before launch):** until then, don't update the support center per batch. Instead each changelog entry's "built" section lists what changed for members, in a few lines. The gate does one support center pass from those notes, alongside the help pictures and the translator check, with one `help_sync` run.
-- **After a merge,** switch to `main` and pull before anything else, then remove that batch's worktrees and branches once they show as merged into `main`, the merged branch on GitHub included (only this batch's own, never another session's). Check the live check through to its last step, the browser step included, then carry on. A run takes a minute or two, so wait for it.
-- **Supabase's prompt shows only at Tim's Mac** (not his phone) and expires after 10 minutes. Before a call whose own statements hold `drop`, `delete`, `truncate`, `alter … drop` or an `update` with no `where` (anywhere in the call, inside a `do` block too), write "Confirmation needed at the Mac" and what it's for; a subagent sends its parent that line first. A clean-up `drop` or `delete` is sent as itself, never wrapped in a block to avoid the prompt. If one expires or comes back cancelled, say so and wait; never retry in a loop or work around it.
-  - Which calls prompt and which don't: `supabase/MIGRATIONS.md`, "Supabase's prompt". If a prompt comes on a call listed there as safe, post it on the status board the same turn.
+- **Support pages wait for the gate (decided 5 Dec, before launch):** until then each changelog entry's "built" section lists what changed for members, in a few lines.
+- **After a merge,** switch to `main` and pull before anything else, remove this batch's own worktrees and branches, and see the live check through to its last step (`supabase/MIGRATIONS.md`, "Pushing and merging").
+- **Supabase's prompt shows only at Tim's Mac** (not his phone) and expires after 10 minutes. Before a call that raises it, write "Confirmation needed at the Mac" and what it's for. If one expires or comes back cancelled, say so and wait; never retry in a loop or work around it. Which calls raise it: `supabase/MIGRATIONS.md`, "Supabase's prompt".
 - **The builders' go-ahead (Tim, 2 Jan, for the build phase):** a build applies its migrations to production, deploys its edge functions and removes its own leftovers (worktrees, branches, scratch blocks, what it stored on staging) without asking, once every step before that one has passed. It says what it is about to do and posts the result. Any other delete on production gets its own question, never joined to another.
 - **A link that expires is sent on its own, first in the message.**
 - **Drawings (Tim, 28 Dec):** the newest drawing wins over a ticket and today's app; never ask whether to keep it (`App/Drawings.md`). Questions about how a screen looks or works go to the designer: a file in `App/Design questions/` with a picture, and a line each on the board and to Tim. The designer's brief, then the spec; never Tim's earlier answers (30 Dec).
@@ -70,11 +52,7 @@ The background doc, changelog, wireframes and public support center live in Tim'
 - After any meaningful change, add an entry to the top of `Changelog.md` with three headings: built, decided, bugs (with the cause).
 
 ## Where things are
-- `docs/app/`: the app, as plain ES modules.
-  - `app.js` is the main file.
-  - The other modules, and notes on running the tools on the Mac, are in `supabase/built.md`.
-- `supabase/app.md` describes the tables. `supabase/email-invite.html` is the sign-in email that Tim pastes into Supabase.
-- `tools/` holds the tests. `stub-supabase.js` fakes the database for the screen tests.
+`docs/app/` is the app, as plain ES modules (`app.js` is the main file). `supabase/app.md` describes the tables. `tools/` holds the tests. The other modules, and running the tools on the Mac: `supabase/built.md`.
 
 ## Roadmap
 What to build next, in order, is in the vault at `App/Roadmap.md` (a copy for chats without the vault is the Claude project doc `claude/roadmap.md`). That list wins if it disagrees with `supabase/built.md`, which keeps the technical detail of what's built. Pull before starting and before pushing, since more than one chat works on these files.
@@ -88,16 +66,7 @@ What to build next, in order, is in the vault at `App/Roadmap.md` (a copy for ch
 
 ## Agent skills
 
-These files live in `agents/`, and ADRs in `adr/`, at the repo root, because `docs/` is the live website.
-
-### Issue tracker
-
-Issues and specs are markdown files in the vault at `App/Tickets/<feature>/`, never GitHub issues (the repo is public). See `agents/issue-tracker.md`.
-
-### Triage labels
-
-A `Status:` line in each issue file. See `agents/triage-labels.md`.
-
-### Domain docs
-
-Single-context: `GLOSSARY.md` and `adr/` at the repo root, created only when needed. See `agents/domain.md`.
+In `agents/`, and ADRs in `adr/`, at the repo root, because `docs/` is the live website.
+- **Issue tracker:** markdown files in the vault at `App/Tickets/<feature>/`, never GitHub issues (the repo is public). `agents/issue-tracker.md`.
+- **Triage labels:** a `Status:` line in each issue file. `agents/triage-labels.md`.
+- **Domain docs:** single-context, `GLOSSARY.md` and `adr/` at the repo root, created only when needed. `agents/domain.md`.
