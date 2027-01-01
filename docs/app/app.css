@@ -1952,7 +1952,10 @@ dialog.rolepick .btn[aria-disabled=true]{opacity:.45;cursor:default}
 .pcity .icon{flex:none}
 .plinked{font-size:var(--text-small)}
 .phead>.actions{grid-column:1/-1;gap:8px;margin:16px 0 0}
-.partfailed{color:var(--muted);font-size:var(--text-small)}
+.searchbox{border:var(--line) solid var(--ink);background:var(--pale);padding:14px 16px;margin-top:20px}.searchbox p{margin-top:4px}.searchbox .btn{margin-top:12px}
+.partfailed.searchbox{margin:8px 0 0;font-size:var(--text)}.partfailed.searchbox p{margin:4px 0 0}
+.phead .partfailed.searchbox{margin-bottom:8px}
+.prole .hint{font-size:var(--text-small)}
 .ppart:focus,.psince:focus{outline:none}
 .pintro .newpanel{margin:16px 0 0}
 .persontabs>.seg{display:flex;margin:18px 0 0;padding:0}
@@ -1963,12 +1966,14 @@ dialog.rolepick .btn[aria-disabled=true]{opacity:.45;cursor:default}
 .psec .sechead h2{border:0;padding:0}
 .psec .detail{overflow-wrap:anywhere}
 .psec .label{color:var(--muted);letter-spacing:.08em}
+.psec .extwhat,.extdlg .f+.hint{margin:4px 0 0;font-size:var(--text-small)}
 .pask .askbox{margin:0}
 .pask+.psec .sechead,.ptwo>div>.psec .sechead{min-height:0}
 .ptwo>div:first-child>.psec:first-child .sechead,.ptwo>div:first-child>.psec[hidden]+.psec .sechead{margin-top:6px}
 .pask .btn.block{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:0;min-height:44px}
 .pask>.btns{flex-direction:column;align-items:stretch;gap:10px;margin:0}
 .pask>.askbox+.btns:not(:empty){margin-top:10px}
+.pabout>.pask:empty{display:none}
 .pask .status{margin-top:12px}
 .pask .asklater{margin-top:12px}
 .psec+.asklater{margin-top:14px}
@@ -1980,6 +1985,7 @@ dialog.rolepick .btn[aria-disabled=true]{opacity:.45;cursor:default}
 .psince{display:flex;align-items:center;gap:10px}
 .psince .badge{position:static;flex:none;width:32px;height:32px}
 .psince.linked strong{color:var(--pink-deep)}
+.psince.linked .partfailed strong{color:inherit}
 .psec a.common{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0;font-size:var(--text-note)}
 .psec a.common .label{display:flex;align-items:center;gap:8px}
 .common .row1{display:flex;align-items:center;gap:8px;margin-top:8px}
@@ -1990,7 +1996,6 @@ dialog.rolepick .btn[aria-disabled=true]{opacity:.45;cursor:default}
 .plists .chip{vertical-align:top;display:inline-flex;align-items:center;gap:6px;margin:6px 8px 2px 0;padding:5px 12px;min-height:32px;text-decoration:none}
 .pnotes{margin:18px -18px -24px;padding:14px 18px 20px;border-top:var(--line) solid var(--ink);background:var(--panel)}
 dialog.setdlg.extdlg .partfailed{margin-top:10px}
-dialog.setdlg.extdlg .f+.hint{margin-top:6px}
 @media (min-width:900px){
   .wrap:has(>.personpage){padding:28px 32px 48px}
   .card.personpage{padding:28px 32px 32px}
@@ -2092,5 +2097,10 @@ dialog.setdlg.extdlg .f+.hint{margin-top:6px}
   .pintick{margin:0}
   .noteend .btns{margin:0;padding:0;border:0}
   .noteend .btn{font-size:var(--text);padding:10px 16px}
+}
+/* on a phone the page has no box of its own; one you've blocked, or who isn't available, does */
+@media (max-width:899px){
+  .card.personpage:not(.boxed){border:0;padding:0;background:none}
+  .pabout>.pask{margin-bottom:28px}
 }
 /* ==== end of a person's page ==== */

@@ -89,6 +89,9 @@ with sync_playwright() as p:
           return Object.fromEntries([...document.querySelectorAll('main .psec')].filter(s => s.getClientRects().length).map(s => [s.querySelector('h2').textContent,
             [...s.querySelectorAll('.detail')].map(d => { const l = d.querySelector('.label'), all = flat(d.innerText); return l ? [l.textContent, all.slice(flat(l.innerText).length).trim()] : ['', all]; })])); }""")
     def fits(pg, what): n = pg.evaluate('document.documentElement.scrollWidth'); check(what + ': nothing sticks out', n <= W, n)
+    css = lambda pg, sel, prop: pg.locator(sel).first.evaluate('(x, p) => getComputedStyle(x)[p]', prop)
+    boxed = lambda pg: css(pg, '.personpage, .awayperson', 'borderTopWidth') != '0px'
+    top = lambda pg, sel: pg.locator(sel).first.bounding_box()['y']
     def menu(pg): pg.locator('main .sheetmenu > summary').click(); pg.wait_for_timeout(200)
     KNOW, MIGHT = 'How you know each other', 'How you might know each other'
 
@@ -100,9 +103,12 @@ with sync_playwright() as p:
     check('birthday', '3 March' in m, m)
     check('every email is labelled, then the channels', s.get('Ways to reach Ted') == [['Personal email', 'ted@post.example'], ['Work email · Loud Cousins', 'ted@loud.example'], ['Work email · Pier Radio', 'ted@pier.example'], ['Instagram', 'tedbooks'], ['WhatsApp', 'tedbell']], s)
     check('the Ext ID, and that only you see it', s.get('Your records') == [['Ext ID', '0417 Their number in your other system. Only you see it.']], s)
+    check('no box round a phone’s page, one on a computer', boxed(pg) == (W >= 900))
+    check('the Ext ID’s hint: small, with a space under the number', css(pg, '.extwhat', 'fontSize') == '12px' and css(pg, '.extwhat', 'marginTop') == '4px')
+    check('“at” is grey, and the role isn’t', css(pg, '.prole .hint', 'color') == css(pg, '.pcity', 'color') != css(pg, '.prole', 'color') and text(pg, '.prole .hint').strip() == 'at', text(pg, '.prole'))
     k = s.get(KNOW, [])
-    check('how you know each other', k[:-1] == [['', f'Connected since {short(ago(30))}'], ['Met through', f'Frieda Lane introduced you · {short(ago(31))}'], ['How we met', 'At the pier Edit'], ['Events together', 'Record fair'], ['Met at', 'Record fair'],
-      ['Boards', 'SYNC'], ['Introductions', 'you introduced them to Maya Moss']] and k[-1][0] == 'People you both know' and k[-1][1].endswith('2'), k)
+    check('how you know each other', k[:-1] == [['', f'Connected since {short(ago(30))}'], ['Met through', f'Frieda Lane introduced you · {short(ago(31))}'], ['How you met', 'At the pier Edit'], ['Events together', 'Record fair'], ['Met at', 'Record fair'],
+      ['Boards', 'SYNC'], ['Introductions', 'You introduced them to Maya Moss']] and k[-1][0] == 'People you both know' and k[-1][1].endswith('2'), k)
     check('who introduced you, the board and the people you both know each open', all(pg.locator(x).count() == 1 for x in ('.psec a[href="#/m/frieda"]', 'a[href="#/boards/sync"]', 'a.common[href="#/m/ted/common"]')))
     check('your own list, never a team’s', 'Venues and bookers' in text(pg, '.plists') and 'Team list' not in m and pg.locator('.plists a[href="#/contacts/list/l1"]').count() == 1, text(pg, '.plists'))
     check('the two buttons, and no more', pg.locator('.phead .actions :is(a,button):visible').all_inner_texts() == ['Introduce', 'Save to phone'], pg.locator('.phead .actions').inner_text())
@@ -126,7 +132,7 @@ with sync_playwright() as p:
     # ---------- nothing in any section ----------
     c, pg = opened(empty(full())); s = sections(pg)
     check('nothing to show: no heading over nothing', list(s) == [KNOW, 'On your lists'], s)
-    check('only since when you’ve been connected, and your words to add', s.get(KNOW) == [['', f'Connected since {short(ago(30))}'], ['How we met', 'Not added yet. Add']], s)
+    check('only since when you’ve been connected, and your words to add', s.get(KNOW) == [['', f'Connected since {short(ago(30))}'], ['How you met', 'Not added yet. Add']], s)
     check('no failure is claimed', pg.locator('.partfailed').count() == 0 and text(pg, '#tab-notes').strip() == 'Notes'); shot(pg, 'Contact_empty'); c.close()
 
     # ---------- each read failing says so in its own place, and Try again mends it ----------
@@ -138,7 +144,7 @@ with sync_playwright() as p:
       ('introductions', TABLE('introductions'), KNOW, 'Met through', 'Frieda Lane'), ('where you met', TABLE('met_at'), KNOW, 'Met at', 'Record fair'), ('how it started', TABLE('first_links'), KNOW, None, 'Connected since'), ('lists', TABLE('list_members'), 'On your lists', None, 'Venues and bookers')]
     for what, init, heading, label, then in CASES:
         c, pg = opened(full(), init=init); place = pg.locator('main .psec', has=pg.locator('h2', has_text=heading)); said = place.locator('.ppart', has=pg.locator('.partfailed')).filter(has_text=label or '').first
-        check(f'{what}: says it couldn’t load, under its own heading', said.count() == 1 and 'Couldn’t load this.' in said.inner_text(), text(pg))
+        check(f'{what}: says it couldn’t load, under its own heading', said.count() == 1 and 'Couldn’t load this' in said.inner_text() and 'It’s probably your connection. Nothing’s been lost.' in said.inner_text(), text(pg))
         check(f'{what}: the rest is there', 'Ted Bell' in text(pg) and pg.locator('.psec:visible').count() == 5, pg.locator('.psec:visible').count())
         mend(pg); said.get_by_role('button', name='Try again').click(); pg.wait_for_timeout(300)
         check(f'{what}: Try again shows it', then in place.inner_text() and 'Couldn’t load' not in said.inner_text() if said.count() else then in place.inner_text(), place.inner_text())
@@ -148,7 +154,7 @@ with sync_playwright() as p:
         check(f'{what}: the main role stays, with the failure under it', 'Booker at Loud Cousins' in head.inner_text() and head.locator('.partfailed').count() == 1, head.inner_text())
         mend(pg); head.get_by_role('button', name='Try again').click(); pg.wait_for_timeout(300); check(f'{what}: Try again', 'Also tour manager' in head.inner_text() and 'Pier Radio' in head.inner_text() and head.locator('.partfailed').count() == 0, head.inner_text()); c.close()
     c, pg = opened(full(), init=RPC('my_contact_dates', 'contact_emails', 'boards_together', 'events_together', 'common_connections', 'member_work', 'other_roles_of', 'pass_on_card') + TABLE('contact_notes', 'introductions', 'met_at', 'list_members', 'first_links', 'contact_tags', 'conversation_links'))
-    check('all of them at once: the person is still there, and so are the sections', 'Ted Bell' in text(pg) and pg.locator('.pabout .partfailed').count() == 11, (pg.locator('.pabout .partfailed').count(), text(pg))); fits(pg, 'failed'); shot(pg, 'Contact_failed')
+    check('all of them at once: the person is still there, and so are the sections', 'Ted Bell' in text(pg) and pg.locator('.pabout .partfailed').count() == 11, (pg.locator('.pabout .partfailed').count(), text(pg))); check('Pass on doesn’t show when what they allow can’t be read', pg.locator('.phead .actions :is(a,button):visible').all_inner_texts() == ['Introduce', 'Save to phone'], text(pg, '.phead')); fits(pg, 'failed'); shot(pg, 'Contact_failed')
     tab(pg, 'Notes'); check('notes and tags that couldn’t load never look like none', pg.locator('.pnotes .partfailed').count() == 2 and text(pg, '#tab-notes').strip() == 'Notes', text(pg)); shot(pg, 'Contactnotes_failed')
     mend(pg); pg.locator('.notelist .partfailed button').click(); pg.wait_for_timeout(400); check('Try again brings the notes, and their number', 'big room' in text(pg, '.convs') and '2' in text(pg, '#tab-notes'), text(pg)); c.close()
     # a slow one says it's loading, in its place, and doesn't hold up the rest
@@ -183,7 +189,7 @@ with sync_playwright() as p:
     check('a save that fails: it stays open, with what you typed', dlg(pg).locator('input').input_value() == '7' and 'Something went wrong' in dlg(pg).inner_text()); c.close()
     c, pg = opened(full(), '#/m/jomarsh'); ext(pg, 'A1'); check('someone you aren’t connected to can have one', writes(pg, 'contact_notes') == [{'owner': ME, 'contact': JO, 'ext_id': 'A1'}] and 'Your records' in sections(pg), sections(pg)); c.close()
     c, pg = opened(full(), init=TABLE('contact_notes')); ext_open(pg); pg.wait_for_timeout(200)
-    check('one that can’t be read can’t be saved over', dlg(pg).locator('input').is_disabled() and 'Couldn’t load this.' in dlg(pg).inner_text()); ext_save(pg); check('nothing is sent', writes(pg, 'contact_notes') == [])
+    check('one that can’t be read can’t be saved over', dlg(pg).locator('input').is_disabled() and 'Nothing’s been lost.' in dlg(pg).inner_text()); ext_save(pg); check('nothing is sent', writes(pg, 'contact_notes') == [])
     mend(pg); dlg(pg).get_by_role('button', name='Try again').click(); pg.wait_for_timeout(300); check('Try again there reads it', dlg(pg).locator('input').input_value() == '0417'); c.close()
     c, pg = opened(full(), '#/person/' + OLI); box = pg.locator('main form label', has_text='Ext ID').locator('input'); check('someone not on the app has one too', box.input_value() == '88'); shot(pg, 'Offline_extid')
     box.fill('89'); btn(pg, 'Save').first.click(); pg.wait_for_timeout(300); check('and it saves', writes(pg, 'offline_contacts')[-1].get('ext_id') == '89', writes(pg, 'offline_contacts')); c.close()
@@ -221,10 +227,18 @@ with sync_playwright() as p:
     c, pg = opened(asked(), '#/m/samito'); m = text(pg); check('they asked you: their words, Accept, Not now, and what each does', all(x in m for x in ('Connect with Sam?', 'From the pier show', 'Accept', 'Not now', 'You’ll both see what the other shares.', 'Sam isn’t told if you press Not now.')) and btn(pg, 'Ask to connect').count() == 0, m); fits(pg, 'asked you'); shot(pg, 'Notconnected_askedyou')
     btn(pg, 'Not now').click(); pg.wait_for_timeout(700); check('Not now: the page as it is for anyone', len(calls(pg, 'connection_decline')) == 1 and btn(pg, 'Ask to connect').count() == 1 and btn(pg, 'Accept').count() == 0, text(pg)); c.close()
     c, pg = opened(asked(), '#/m/samito'); btn(pg, 'Accept').click(); pg.wait_for_timeout(700); check('Accept: connected, with the focus on it', 'Connected since' in text(pg) and pg.evaluate("document.activeElement.matches('.linked')"), text(pg)); c.close()
+    # how it started, when it was a scan of your code
+    x = asked(); x['tables']['connections'][-1]['source'] = 'scan'; c, pg = opened(x, '#/m/samito')
+    check('they scanned your code: how it started, over the answers', ' '.join(text(pg, '.askbox .detail').split()).lower() == f'how it started sam scanned your code · {short(ago(1))}'.lower() and top(pg, '.askbox .detail') < top(pg, '.askbox .btns'), text(pg, '.askbox')); shot(pg, 'Notconnected_askedyou-scan'); c.close()
+    # they'd said yes before you cancelled
+    x = full(connections=[conn(SAM, 'pending', at=ago(1))]); c, pg = opened(x, '#/m/samito'); check('while it’s out: no box round a phone’s page', boxed(pg) == (W >= 900))
+    pg.evaluate("Object.assign(window.__MOCK.tables.connections.find(c => c.addressee === '%s'), { status: 'accepted', accepted_at: new Date().toISOString() })" % SAM)
+    btn(pg, 'Cancel request').click(); pg.wait_for_selector('dialog[open]'); btn(pg, 'Cancel request', 'dialog[open]').click(); pg.wait_for_selector('.pabout > .pask .askbox')
+    check('a late yes: a clear gap under the box', pg.evaluate("() => { const h = [...document.querySelectorAll('.pabout .psec h2')].find(x => x.getClientRects().length); return h.getBoundingClientRect().top - document.querySelector('.pabout > .pask').getBoundingClientRect().bottom; }") >= 26, text(pg)); shot(pg, 'Scansent_toolate'); c.close()
     # only a name
     def named(**k):
         x = full(contact_notes=[{'owner': ME, 'contact': NIA, 'how_met': 'At the fair', 'ext_id': '9'}], saved_contacts=saved(NIA), **k); x['rpc']['member_names'] = [{'id': NIA, 'first_name': 'Nia', 'last_name': 'Vale', 'avatar_path': None}]; return x
-    c, pg = opened(named(), '#/m/' + NIA); s = sections(pg); check('a name only: the same page, with what’s yours', 'Nia Vale' in text(pg) and s['Your records'][0][1].startswith('9') and ['How we met', 'At the fair'] in s[MIGHT] and 'SYNC' in str(s) and btn(pg, 'Ask to connect').count() == 1, s); shot(pg, 'Notconnected_nameonly'); c.close()
+    c, pg = opened(named(), '#/m/' + NIA); s = sections(pg); check('a name only: the same page, with what’s yours', 'Nia Vale' in text(pg) and s['Your records'][0][1].startswith('9') and ['How you met', 'At the fair'] in s[MIGHT] and 'SYNC' in str(s) and btn(pg, 'Ask to connect').count() == 1, s); shot(pg, 'Notconnected_nameonly'); c.close()
 
     # ---------- someone whose details aren't available ----------
     SHARED = ('boards_together', 'common_connections', 'events_together', 'other_roles_of', 'contact_emails')
@@ -232,9 +246,10 @@ with sync_playwright() as p:
     for what, x in (('connected', full(met_at=[])), ('saved', full(met_at=[], connections=[], saved_contacts=saved(TED)))):
         x['heldMembers'] = [TED]; c, pg = opened(x, '#/m/' + TED); m = text(pg)
         check(f'{what}, details not available: the name, your notes and your records', all(w in m for w in ('Ted Bell', 'Ted’s details aren’t available right now.', 'Your notes are still here.', 'big room', '0417')), m)
-        check(f'{what}: nothing the two of you share is asked for or shown', none_shared(pg), m); fits(pg, 'not available'); shot(pg, 'Contact_notavailable' + ('' if what == 'connected' else '-saved')); c.close()
+        check(f'{what}: nothing the two of you share is asked for or shown', none_shared(pg), m); fits(pg, 'not available'); check(f'{what}, details not available: in a box', boxed(pg)); shot(pg, 'Contact_notavailable' + ('' if what == 'connected' else '-saved')); c.close()
     x = full(met_at=[], connections=[]); x['heldMembers'] = [TED]; x['blocks'] = [{'member': TED, 'blocked_at': ago(3)}]; c, pg = opened(x, '#/m/' + TED)
-    check('one you’ve blocked, the same', 'You’ve blocked Ted' in text(pg) and none_shared(pg), (calls(pg, 'boards_together'), text(pg))); c.close()
+    check('one you’ve blocked, the same', 'You’ve blocked Ted' in text(pg) and none_shared(pg) and boxed(pg), (calls(pg, 'boards_together'), text(pg))); shot(pg, 'Blocked_notavailable'); c.close()
+    x = full(connections=[]); x['blocks'] = [{'member': JO, 'blocked_at': ago(3)}]; c, pg = opened(x, '#/m/jomarsh'); check('one you’ve blocked: in a box', 'You’ve blocked Jo' in text(pg) and boxed(pg), text(pg)); shot(pg, 'Blocked'); c.close()
     c, pg = opened(named(), '#/m/' + NIA, init=RPC('member_away')); check('whether they’re available can’t be read: that’s said, and nothing shared is shown', pg.locator('.partfailed').count() == 1 and none_shared(pg), text(pg))
     mend(pg); pg.locator('.partfailed button').click(); pg.wait_for_timeout(600); check('Try again: the page', 'SYNC' in text(pg), text(pg)); c.close()
     x = full(); x['heldMembers'] = [TED]; c, pg = opened(x, '#/m/' + TED + '/common'); check('nor by the address of the people you both know', 'Frieda' not in text(pg) and 'aren’t available' in text(pg), text(pg)); c.close()

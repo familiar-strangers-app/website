@@ -21,7 +21,7 @@ import { noteDoor } from './doors.js?v=20270101090901';
 import { pubHeader, withNode, dayMonth, deletedOn, fullDay } from './pubhead.js?v=20270101090901';
 import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270101090901';
 import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE } from './roles.js?v=20270101090901';
-import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20270101090901';
+import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, detail as detailRow, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20270101090901';
 import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270101090901';
 import { watchAsks } from './asks.js?v=20270101090901';
 import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, partFailed, drawnSoon } from './person.js?v=20270101090901';
@@ -2797,7 +2797,8 @@ async function goneDialog(id, name, box) {
 }
 // They've asked you: what they wrote, Accept and Not now, with what each does (Nconnect's words). Not now leaves the page as it is
 // for anyone you aren't connected to.
-const askedBox = (p, at, redraw) => sayBox(t('ask.question', { name: callName(p) }), null, { big: true, live: true, cls: 'askbox', kids: [theirWords(at),
+const askedHow = (p, { theirs: a }) => { const how = startedBy({ source: a.source, you_asked: false, card: a.card, name: callName(p), on: a.sent_at }); return how && detailRow(t('ask.how_started'), how); };
+const askedBox = (p, at, redraw) => sayBox(t('ask.question', { name: callName(p) }), null, { big: true, live: true, cls: 'askbox', kids: [askedHow(p, at), theirWords(at),
   h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'contacts.accept', onclick: once(async b => {
       const got = await acceptAsk(at.conn.id, p.id);
       const wait = got === 'gone' ? await goneDialog(p.id, callName(p), true) : undefined;
@@ -2980,9 +2981,9 @@ async function drawPerson({ p, at, saved, block, say, redraw, start, named, bare
     const same = sameMember(), card = await parts.forPhone();
     if (!same()) return;
     if (card) downloadVcard(card); else flash(t('ask.email_failed'), 'bad'); }) });
-  // Pass on is there once the database says their card can be; its page asks again
+  // Pass on is there once the database says their card can be, never on a guess; its page asks again
   const passOn = h('a', { class: 'btn small ghost withicon', href: memberHref(p) + '/card', hidden: true }, icon('share', 16), h('span', { i18n: 'member.pass_on' }));
-  const pass = connected ? read(s => sb.rpc('pass_on_card', { p_other: p.id }).abortSignal(s)).then(r => { passOn.hidden = !(r.state === 'failed' || r.data); }) : null;
+  const pass = connected ? read(s => sb.rpc('pass_on_card', { p_other: p.id }).abortSignal(s)).then(r => { passOn.hidden = !(r.state === 'answered' && r.data); }) : null;
 
   const doSave = once(async b => {
     const { data, error } = await sb.rpc('contact_save', { p_member: p.id, p_source: 'member_page', p_event: null });
@@ -3016,7 +3017,7 @@ async function drawPerson({ p, at, saved, block, say, redraw, start, named, bare
   const tabs = twoTabs(aboutBox, notesBox, open ? open.dataset.tab : ['notes', 'note'].includes(start) ? 'notes' : 'about');
   const face = avatar(p, 'lg'), search = cameFrom.startsWith('#/search');
   page(backLink(search ? cameFrom : '#/contacts', t(search ? 'search.heading' : 'contacts.heading')),
-    h('section', { class: 'card pinned personpage' + (named ? ' nameonly' : '') },
+    h('section', { class: 'card pinned personpage' + (named ? ' nameonly' : '') + (box ? ' boxed' : '') },
       personHead(p, face, { kind: connected ? 'link' : 'asked', menu, under: parts.under, buttons: connected ? [introBtn, toPhone, passOn] : null }),
       isAdmin && !named ? adminPhotoSpot(p, face) : null, under, tabs));
   tabs.count();

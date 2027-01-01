@@ -43,7 +43,7 @@ with sync_playwright() as p:
             if hs() != '#/contacts' or pg.locator('svg.web').count() or any('/web' in (v or '') for v in views): fails.append('web hidden: ' + at)
         pg.screenshot(path=f'/tmp/k/net_{w}.png', full_page=True)
         # an introduction starts from a member page, and that person is fixed
-        pg.goto(BASE + '/app/#/m/sam'); pg.wait_for_selector('main :text("you introduced them to")')
+        pg.goto(BASE + '/app/#/m/sam'); pg.wait_for_selector('main :text("You introduced them to")')
         pg.locator('main button', has_text='Introduce').first.click()
         ip = pg.locator('.newpanel', has=pg.locator('select'))
         fixed = ip.locator('.fixedperson')
@@ -54,10 +54,10 @@ with sync_playwright() as p:
         calls = [c.get('args') for c in pg.evaluate('window.__rpcs || []') if c.get('fn') == 'introduce']
         print(w, 'introduce rpc:', calls)
         if calls != [{'p_a': U(2), 'p_b': U(3), 'p_note': 'Meet!'}]: fails.append('intro: sent for the fixed person')
-        pg.goto(BASE + '/app/#/m/sam'); pg.wait_for_selector('main :text("you introduced them to")')
+        pg.goto(BASE + '/app/#/m/sam'); pg.wait_for_selector('main :text("You introduced them to")')
         txt = pg.locator('main').inner_text()
-        print(w, 'member page intro lines:', 'you introduced them to Ana Ko' in txt, 'they introduced you to Lee Park' in txt)
-        if 'you introduced them to Ana Ko' not in txt: fails.append('member intro')
+        print(w, 'member page intro lines:', 'You introduced them to Ana Ko' in txt, 'They introduced you to Lee Park' in txt)
+        if 'You introduced them to Ana Ko' not in txt: fails.append('member intro')
         pg.goto(BASE + '/app/#/contacts'); pg.wait_for_selector('main :text("introduced you to")')
         txt = pg.locator('main').inner_text()
         print(w, 'contacts intros for you:', 'Introductions for you' in txt, 'Sam Rivera introduced you to' in txt)
