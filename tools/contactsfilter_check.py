@@ -184,9 +184,9 @@ with sync_playwright() as p:
     check('the chips and Filter step aside', not chips() and not pg.locator('.dt-picks').is_visible())
     check('why: the list, unless the Lists column says it', whys(pg) == (['On your list: Venues and bookers'] * 2 if PHONE else []), whys(pg)); shot(pg, 'search')
     if not PHONE:
-        pg.click('.dt-colsbtn'); pg.locator('.dt-colitem[data-col="groups"] input').click(); pg.keyboard.press('Escape')
+        pg.click('.dt-colsbtn'); pg.locator('.dt-colitem', has_text='Lists').locator('input').click(); pg.keyboard.press('Escape')
         check('with the Lists column hidden, the row says it', whys(pg) == ['On your list: Venues and bookers'] * 2, whys(pg))
-        pg.click('.dt-colsbtn'); pg.locator('.dt-colitem[data-col="groups"] input').click(); pg.keyboard.press('Escape')
+        pg.click('.dt-colsbtn'); pg.locator('.dt-colitem', has_text='Lists').locator('input').click(); pg.keyboard.press('Escape')
     for q, who, want in (('ana@north', 'Ana Ruiz', ['Email: ana@northside.example']), ('kick mic', 'Ben Ortiz', ['In your note: Wants the kick mic back by March.']), ('ana auckland', 'Ana Ruiz', []), ('ana ruiz', 'Ana Ruiz', [])):
         typed(pg, q); check(f'{q}: 1 person, {want or "nothing to say"}', names(pg) == [who] and whys(pg) == want and clean(pg.locator('.dt-found b').inner_text()) == f'1 person for “{q}”', [names(pg), whys(pg), texts(pg, '.dt-found')])
         if q != 'ana ruiz': shot(pg, 'search' + q.split('@')[0].replace(' ', ''))

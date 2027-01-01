@@ -55,7 +55,7 @@ ALLOW = [
     ('tools/hearfrom_check.py', r'saves only its group\b', 'the "hear from" filter\'s groups'),
     # kept on purpose: a member's saved state, and the old addresses
     ('docs/app/app.js', r"prefsId: 'groups?'", "each device's saved column choices are kept under the tables' old ids (renaming would lose them)"),
-    ('docs/app/app.js', r"\bkey: 'groups'|column's key stays `groups`", "the column's key, named in members' saved column choices (my_table_prefs): renaming would lose them"),
+    ('docs/app/app.js', r"\bkey: 'groups'|\blist: \['groups', r =>|column's key stays `groups`", "the column's key, named in members' saved column choices (my_table_prefs): renaming would lose them"),
     ('tools/*_check.py', r"\bdt-c-groups\b|column's key stays `?groups\b", "the column's class follows its kept key 'groups'"),
     ('docs/app/app.js', r"path: '(contacts/)?groups?(/[^']*)?'", 'the old addresses keep landing on the list addresses, forever'),
     ('*', r"#/(contacts/)?groups?\b[^\s'\"\])]*", 'the old addresses keep landing on the list addresses, forever'),
