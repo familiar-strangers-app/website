@@ -7,12 +7,12 @@
 // A read is tried again before it gives up, and then says so: never "no lists", never an empty list. Renaming a list, deleting
 // it and taking people out leave what sending them once does, so they are sent again when no answer comes, and then what's
 // stored is read. Making one is sent once.
-import { sb, h, icon, field, backLink, moreMenu, land } from './lib.js?v=20270102212123';
-import { t } from './i18n.js?v=20270102212123';
-import { read, sendSame, sameMember } from './db.js?v=20270102212123';
-import { track } from './activity.js?v=20270102212123';
-import { dataTable } from './table.js?v=20270102212123';
-import { dayMonth } from './pubhead.js?v=20270102212123';
+import { sb, h, icon, field, backLink, moreMenu, land } from './lib.js?v=20270103003608';
+import { t } from './i18n.js?v=20270103003608';
+import { read, sendSame, sameMember } from './db.js?v=20270103003608';
+import { track } from './activity.js?v=20270103003608';
+import { dataTable } from './table.js?v=20270103003608';
+import { dayMonth } from './pubhead.js?v=20270103003608';
 
 // ctx, from app.js: here(); me() the signed-in member's id; flash(); pop(…) a pop-up that asks first, dialogError(error) what one says
 // when its save fails; tabs() the tabs of Contacts; couldnt(retry) the box for what couldn't be read; people(id) everyone on a list, or null;
