@@ -169,6 +169,8 @@ lists7c_check.py 390
 lists7c_check.py 1280
 liststable_check.py 390
 liststable_check.py 1280
+mylists_check.py 390
+mylists_check.py 1280
 listpage_check.py 390
 listpage_check.py 1280
 peoplefilters_check.py 390

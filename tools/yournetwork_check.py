@@ -72,7 +72,7 @@ with sync_playwright() as p:
     check('every view fits on screen', all(l >= 0 and r <= W + 1 and hh > 0 for l, r, hh in boxes), boxes)
     check('no sideways scrolling (views bar)', nowide(pg), pg.evaluate('document.documentElement.scrollWidth'))
     pg.screenshot(path=f'/tmp/k/viewsbar_{W}.png')
-    for view, want, sel in (('lists', '#/contacts/lists', '.listsempty'), ('businesses', '#/contacts/businesses', '[data-table="businesses"]'),
+    for view, want, sel in (('lists', '#/contacts/lists', '.mylists .ct-nobody'), ('businesses', '#/contacts/businesses', '[data-table="businesses"]'),
                             ('people', '#/contacts', '.contacts7c')):
         pg.click(f'main .seg.views .segbtn[data-view="{view}"]'); pg.wait_for_timeout(900)
         check(f'tapping {view} opens it, lit in the bar and the menu', pg.evaluate('location.hash') == want and onview() == view and navon(pg) == ('Businesses' if view == 'businesses' else 'Contacts')
@@ -90,7 +90,7 @@ with sync_playwright() as p:
         ctx, pg, pe = open_page(b, mock(), old)
         ok = pg.evaluate('location.hash') == want and navon(pg) == ('Businesses' if extra else 'Contacts')
         if extra: ok = ok and pg.locator(f'[data-table="businesses"] .dt-chip[data-status="{extra}"][aria-pressed="true"]').count() == 1
-        else: ok = ok and pg.locator('main .listsempty').count() == 1
+        else: ok = ok and pg.locator('main .mylists .ct-nobody').count() == 1
         check(f'{old} lands on {want}', ok, [pg.evaluate('location.hash'), navon(pg)])
         # followed from inside the app, Back skips the old address
         pg.evaluate("location.hash = '#/contacts'"); pg.wait_for_timeout(700)
@@ -240,12 +240,11 @@ with sync_playwright() as p:
 
     # 5. Rules elsewhere: create buttons, tick boxes, the … menu
     ctx, pg, pe = open_page(b, mock(), '#/contacts/lists')
-    ng = pg.locator('.pagehead .actions button', has_text='New list')
-    check('+ New list beside the heading, with a plus icon', ng.count() == 1 and ng.locator('svg').count() == 1)
+    ng = pg.locator('main .ng-open')
+    check('no lists yet: one button, Make a list', ng.count() == 1 and ng.inner_text().strip() == 'Make a list', ng.all_inner_texts())
     ng.click(); pg.wait_for_timeout(500)
-    dlg = pg.locator('dialog.newlist[open]')
-    dlg.locator('input[type=text]').fill('Music supervisors'); dlg.locator('button', has_text='Next').click(); pg.wait_for_timeout(200)
-    dlg.locator('button', has_text='Make list').click(); pg.wait_for_timeout(700)
+    dlg = pg.locator('dialog.appdialog[open]')
+    dlg.locator('input[type=text]').fill('Music supervisors'); dlg.locator('button[type=submit]').click(); pg.wait_for_timeout(700)
     check('New list asks for a name and saves it', rpcs(pg, 'list_save')[:1] == [{'p_id': None, 'p_name': 'Music supervisors', 'p_business': None}], rpcs(pg, 'list_save'))
     pg.goto(BASE + '/app/#/contacts'); pg.wait_for_timeout(1000)
     check('tick boxes are deep pink', pg.evaluate("getComputedStyle(document.querySelector('main input[type=checkbox]')).accentColor") == PINK)

@@ -1629,6 +1629,68 @@ dialog.setdlg.persondlg.birthask .saybox p{margin:2px 0 0}
 @media (max-width:700px){[data-table="contacts"]>.dt-tools{display:none}}
 /* ==== end of Contacts and its filter ==== */
 
+/* ==== your lists: the Lists tab, and a list's page (new-look 105; mylists.js) ==== */
+.listlock{display:flex;align-items:center;gap:6px;margin:0;font-size:var(--text-small)}.listlock .icon{flex:none}
+.mylists .ct-nobody{margin-top:16px}.wrap:has(>:is(.mylists,.mylist)){max-width:1180px}
+.listrows a,.l-person{font-weight:700;color:inherit;overflow-wrap:anywhere}.l-person{text-decoration:none}.l-person:hover{text-decoration:underline}
+.listrows tbody tr,.mylist .dt-table tbody tr{cursor:default}.listrows tbody tr:hover,.mylist .dt-table tbody tr:hover{background:none}
+.listrows .moremenu>summary{position:relative;width:30px;height:30px;border-width:var(--line-small)}.listrows .moremenu>summary::after{content:'';position:absolute;inset:-9px}
+.listrows .moremenu>summary .icon{width:16px;height:16px}
+.listrows .menu-pop{text-align:left}.listrows .sheetmenu .sheettop{border-bottom:var(--line) solid var(--ink);padding-bottom:12px;margin:0}.listrows .sheettop h2{overflow-wrap:anywhere}.listrows .sheettop .iconbtn{width:44px;height:44px;flex:none}
+/* a small button can be pressed in 44 by 44, whatever size it's drawn; "Clear" and "Show more" are 44 high */
+:is(.mylists,.mylist) :is(.btn,.segbtn,.dt-sort),.backlink:has(+.mylist),dialog:is(.listask,.listname) .btn{position:relative}
+:is(.mylists,.mylist) :is(.btn,.segbtn,.dt-sort)::after,.backlink:has(+.mylist)::after,dialog:is(.listask,.listname) :is(.btn,.dlgx)::after{content:'';position:absolute;inset:min(0px,calc((100% - 44px)/2))}
+.mylist .dt-colsbtn::after{inset:-18px 0 0}.mylist .dt-sort::after{top:-8px;bottom:-20px}   /* what's under one is never over the other */
+.mylist :is(.dt-more,.listnone) .btn.small{display:inline-flex;align-items:center;min-height:44px}
+.l-more{width:30px;text-align:right}
+.mylist .pagehead{margin-bottom:8px}.mylist .pagehead h1{min-width:0;overflow-wrap:anywhere}
+.mylist .listcount{margin:0;font-size:var(--text-small)}
+.mylist .btn.small{min-height:28px;padding:5px 11px;box-sizing:border-box}.mylist .btn.small.withicon{gap:8px}.mylist .btn.small .icon{margin:0}
+.mylist .dt-colsbtn{display:inline-flex;align-items:center;gap:8px}.mylist .dt-colsbtn[aria-expanded=true]{background:var(--white);color:var(--ink)}
+.mylist .dt-tools{justify-content:flex-end;margin-top:12px}.mylist .dt-wrap,.mylist .dt-table{margin-top:0}
+.mylist .dt>.dt-searchwrap{max-width:none;min-height:36px;padding:5px 11px}@media (min-width:701px){.mylist .dt>.dt-searchwrap .dt-search{font-size:var(--text)}}
+.mylist .dt-table td{padding:10px 10px 10px 0;border-color:var(--grey-line);overflow-wrap:anywhere}.mylist .dt-table th{padding:8px 10px 8px 0}
+.mylist .dt-sort.on{color:var(--muted)}.mylist .dt-sort:not(.on) .dt-arrow{opacity:0}.mylist .dt-sort:is(:hover,:focus-visible) .dt-arrow{opacity:1}
+.mylist .dt-phone .dt-prow{padding:12px 0;border-color:var(--grey-line)}.mylist .dt-phone .l-person{font-size:var(--text)}
+.mylist .l-says{margin:4px 0 0;font-size:var(--text-small);line-height:1.5;color:var(--muted);overflow-wrap:anywhere}.l-says b{font-weight:400;color:var(--ink)}
+.mylist .invitehow{display:block;font-size:var(--text-small);font-weight:400}
+.mylist .dt-more{flex-direction:column;align-items:flex-start;margin:8px 0 0}.mylist .dt-more:empty{display:none}.mylist .dt-more .hint{font-size:var(--text-small)}
+.listfoot{margin-top:18px}.listfoot .btns{gap:16px 10px;margin:0}.listfoot .btns+.btns{margin-top:16px}
+.listpick{border-top:var(--line) solid var(--ink);padding-top:14px}.listpick .hint{margin:0 0 10px;font-size:var(--text-small)}.listpick .error{margin:0}.listpick .error:empty{display:none}.listpick .error p{margin:0 0 10px}
+.listnone{margin-top:18px}.listnone p{margin:0 0 10px}
+dialog.setdlg.persondlg.listask .btns{justify-content:flex-start}
+dialog.setdlg.persondlg.listname .dlgx{width:44px;height:44px}dialog.setdlg.persondlg.listname h2{min-height:44px;margin-right:56px}
+dialog.setdlg.persondlg.listname .f{margin-top:16px}.listname .f>span:first-child{font-size:var(--text-label);font-weight:400;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+dialog.setdlg.persondlg.listname .f input{font-size:var(--text-field);margin:0}dialog.setdlg.persondlg.listname .f .hint{display:block;margin-top:8px;color:var(--muted)}
+dialog.setdlg.persondlg.listname .btns .btn{min-height:44px;font-size:var(--text);padding:10px 16px;border-width:var(--line)}
+@media (max-width:699px){
+  .listrows .sheetmenu .menu-pop{padding:16px 18px 24px}.listrows .sheetmenu [role=menuitem]{align-items:center;gap:14px;min-height:52px;padding:0 2px;font-size:15px;border-bottom:var(--line-thin) solid var(--grey-line)}.listrows .sheetmenu [role=menuitem] .icon{margin:0;width:20px;height:20px}
+  dialog.setdlg.persondlg.listname{padding:16px 18px 24px}dialog.setdlg.persondlg.listname .dlgx{top:16px;right:18px}
+}
+@media (max-width:700px){
+  .mylist .dt-tools{display:none}
+  .mylists .listrows{margin-top:5px}
+  .listrows thead,.mylists .listrows .l-changed,.listrows .n{display:none}
+  .listrows,.listrows tbody{display:block}.listrows{margin-top:0}
+  .listrows tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px;padding:10px 0;border-bottom:var(--line-thin) solid var(--grey-line)}
+  .mylists .listrows td{display:block;padding:0;border:0;line-height:20px}.l-name{grid-area:1/1}.l-count{grid-area:2/1;font-size:var(--text-small);color:var(--muted)}.l-more{grid-area:1/2/3/3}
+  .listrows a{font-size:var(--text)}
+}
+@media (min-width:701px){
+  .listrows .sheetmenu .menu-pop{width:240px}
+  .listrows{margin-top:10px}.listrows .people{display:none}.mylists .listrows td.l-more{padding-right:0}
+  .listrows th:nth-child(1){width:45%}.listrows th:nth-child(2){width:16%}
+}
+@media (max-width:899px){
+  .wrap:has(>.mylist){padding:12px 16px 48px}.card.mylist{margin:0;padding:20px 18px 24px}
+  .wrap>.backlink:has(+.mylist){margin:0 0 12px}
+}
+@media (min-width:900px){
+  .wrap:has(>.mylist){padding:28px 32px 48px}.card.mylist{margin:0;padding:28px 32px 32px}.mylist h1{font-size:32px}
+  .wrap>.backlink:has(+.mylist){margin:0 0 12px}
+}
+/* ==== end of your lists ==== */
+
 /* Motion stops for anyone who has it turned off on their phone or computer */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 

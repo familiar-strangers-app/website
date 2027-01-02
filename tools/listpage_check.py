@@ -1,9 +1,9 @@
-# Ticket 07: a list's own page. Replaces the old Lists page's tests (lists_check.py and lists7c_check.py kept
+# Ticket 07: a business's list's own page (your own lists' are mylists_check.py's, since new-look 105 part 4). Replaces the old Lists page's tests (lists_check.py and lists7c_check.py kept
 # their other parts).
-#  - a list opens from the Lists table and from a list pill in the People table; old addresses land sensibly
+#  - a list opens from the business's Lists table and from a list pill in the People table; old addresses land sensibly
 #  - its name, its owner and its people, in the same table as Contacts: all three kinds, how invites reach each
 #  - a business list shows everyone in it, including people who aren't your contacts
-#  - Rename and Delete are app dialogs; Delete says the people stay in your contacts and goes back to Lists
+#  - Rename and Delete are app dialogs; Delete says nobody leaves anyone's contacts and goes back to the business's Lists
 #  - tick people: Take out, Invite to an event (the whole list, or some), Invite to a board you moderate
 #  - an invite button is left out when there's nothing to invite to
 #  - the old page's "Lists for…" picker, "Everyone you can add" and its search and filters are gone
@@ -17,6 +17,7 @@ PHONE = W <= 700
 stub = open('tools/stub-supabase.js').read()
 BIZ = '00000000-0000-4000-8000-0000000000b1'
 G1, G2, G3 = '00000000-0000-4000-8000-0000000000c1', '00000000-0000-4000-8000-0000000000c2', '00000000-0000-4000-8000-0000000000c3'
+OF = '#/contacts/lists/of/' + BIZ
 EV = '00000000-0000-4000-8000-0000000000e1'
 BOARD = '00000000-0000-4000-8000-0000000000d1'
 O1, O2 = '00000000-0000-4000-8000-0000000000f1', '00000000-0000-4000-8000-0000000000f2'
@@ -30,16 +31,16 @@ def mock(events=True, boards=True, lang='en'):
                       person('p4', 'Rua', 'Tane', 'Promoter', 'Wellington')],
          'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {}, 'business_lists': True}],
          'businesses': [{'id': BIZ, 'name': 'Northside Records', 'handle': 'northside', 'logo_path': None, 'parent_id': None}],
-         'business_members': [{'business_id': BIZ, 'profile_id': 'u1', 'role': 'team'}],
+         'business_members': [{'business_id': BIZ, 'profile_id': 'u1', 'role': 'admin'}],
          'connections': [{'id': 'c1', 'requester': 'u1', 'addressee': 'p1', 'status': 'accepted'}],
          'saved_contacts': [{'owner': 'u1', 'member': 'p2', 'source': 'search', 'created_at': '2026-11-01', 'removed_at': None}],
          'offline_contacts': [{'id': O1, 'owner': 'u1', 'name': 'Olga Ruiz', 'roles': 'Host', 'company': 'Bar Uno', 'email': 'olga@example.com'},
                               {'id': O2, 'owner': 'u1', 'name': 'Pia Lund', 'roles': 'DJ', 'company': None, 'email': None}],
-         'events': [{'id': EV, 'host_id': 'u1', 'business_id': None, 'title': 'Sync night', 'translations': None, 'starts_at': future, 'ends_at': None,
+         'events': [{'id': EV, 'host_id': 'u1', 'business_id': BIZ, 'title': 'Sync night', 'translations': None, 'starts_at': future, 'ends_at': None,
                      'timezone': 'Pacific/Auckland', 'city': 'Auckland', 'cancelled': False, 'look': None}] if events else [],
          'event_organizers': [], 'rsvps': [], 'contact_tags': [], 'list_optouts': [],
-         'lists': [{'id': G1, 'owner': 'u1', 'business_id': None, 'name': 'Showcase regulars'},
-                    {'id': G2, 'owner': 'u1', 'business_id': None, 'name': 'Empty one'},
+         'lists': [{'id': G1, 'owner': None, 'business_id': BIZ, 'name': 'Showcase regulars'},
+                    {'id': G2, 'owner': None, 'business_id': BIZ, 'name': 'Empty one'},
                     {'id': G3, 'owner': None, 'business_id': BIZ, 'name': 'Northside VIPs'}],
          # p4 is in the business list because a colleague added them: not Tim's contact
          'list_members': [{'list_id': G1, 'profile_id': 'p1', 'offline_id': None}, {'list_id': G1, 'profile_id': 'p2', 'offline_id': None},
@@ -77,15 +78,14 @@ focused = lambda pg: pg.evaluate("(document.activeElement && (document.activeEle
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
 
-    # 1. From the Lists table to a personal list's page
-    ctx, pg = open_page(b, mock(), '#/contacts/lists')
+    # 1. From the business's Lists table to a list's page
+    ctx, pg = open_page(b, mock(), OF)
     pg.locator(f'.dt[data-table="lists"] a[href="#/contacts/list/{G1}"]').click(); pg.wait_for_timeout(1000)
     check('a list in the Lists table opens its page', pg.evaluate('location.hash') == f'#/contacts/list/{G1}' and pg.locator('main h1').inner_text() == 'Showcase regulars',
           [pg.evaluate('location.hash'), pg.locator('main h1').inner_text()])
     main = pg.locator('main').inner_text()
-    check('says whose it is and how many', 'Owner: Just me' in main and '4 people' in main, main[:300])
-    check('Contacts is lit in the menu', pg.locator('.side-nav .nav-item.on[href="#/contacts"]').count() == 1)
-    check('a way back to Lists', pg.locator('main a.backlink[href="#/contacts/lists"]').count() == 1)
+    check('says whose it is and how many', 'Owner: Northside Records' in main and '4 people' in main, main[:300])
+    check('a way back to the business\'s Lists', pg.locator(f'main a.backlink[href="{OF}"]').count() == 1)
     r = rows(pg)
     check('its people, A to Z, in the shared table', names(pg) == ['Jo Marsh', 'Olga Ruiz', 'Pia Lund', 'Sam Kim'], names(pg))
     check('all three kinds shown', 'Connected' in r[0] and 'Not on the app' in r[1] and 'On the app' in r[3], r)
@@ -130,7 +130,7 @@ with sync_playwright() as p:
     # older addresses: an owner alone lands on the Lists table; #/groups/<owner>/<group> on the list
     for old, want in ((f'#/contacts/groups/me', '#/contacts/lists'), (f'#/contacts/groups/{BIZ}', '#/contacts/lists'), (f'#/groups/me/{G1}', f'#/contacts/list/{G1}')):
         ctx, pg = open_page(b, mock(), old)
-        ok = pg.evaluate('location.hash') == want and (pg.locator('.dt[data-table="lists"]').count() == 1 if want.endswith('lists') else pg.locator('main h1').inner_text() == 'Showcase regulars')
+        ok = pg.evaluate('location.hash') == want and (pg.locator('main .mylists').count() == 1 if want.endswith('lists') else pg.locator('main h1').inner_text() == 'Showcase regulars')
         check(f'{old} lands on {want}', ok, pg.evaluate('location.hash'))
         ctx.close()
 
@@ -146,21 +146,21 @@ with sync_playwright() as p:
     check('an empty name is caught in the dialog', dlg(pg).count() == 1 and 'Give the list a name' in dlg(pg).inner_text() and not rpcs(pg, 'list_save'))
     dlg(pg).locator('input[type=text]').fill('Showcase crew')
     dlg(pg).locator('input[type=text]').press('Enter'); pg.wait_for_timeout(700)
-    check('saved under the same owner', rpcs(pg, 'list_save') == [{'p_id': G1, 'p_name': 'Showcase crew', 'p_business': None}], rpcs(pg, 'list_save'))
+    check('saved under the same owner', rpcs(pg, 'list_save') == [{'p_id': G1, 'p_name': 'Showcase crew', 'p_business': BIZ}], rpcs(pg, 'list_save'))
     check('the new name shows, focus back on Rename', dlg(pg).count() == 0 and pg.locator('main h1').inner_text() == 'Showcase crew' and 'g-rename' in focused(pg), focused(pg))
     ctx.close()
 
     # 5. Delete: says the people stay; Cancel keeps it; OK goes back to Lists with the count down
     ctx, pg = open_page(b, mock(), f'#/contacts/list/{G1}')
     pg.locator('main .g-delete').click(); pg.wait_for_timeout(300)
-    check('Delete opens an app dialog that says the people stay in your contacts', dlg(pg).count() == 1 and 'The people stay in your contacts' in dlg(pg).inner_text(), dlg(pg).inner_text() if dlg(pg).count() else '')
+    check('Delete opens an app dialog that says nobody leaves anyone\'s contacts', dlg(pg).count() == 1 and "Nobody is removed from anyone's contacts" in dlg(pg).inner_text(), dlg(pg).inner_text() if dlg(pg).count() else '')
     dlg(pg).locator('button', has_text='Cancel').click(); pg.wait_for_timeout(300)
     check('Cancel keeps the list, focus back on Delete', not rpcs(pg, 'list_drop') and pg.locator('main h1').inner_text() == 'Showcase regulars' and 'g-delete' in focused(pg), focused(pg))
     pg.locator('main .g-delete').click(); pg.wait_for_timeout(300)
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(1200)
     check('deleted', rpcs(pg, 'list_drop') == [{'p_id': G1}], rpcs(pg, 'list_drop'))
     gt = [' '.join(x.split()) for x in pg.locator('.dt[data-table="lists"] [data-id]').all_inner_texts()]
-    check('back on the Lists table, without it', pg.evaluate('location.hash') == '#/contacts/lists' and len(gt) == 2 and not any('Showcase' in x for x in gt), gt)
+    check('back on the business\'s Lists table, without it', pg.evaluate('location.hash') == OF and len(gt) == 2 and not any('Showcase' in x for x in gt), gt)
     ctx.close()
 
     # 5b. Deleting a business list says nobody leaves anyone's contacts
@@ -312,7 +312,7 @@ with sync_playwright() as p:
     # 11. Japanese
     ctx, pg = open_page(b, mock(lang='ja'), f'#/contacts/list/{G1}', lang='ja')
     main = pg.locator('main').inner_text()
-    check('Japanese wording', '持ち主：自分だけ' in main and 'リスト' in pg.locator('main a.backlink').inner_text(), main[:200])
+    check('Japanese wording', '持ち主：Northside Records' in main and 'リスト' in pg.locator('main a.backlink').inner_text(), main[:200])
     ctx.close()
 
     check('never a browser pop-up', not popups, popups)

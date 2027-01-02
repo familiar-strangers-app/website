@@ -1,38 +1,39 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, initials, isHandle, dropSearches, lastSearches, keepSearch, dropSearch, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap, isAddress } from './lib.js?v=20270102182902';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20270102182902';
-import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270102182902';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20270102182902';
-import { iconsCard, iconsRow } from './icons.js?v=20270102182902';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate, sentenceGap } from './i18n.js?v=20270102182902';
-import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270102182902';
-import { placePicker } from './places.js?v=20270102182902';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20270102182902';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20270102182902';
-import { plainNote, refHref, KIND_CODE } from './notes.js?v=20270102182902';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270102182902';
-import { initInbox, inboxView, inboxNumber, inboxAt, countInbox } from './inbox.js?v=20270102182902';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270102182902';
-import { businessWireSection } from './wire_biz.js?v=20270102182902';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270102182902';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270102182902';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270102182902';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20270102182902';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270102182902';
-import { addPeopleButton } from './bizimport.js?v=20270102182902';
-import { noteDoor } from './doors.js?v=20270102182902';
-import { pubHeader, withNode, dayMonth, dayParts, shortTime, deletedOn, fullDay } from './pubhead.js?v=20270102182902';
-import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270102182902';
-import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, ROLE_MAX, GONE } from './roles.js?v=20270102182902';
-import { cardAt, cardHash, cardPage, scanCard, cardLines, sayBox, sentSay, badged, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold, detail as detailRow } from './scan.js?v=20270102182902';
-import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270102182902';
-import { watchAsks } from './asks.js?v=20270102182902';
-import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, failedPart, aboutBoxes, drawnSoon } from './person.js?v=20270102182902';
-import { pickFilter } from './pickfilter.js?v=20270102182902';
-import { initNotes, notesBlock, tagsRow, typedIn, dropIn } from './contactnotes.js?v=20270102182902';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, initials, isHandle, dropSearches, lastSearches, keepSearch, dropSearch, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap, isAddress } from './lib.js?v=20270102212123';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20270102212123';
+import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270102212123';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20270102212123';
+import { iconsCard, iconsRow } from './icons.js?v=20270102212123';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate, sentenceGap } from './i18n.js?v=20270102212123';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270102212123';
+import { placePicker } from './places.js?v=20270102212123';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20270102212123';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20270102212123';
+import { plainNote, refHref, KIND_CODE } from './notes.js?v=20270102212123';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270102212123';
+import { initInbox, inboxView, inboxNumber, inboxAt, countInbox } from './inbox.js?v=20270102212123';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270102212123';
+import { businessWireSection } from './wire_biz.js?v=20270102212123';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270102212123';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270102212123';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270102212123';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20270102212123';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270102212123';
+import { addPeopleButton } from './bizimport.js?v=20270102212123';
+import { noteDoor } from './doors.js?v=20270102212123';
+import { pubHeader, withNode, dayMonth, dayParts, shortTime, deletedOn, fullDay } from './pubhead.js?v=20270102212123';
+import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270102212123';
+import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, ROLE_MAX, GONE } from './roles.js?v=20270102212123';
+import { cardAt, cardHash, cardPage, scanCard, cardLines, sayBox, sentSay, badged, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold, detail as detailRow } from './scan.js?v=20270102212123';
+import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270102212123';
+import { watchAsks } from './asks.js?v=20270102212123';
+import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, failedPart, aboutBoxes, drawnSoon } from './person.js?v=20270102212123';
+import { pickFilter } from './pickfilter.js?v=20270102212123';
+import { initLists, myListsView, myListView } from './mylists.js?v=20270102212123';
+import { initNotes, notesBlock, tagsRow, typedIn, dropIn } from './contactnotes.js?v=20270102212123';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20270102182902';
+const STAMP = '20270102212123';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -3208,7 +3209,7 @@ async function hostInvitesBlock(id, ev, biz, redraw) {
       chips, rows] : h('p', { class: 'hint', i18n: 'invites.none_yet' }),
     h('h3', { class: 'label', i18n: 'invites.more' }),
     (lists || []).length ? h('div', { class: 'f' }, h('span', { i18n: 'lists.invite_a_list' }), pick) :
-      h('p', { class: 'hint' }, t('lists.no_lists_yet') + ' ', h('a', { href: '#/contacts/lists', i18n: 'lists.make_one' })),
+      h('p', { class: 'hint' }, t('lists.no_lists_yet') + ' ', h('a', { href: '#/contacts/lists' + (ev.business_id ? '/of/' + ev.business_id : ''), i18n: 'lists.make_one' })),
     box);
 }
 
@@ -4381,7 +4382,7 @@ async function addToList(allRows) {
 }
 
 // Contacts is one area (8 Dec): People, Businesses and Lists are tabs across the top. Each is its own function
-// (contactsView, businessesView, listsTableView), so a later step can replace one without touching the others.
+// (contactsView, businessesView, mylists.js's myListsView), so a later step can replace one without touching the others.
 // Each: [key, label]. The Web view is hidden for now (Tim, 21 Dec; dec-design 01): its addresses open People.
 const CONTACT_VIEWS = [['', 'view.people'], ['businesses', 'view.businesses'], ['lists', 'view.lists']];
 const contactsBar = current => h('nav', { class: 'seg views ctabs', 'aria-label': t('contacts.heading') }, CONTACT_VIEWS.map(([key, label]) =>
@@ -4559,14 +4560,11 @@ function newListButton(then) {
   } }, icon('plus', 16), h('span', { i18n: 'lists.new' }));
 }
 
-// The Lists view (ticket 06): every list you can use, personal and business together, in the shared table, with
-// Name, Owner ("Just me" or the business), People and Last invited (ticket 09: the latest invite to an event or a board
-// made with the list, or a dash; blank while the database doesn't say). A name opens the list. The owner is shown,
-// never offered to change.
+// A business's lists, from its dashboard (#/contacts/lists/of/<id>), in the shared table, with Name, Owner, People and Last
+// invited (ticket 09: the latest invite to an event or a board made with the list, or a dash; blank while the database
+// doesn't say). A name opens the list. The owner is shown, never offered to change. Your own lists are mylists.js's.
 // A failed load never looks like "no lists": what loaded is shown, with a line and Try again for the rest. The empty
 // state shows only when every load worked and found nothing.
-// With `owner` (a business's id, from its dashboard: #/contacts/lists/of/<id>), only that business's lists, with a
-// line saying so and a link to all of them.
 async function listsTableView(focusNew, owner) {
   const nav = here(), { page } = nav;
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
@@ -4577,18 +4575,14 @@ async function listsTableView(focusNew, owner) {
   const retryLine = key => h('div', { class: 'listsfailed', role: 'alert' }, h('p', { class: 'typed', i18n: key }),
     h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => listsTableView(false, owner)) }));
   const { lists: every, teams, failed } = await loadLists();
-  let ownerName = null;
-  if (owner) {
-    const biz = (teams || []).find(x => x.id === owner);
-    if (teams && !biz) { nav.swap('#/contacts/lists'); return; }   // not one of yours: all your lists
-    ownerName = biz ? biz.name : null;
-  }
-  const all = owner ? every.filter(g => g.business_id === owner) : every;
-  const ofLine = ownerName ? h('p', { class: 'hint listsof' }, t('lists.only_of', { name: ownerName }) + ' ', h('a', { href: '#/contacts/lists', i18n: 'lists.show_all' })) : null;
+  const biz = (teams || []).find(x => x.id === owner);
+  if (teams && !biz) { nav.swap('#/contacts/lists'); return; }   // not one of yours: your own lists
+  const ownerName = biz ? biz.name : null, all = every.filter(g => g.business_id === owner);
+  const ofLine = ownerName ? h('p', { class: 'hint listsof' }, t('lists.only_of', { name: ownerName }) + ' ', h('a', { href: '#/contacts/lists', i18n: 'list.to_lists' })) : null;
   if (!all.length) {
     return done(h('section', { class: 'card pinned lists' }, ...contactsHead('lists', made), ofLine,
       failed ? retryLine(every.length ? 'lists.some_failed' : 'lists.load_failed')
-        : h('div', { class: 'listsempty' }, h('p', { class: 'typed', text: ownerName ? t('lists.none_of', { name: ownerName }) : t('lists.empty') }), newListButton(made))));
+        : h('div', { class: 'listsempty' }, h('p', { class: 'typed', text: t('lists.none_of', { name: ownerName }) }), newListButton(made))));
   }
   const by = { name: g => g.name.toLowerCase(), owner: g => g.owner.toLowerCase(), people: g => g.count, last: g => g.last || '' };
   const table = dataTable({
@@ -4615,12 +4609,12 @@ async function listsTableView(focusNew, owner) {
 }
 
 // ---------- a list's own page (ticket 07) ----------
-// Its name, its owner and its people, in the same table as Contacts. Rename and Delete sit in the head; Take out,
-// Invite to an event and Invite to a board act on the people you tick. An invite button is left out when there's
-// nothing to invite to (if that couldn't be checked, it stays, and its dialog checks again).
-// A business list shows everyone in it, including people a colleague added who aren't your contacts, so the people
-// are read from the list itself (the database lets you read a list's members only if you can edit the list), not
-// from your own contacts. A failed load never looks like an empty list: it says so, with Try again.
+// A personal list's page is mylists.js's. A business's: its name, its owner and its people, in the shared table. Rename and
+// Delete sit in the head; Take out, Invite to an event and Invite to a board act on the people you tick. An invite button is
+// left out when there's nothing to invite to (if that couldn't be checked, it stays, and its dialog checks again).
+// It shows everyone in it, including people a colleague added who aren't your contacts, so the people are read from the
+// list itself (the database lets you read a list's members only if you can edit the list), not from your own contacts.
+// A failed load never looks like an empty list: it says so, with Try again.
 async function readTwice(make) {
   let r = await make();
   if (r.error) { await new Promise(ok => setTimeout(ok, 1200)); r = await make(); }
@@ -4645,13 +4639,20 @@ async function listPeople(gid, biz) {
   // business's list, the business) knew them by, marked no longer on the app. Someone hidden for 30 days stays out.
   const seenIds = new Set(profs.flatMap(r => r.data.map(p => p.id)));
   // someone you can't read in full (not listed, not connected: ticket 32) is still in the list, by name and picture
-  const named = Object.values(await namesFor(pids.filter(id => !seenIds.has(id))));
+  const nameless = pids.filter(id => !seenIds.has(id));
+  const named = [];
+  for (const c of inChunks(nameless)) {
+    const r = await readTwice(() => sb.rpc('member_names', { p_ids: c }));
+    if (r.error) { console.error(r.error); return null; }   // never a list with someone missing from it
+    named.push(...(r.data || []).map(p => ({ ...p, named: true })));
+  }
   named.forEach(p => seenIds.add(p.id));
   const unread = pids.filter(id => !seenIds.has(id));
   let gone = [];
   if (unread.length) {
     const fm = await readTwice(() => sb.rpc('former_members', { p_ids: unread }));
-    const ids = fm.error ? [] : (fm.data || []).map(x => typeof x === 'string' ? x : x.former_members || x.id).filter(Boolean);
+    if (fm.error) { console.error(fm.error); return null; }
+    const ids = (fm.data || []).map(x => typeof x === 'string' ? x : x.former_members || x.id).filter(Boolean);
     if (ids.length) {
       const kept = await readTwice(() => sb.from('former_contacts').select('member,name,owner,business_id').in('member', ids));
       const nameOf = id => ((kept.data || []).find(k => k.member === id && (biz ? k.business_id === biz : k.owner === me.id)) || {}).name || '';
@@ -4704,7 +4705,7 @@ async function inviteToEventDialog({ events, bizId, listId, listName, ids, retur
 async function listPageView(gid) {
   const nav = here(), { page } = nav;
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const back = backLink('#/contacts/lists', t('view.lists'));
+  let back = backLink('#/contacts/lists', t('view.lists'));
   const retryLine = () => h('div', { class: 'listsfailed', role: 'alert' }, h('p', { class: 'typed', i18n: 'list.load_failed' }),
     h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => listPageView(gid)) }));
   const valid = /^[0-9a-f-]{36}$/i.test(gid || '');
@@ -4715,11 +4716,14 @@ async function listPageView(gid) {
       h('p', {}, h('a', { href: '#/contacts/lists', i18n: 'list.to_lists' }))));
   }
   const g = gr.data;
-  const [people, biz, events, boards] = await Promise.all([listPeople(g.id, g.business_id || null),
-    g.business_id ? readTwice(() => sb.from('businesses').select('id,name').eq('id', g.business_id).maybeSingle()) : null,
-    invitableEvents(g.business_id || undefined), boardsIModerate()]);
+  if (!g.business_id) return nav.run(() => myListView(g));
+  const listsHref = '#/contacts/lists/of/' + g.business_id;
+  back = backLink(listsHref, t('view.lists'));
+  const [people, biz, events, boards] = await Promise.all([listPeople(g.id, g.business_id),
+    readTwice(() => sb.from('businesses').select('id,name').eq('id', g.business_id).maybeSingle()),
+    invitableEvents(g.business_id), boardsIModerate()]);
   let all = people || [];
-  const ownerName = g.business_id ? ((biz && biz.data && biz.data.name) || '—') : t('lists.owner_me');
+  const ownerName = (biz.data && biz.data.name) || '—';
 
   const title = h('h1', { text: g.name, tabindex: '-1' });
   const countText = h('span', {});
@@ -4732,14 +4736,14 @@ async function listPageView(gid) {
         const nm = name.value.trim();
         if (!nm) return 'lists.name_needed';
         if (nm === g.name) return true;
-        const { error } = await sb.rpc('list_save', { p_id: g.id, p_name: nm, p_business: g.business_id || null });
+        const { error } = await sb.rpc('list_save', { p_id: g.id, p_name: nm, p_business: g.business_id });
         if (error) { console.error(error); return 'common.error'; }
         g.name = nm; title.textContent = nm; track('list_rename'); flash(t('common.saved'), 'ok');
         return true;
       } });
   };
   const drop = async () => {
-    const done = await appDialog({ title: t('lists.delete'), body: h('p', { text: t(g.business_id ? 'list.delete_biz' : 'lists.delete_confirm', { name: g.name }) }), ok: t('lists.delete'), danger: true,
+    const done = await appDialog({ title: t('lists.delete'), body: h('p', { text: t('list.delete_biz', { name: g.name }) }), ok: t('lists.delete'), danger: true,
       submit: async () => {
         const { error } = await sb.rpc('list_drop', { p_id: g.id });
         if (error) { console.error(error); return 'common.error'; }
@@ -4747,13 +4751,13 @@ async function listPageView(gid) {
       } });
     if (!done) return;
     track('list_delete'); flash(t('list.deleted', { name: g.name }), 'ok');
-    location.hash = '#/contacts/lists';
+    location.hash = listsHref;
   };
   const head = [h('div', { class: 'pagehead' }, title, h('div', { class: 'actions' },
       h('button', { type: 'button', class: 'btn small ghost g-rename', i18n: 'lists.rename', onclick: rename }),
       h('button', { type: 'button', class: 'btn small danger g-delete', i18n: 'lists.delete', onclick: drop }))),
     h('p', { class: 'hint g-owner' }, h('span', { text: t('list.owner', { name: ownerName }) }), countText),
-    g.business_id ? h('p', { class: 'hint', i18n: 'lists.owner_biz_hint' }) : null];
+    h('p', { class: 'hint', i18n: 'lists.owner_biz_hint' })];
   if (!people) return page(back, h('section', { class: 'card pinned listpage' }, ...head, retryLine()));
 
   // Whole list or some of it: when everyone in the list who can get it is ticked, the list itself is invited, so
@@ -4775,7 +4779,7 @@ async function listPageView(gid) {
   };
   const bulk = [{ key: 'takeout', label: () => t('list.take_out'), run: takeOut }];
   if (events === null || events.length) bulk.push({ key: 'invite', label: () => t('lists.invite'), applies: canEvent,
-    run: (rows, picked) => inviteToEventDialog({ events, bizId: g.business_id || undefined, listId: whole(rows, canEvent) ? g.id : null, listName: g.name, ids: rows.map(r => r.id),
+    run: (rows, picked) => inviteToEventDialog({ events, bizId: g.business_id, listId: whole(rows, canEvent) ? g.id : null, listName: g.name, ids: rows.map(r => r.id),
       known: leftOut(rows, picked, 'no_email'), returnTo: () => title }) });
   if (boards === null || boards.length) bulk.push({ key: 'board', label: () => t('lists.to_board'), applies: canBoard,
     run: (rows, picked) => inviteToBoardDialog({ boards, listId: whole(rows, canBoard) ? g.id : null, listName: g.name, ids: rows.map(r => r.id),
@@ -7694,6 +7698,10 @@ initRoles({ here, flash, sb: () => sb, member: () => session && me && !held ? se
 // A person's page (person.js)
 initPerson({ sb: () => sb, me: () => me && me.id, flash, pop: o => personPop(o), dialogError: e => dialogError(e), birthday: (d, m) => birthWords(d, m), titleOf: e => titleOf(e), memberHref: p => memberHref(p),
   card: id => { const w = myWork.find(x => x.id === id); return w && { name: workName(w) || w.email }; }, addToList: rows => addToList(rows), listHref: g => listHref(g) });
+// Your own lists (mylists.js)
+initLists({ here, me: () => me && me.id, flash, pop: o => personPop(o), dialogError: e => dialogError(e), tabs: () => contactsBar('lists'), couldnt: retry => couldnt(retry), people: id => listPeople(id),
+  personHref: r => contactHref(r), personName: r => contactName(r), gonePill: r => noLongerPill(r), events: () => invitableEvents(), boards: () => boardsIModerate(),
+  inviteToEvent: o => inviteToEventDialog(o), inviteToBoard: o => inviteToBoardDialog(o), leftOut: (rows, picked, reason) => leftOut(rows, picked, reason) });
 initNotes({ me: () => me && me.id, flash, pop: o => personPop(o), dialogError: e => dialogError(e) });
 const appAdmin = () => isAdmin;   // businessView has its own isAdmin (admin of that business)
 
@@ -7716,8 +7724,8 @@ const isEventId = id => /^[0-9a-f-]{36}$/i.test(id || '');
 const ROUTES = [
   // Contacts and its views (8 Dec): People (with a status: connected, on_app, not_on_app), Businesses, Lists
   { path: 'contacts/list/:id?', view: p => listPageView(p.id) },
-  { path: 'contacts/lists/of/:owner?', view: p => listsTableView(false, p.owner) },   // one business's lists (its dashboard)
-  { path: 'contacts/lists', view: () => listsTableView() },
+  { path: 'contacts/lists/of/:owner?', view: p => p.owner ? listsTableView(false, p.owner) : location.replace('#/contacts/lists') },   // one business's lists (its dashboard)
+  { path: 'contacts/lists', view: () => myListsView() },
   // 18 Dec: Lists got their name. Each of their old addresses lands on its list address, keeping the id and whatever follows.
   { path: 'contacts/group/:id?', view: p => location.replace('#/contacts/list' + (p.id ? '/' + p.id : '')) },
   { path: 'contacts/groups/of/:owner?', view: p => location.replace('#/contacts/lists/of' + (p.owner ? '/' + p.owner : '')) },
@@ -7828,11 +7836,11 @@ const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions
   rpc: askFirst(adminAwake, rpcTwice) };
 function rpcWithin(fn, args, signal) { return sb.rpc(fn, args).abortSignal(signal); }   // for db.js's read and sendSame, which end a slow try
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20270102182902'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20270102212123'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20270102182902'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20270102212123'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
-  areports: { load: () => import('./areports.js?v=20270102182902'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
+  areports: { load: () => import('./areports.js?v=20270102212123'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
     here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {
