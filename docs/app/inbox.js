@@ -110,7 +110,8 @@ const KINDS = {
   business_mention: { place: business, to: itsInbox, badge: true, action: link('inbox.a_reply') },
   business_claim: { place: business, to: itsInbox, badge: true, action: link('inbox.a_see') },
 };
-const PLAIN = { face: m => m.from ? null : square(), open: () => [h('p', { i18n: 'inbox.plain_body' })] };
+const PLAIN = { face: m => m.from ? null : square(), open: m => [h('p', { i18n: 'inbox.plain_body' }), h('div', { class: 'btns' },
+  h('button', { type: 'button', class: 'btn', i18n: 'common.reload', onclick: () => { history.replaceState(history.state, '', LIST + '/' + m.id); location.reload(); } }))] };   // the address is this message's, so it's open again after
 const kindOf = m => Object.prototype.hasOwnProperty.call(KINDS, m.kind) ? KINDS[m.kind] : PLAIN;
 const label = m => t(kindOf(m) === PLAIN ? 'inbox.k_plain' : 'inbox.k_' + m.kind);
 
@@ -344,9 +345,8 @@ export async function inboxView(id) {
       h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: e => { e.currentTarget.disabled = true; again(); } }));
   }
   function empty() {
-    const box = h('div', { class: 'msgempty' }, h('p', { role: 'status', i18n: me.types.length ? 'inbox.none_filtered' : me.tab === 'done' ? 'inbox.none_done' : 'inbox.none' }),
-      me.types.length ? h('p', {}, h('button', { type: 'button', class: 'link', i18n: 'common.clear', onclick: clear })) : null);
-    box.insertAdjacentHTML('beforeend', HOCKEY);
+    const filtered = me.types.length > 0, box = h('div', { class: 'msgempty' }, h('p', { role: 'status', i18n: filtered ? 'inbox.none_filtered' : me.tab === 'done' ? 'inbox.none_done' : 'inbox.none' }));
+    if (!filtered) box.insertAdjacentHTML('beforeend', HOCKEY);   // the game is for an empty tab; a filter has its Clear beside its chips
     return box;
   }
   function drawTabs() {

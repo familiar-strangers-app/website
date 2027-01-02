@@ -155,7 +155,7 @@ with sync_playwright() as p:
     ctx, pg = open_page(b, mock(role=None, invites=[dict(inv[0])], notes=[note(1, 'ti-1', 'Booker')]), '#/notes', init="window.__rpcFailIf = n => n === 'my_team_invites';")
     pg.wait_for_timeout(1800)
     fl = pg.locator('main .msgnote [role=alert]')
-    check("the inbox says it couldn't check the invites, with Try again", fl.count() == 1 and 'Couldn’t check which invites are still open.' in fl.inner_text()
+    check("the inbox says it couldn't check the invites, with Try again", fl.count() == 1 and fl.locator('strong').inner_text() == 'Couldn’t check which invites are still open'
           and fl.locator('button', has_text='Try again').count() == 1, pg.locator('main').inner_text()[:300])
     check('the messages still show', 'asked you to join its team as Booker' in row(pg, 1).inner_text())
     pg.evaluate('window.__rpcFailIf = null'); fl.locator('button', has_text='Try again').click(); pg.wait_for_timeout(1000)

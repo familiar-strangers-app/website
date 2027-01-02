@@ -64,7 +64,7 @@ export function dataTable(o) {
   const size = o.pageSize || 50;
   const mq = window.matchMedia ? window.matchMedia(PHONE) : { matches: false };
 
-  const root = h('div', { class: 'dt', 'data-table': o.id });
+  const root = h('div', { class: 'dt' + (seen ? ' dt-sought' : ''), 'data-table': o.id });   // dt-sought: something's typed in its search
   const chips = h('div', { class: 'dt-chips', role: 'group', 'aria-label': t('table.status') });
   const search = h('input', { type: 'search', class: 'dt-search', placeholder: o.searchLabel || t('table.search'), 'aria-label': o.searchLabel || t('table.search'), value: st.q });
   const find = h('label', { class: 'dt-searchwrap' }, icon('search', 16), search);
@@ -129,6 +129,7 @@ export function dataTable(o) {
   }
 
   function drawChips() {
+    root.classList.toggle('dt-sought', !!seen);
     if (o.picker) {
       o.picker.draw(whole, picks);
       chips.hidden = !!seen; if (seen) picks.hidden = true;

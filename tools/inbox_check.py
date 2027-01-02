@@ -93,6 +93,7 @@ with sync_playwright() as p:
     def failed(pg, where, first=FAILED[0]):   # Offline_phone's box
         x = pg.locator(f'{where} .searchbox[role=alert]')
         return x.count() == 1 and [y for y in x.inner_text().split('\n') if y.strip()] == [first] + FAILED[1:] and face(x, 'backgroundColor') == PALE and face(x, 'borderTopWidth') == '2px'
+    RED = 'rgb(185, 28, 28)'
     PALE, GREY, WHITE = 'rgb(253, 242, 248)', 'rgb(238, 238, 238)', 'rgb(255, 255, 255)'
     for W in widths:
         PHONE = W < 900
@@ -206,9 +207,10 @@ with sync_playwright() as p:
         shot(pg, 'inbox-filtered')
         go(pg, 'priority'); check(ids(pg) == [13, 9] and pg.locator('.msgpick').count() == 2, 'on every tab', ids(pg))
         pg.locator('[aria-label="Take off Wires"]').click(); pg.wait_for_timeout(350)
-        check(ids(pg) == [] and 'Nothing here with that filter on. Clear' in text(pg.locator('.msgunder')) and pg.locator('.hky').is_visible(), 'one taken off, and nothing left: it says why, with the game', text(pg.locator('.msgunder')))
+        check(ids(pg) == [] and text(pg.locator('.msgunder')) == 'Nothing here with that filter on.' and pg.locator('.hky').count() == 0, 'one taken off, and nothing left: it says why, without the game', text(pg.locator('.msgunder')))
+        check(pg.locator('.inbox .link:visible', has_text='Clear').count() == 1, 'and one Clear, the one beside the filter')
         shot(pg, 'inbox-filtered-empty')
-        pg.locator('.msgunder .link').click(); pg.wait_for_timeout(350); check(len(ids(pg)) == 7 and not pg.locator('.msgchips').is_visible(), 'Clear: all of them again', ids(pg))
+        pg.locator('.msgchips .link').click(); pg.wait_for_timeout(350); check(len(ids(pg)) == 7 and not pg.locator('.msgchips').is_visible(), 'Clear: all of them again', ids(pg))
         funnel.click(); pg.wait_for_timeout(150)
         if PHONE: pg.keyboard.press('Escape'); pg.wait_for_timeout(150); check(not box.is_visible() and funnel.get_attribute('aria-expanded') == 'false', 'Escape closes the sheet')
         else: box.locator('.iconbtn').click(); check(not box.is_visible(), 'the cross closes the panel')
@@ -301,7 +303,10 @@ with sync_playwright() as p:
             check(answers(pg) == ['Accept', 'Decline'] and 'Loading' not in text(pane(pg)), f'a link to an invite {what}: Accept and Decline', text(pane(pg)))
             if what == 'of Everything only': shot(pg, 'inbox-link-invite')
             dn = box[-1]['done']; pg.evaluate("window.__rpcFailIf = n => n === 'inbox_done'"); pane(pg).locator('.msgdone:visible').click(); pg.wait_for_timeout(700)
-            check(row(pg, 20).locator('[role=alert]').all_inner_texts() == [WORDS['en']['inbox.back_failed' if dn else 'inbox.done_failed']] and 'All done' not in text(pg.locator('main')), f'{what}: Done or Put back that doesn’t save comes back and says so', text(pg.locator('main'))[:200]); ctx.close()
+            check(row(pg, 20).locator('[role=alert]').all_inner_texts() == [WORDS['en']['inbox.back_failed' if dn else 'inbox.done_failed']] and 'All done' not in text(pg.locator('main')), f'{what}: Done or Put back that doesn’t save comes back and says so', text(pg.locator('main'))[:200])
+            check(face(row(pg, 20).locator('[role=alert]'), 'color') == RED, f'{what}: in red, never the app’s pink', face(row(pg, 20).locator('[role=alert]'), 'color'))
+            if dn is False and box[-1]['place'] == 'everything': shot(pg, 'inbox-done-failed')
+            ctx.close()
         if PHONE:
             ctx, pg = start([late()] + MANY(3), tab='everything'); row(pg, 20).locator('.msgline').click(); pg.wait_for_timeout(300); pg.reload(); pg.wait_for_timeout(1500)
             check(answers(pg) == ['Accept', 'Decline'], 'opened from Everything, and the page reloaded: the same', text(pane(pg))); ctx.close()
@@ -369,7 +374,12 @@ with sync_playwright() as p:
         check(ids(pg) == [8, 7, 6, 20, 3, 2] and row(pg, 8).locator('.msgline > span').first.inner_text() == 'There’s a message for you' and label(pg, 8) == 'Message · 3 min', 'a kind it doesn’t know is a plain row, and the list goes on', [ids(pg), label(pg, 8)])
         check(button(pg, 20) == [] and row(pg, 6).locator('.msgline').get_attribute('href') == '#/boards', 'one no longer open has no button; one with its board gone goes to the boards', button(pg, 20)); shot(pg, 'inbox-odd')
         row(pg, 8).locator('.msgline').click(); pg.wait_for_timeout(300)
-        check(WORDS['en']['inbox.plain_body'] in text(pg.locator('.msgpane')) and sent(pg, 'inbox_read') == [{'p_id': 8}], 'opened, it says how to see it', text(pg.locator('.msgpane'))); shot(pg, 'inbox-open-plain'); ctx.close()
+        check(WORDS['en']['inbox.plain_body'] in text(pg.locator('.msgpane')) and sent(pg, 'inbox_read') == [{'p_id': 8}], 'opened, it says how to see it', text(pg.locator('.msgpane'))); shot(pg, 'inbox-open-plain')
+        again = pg.locator('.msgpane button', has_text='Reload'); check(again.count() == 1 and face(again, 'backgroundColor') == 'rgb(249, 168, 212)' and text(pg.locator('.msgpane h2')) == 'There’s a message for you', 'with a pink Reload')
+        if again.count():
+            pg.evaluate("window.__here = true"); again.click(); pg.wait_for_timeout(1500)
+            check(pg.evaluate("window.__here === undefined") and pg.evaluate('location.hash') == '#/notes/8', 'Reload reads the page again, at the same message', pg.url)
+        ctx.close()
 
         # ---- the number: coming back to the tab, a late count, and another person on this browser ----
         ctx, pg = start(all_kinds(), path='help'); check(number(pg) == 5, 'on any page', number(pg))
@@ -397,7 +407,7 @@ with sync_playwright() as p:
             if PHONE: pg.locator('.msgpane .backlink').click()
             pg.locator('.msghead .iconbtn').click(); pg.wait_for_timeout(200); shot(pg, f'inbox-filter-{lang}'); box = pg.locator('.msgsheet' if PHONE else '.msgfilter')
             box.locator('[data-type=events]').check(); pg.wait_for_timeout(300); box.locator('.btn').click(); pg.wait_for_timeout(200); shot(pg, f'inbox-filtered-empty-{lang}')
-            pg.locator('.msgunder .link').click(); pg.wait_for_timeout(300); pg.evaluate("window.__rpcFailIf = n => n === 'inbox_done'"); row(pg, 18).locator('.msgdone').click(); pg.wait_for_timeout(400); shot(pg, f'inbox-done-failed-{lang}')
+            pg.locator('.msgchips .link').click(); pg.wait_for_timeout(300); pg.evaluate("window.__rpcFailIf = n => n === 'inbox_done'"); row(pg, 18).locator('.msgdone').click(); pg.wait_for_timeout(400); shot(pg, f'inbox-done-failed-{lang}')
             pg.evaluate("window.__rpcFailIf = null"); go(pg, 'done'); shot(pg, f'inbox-done-empty-{lang}'); ctx.close()
             ctx, pg = start([], lang=lang); check(w['inbox.none'] in text(pg.locator('main')), f'{lang}: nothing left'); shot(pg, f'inbox-empty-{lang}'); ctx.close()
     b.close()

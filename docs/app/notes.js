@@ -147,8 +147,11 @@ export function noteEditor(initial, opts = {}) {
     if (!mine() || !pending || pending.q !== q || pending.trigger !== trigger) return;
     if (r.state !== 'answered') return notRead(asked);
     const d = r.data || {};
+    // two with the same name: a handle tells them apart, and someone not on the app by where they work
+    const named = x => String(x || '').trim().toLowerCase(), twin = p => (d.people || []).filter(x => named(x.title) === named(p.title)).length > 1;
+    const which = p => p.kind === 'member' ? p.handle && '@' + p.handle : p.sub;
     options = trigger === '@'
-      ? [...(d.people || []).map(p => ({ code: p.kind === 'member' ? 'm' : 'o', id: p.id, name: p.title, sub: t(p.kind === 'member' && !p.connected ? 'ct.kind_on_app' : 'notes.contact'), pic: avatar(p, 'sm') })),
+      ? [...(d.people || []).map(p => ({ code: p.kind === 'member' ? 'm' : 'o', id: p.id, name: p.title, sub: twin(p) && which(p) || t(p.kind === 'member' && !p.connected ? 'ct.kind_on_app' : 'notes.contact'), pic: avatar(p, 'sm') })),
          ...(d.businesses || []).map(b => ({ code: 'b', id: b.id, name: b.name, sub: t('notes.business'), pic: logoBox(b.logo_path, b.name, 'sm') }))]
       : (d.events || []).map(e => ({ code: e.kind === 'log' ? 'l' : 'e', id: e.id, name: e.title, sub: [e.at && dayMonth(e.at), e.sub].filter(Boolean).join(' · ') }));
     options = options.slice(0, 8);

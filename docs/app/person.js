@@ -1,8 +1,9 @@
 // The parts of a person's page (new-look 105 part 2): the lines under their name, About and Notes, and the sections in
 // them. memberView() in app.js reads who they are and where you stand with them, and puts the parts together.
 //
-// Each part reads for itself. A read that fails says so in its own place, with Try again, and never looks like "none";
-// a part with nothing to show isn't there, and neither is the heading over parts with nothing to show.
+// Each part reads for itself. One that fails never looks like "none": one box says so, with Try again, under its heading
+// however many under it failed, or under the tabs when nothing could be read. A part with nothing to show isn't there, and
+// neither is the heading over parts with nothing to show.
 import { h, icon, ICONS, fullName, isFormer, channelLink, CHANNELS, noSuchFn, safeUrl, land, field } from './lib.js?v=20270102101145';
 import { t, locale } from './i18n.js?v=20270102101145';
 import { read, sendSame, sameMember } from './db.js?v=20270102101145';
@@ -62,37 +63,79 @@ const kids = (...nodes) => [...h('div', {}, ...nodes).childNodes];
 export const partFailed = (again, alert) => h('div', { class: 'searchbox partfailed', role: alert ? 'alert' : null }, h('strong', { i18n: 'search.failed' }), h('p', { i18n: 'search.failed_body' }),
   h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: e => { const b = e.currentTarget; if (b.hasAttribute('aria-busy')) return; b.setAttribute('aria-busy', 'true'); again(b); } }));
 const list = nodes => nodes.flatMap((n, i) => i ? [locale() === 'ja' ? '、' : ', ', n] : [n]);
-// ask() answers as db.js's read(); draw(data) gives what to show, or nothing. label: what this is, said over a failure.
-// first(): shown until it has answered, and beside a failure. el.load() reads it again; el.ready is its first answer.
-function part(ask, draw, { label, first } = {}) {
+// ask() answers as db.js's read(); draw(data) gives what to show, or nothing. first(): shown until it has answered, and
+// after a failure. el.load() reads it again; el.ready is its first answer. el.failed: it couldn't be read, which the box of
+// the place it's in says (oneBox)
+function part(ask, draw, { first } = {}) {
   const el = h('div', { class: 'ppart' }), mine = sameMember();
   let turn = 0;
   const put = (...nodes) => { el.replaceChildren(...kids(...nodes)); el.dispatchEvent(new Event('drawn', { bubbles: true })); };
-  el.load = async pressed => {
+  el.load = async () => {
     const at = ++turn, r = await ask();
     if (at !== turn || !mine()) return;
-    if (r.state === 'answered') put(draw(r.data));
-    else {
-      console.error(r.error);
-      const said = partFailed(el.load, pressed);
-      put(first && first(), label ? detail(label, said) : said);
-    }
-    if (pressed) { const to = el.querySelector('a[href],button') || el; if (to === el) el.setAttribute('tabindex', '-1'); land(to, pressed); }
+    el.failed = r.state !== 'answered';
+    if (el.failed) console.error(r.error);
+    put(el.failed ? first && first() : draw(r.data));
   };
   if (first) put(first());
   el.ready = el.load();
   return el;
 }
+// Something that couldn't be read before the page was drawn: again() reads it, and draws the page again
+export function failedPart(again) {
+  const el = h('div', { class: 'ppart' });
+  return Object.assign(el, { failed: true, load: again, ready: Promise.resolve() });
+}
+// One box for everything in one place that couldn't be read. failed(): those things, each with load(); put(box) puts the box
+// there, or takes it away when it's given nothing. Its Try again reads them all, and the focus then goes to what came:
+// to(those things), or to the new box. Answers look(), to be called when something there has answered.
+export function oneBox(failed, put, to) {
+  const mine = sameMember();
+  let box = null, said = [], busy = false;
+  const look = alert => {
+    if (busy) return;
+    const now = failed();
+    if (!alert && now.length === said.length && now.every((x, i) => x === said[i]) && (!box || box.parentNode)) return;
+    if (box) box.remove();
+    said = now; box = now.length ? partFailed(again, alert) : null;
+    put(box);
+  };
+  const again = async pressed => {
+    const was = said; busy = true;
+    await Promise.all(was.map(x => x.load()));
+    busy = false;
+    if (!mine()) return;
+    look(true);
+    const at = box ? box.querySelector('button') : to(was);
+    if (at && !at.matches('a[href],button,summary')) at.setAttribute('tabindex', '-1');
+    land(at, pressed);
+  };
+  return look;
+}
+// Where the focus goes once these have been read: the first link or button in them, or the first with anything in it, else
+// the heading they're under, else the tab
+const came = (parts, heading) => { const there = parts.filter(x => x.getClientRects().length && x.childNodes.length); return there.map(x => x.querySelector('a[href],button')).find(Boolean) || there[0] || (heading && heading.getClientRects().length ? heading : null) || document.querySelector('.persontabs [aria-selected=true]'); };
 // A heading over parts and plain nodes. quiet: nothing says it's still loading (a section most people's pages don't have)
 export function section(title, inside, { quiet } = {}) {
   inside = inside.filter(Boolean);
   const parts = inside.filter(n => n.ready), wait = parts.length && !quiet ? h('p', { class: 'hint', i18n: 'common.loading' }) : null;
-  const el = h('section', { class: 'psec' }, h('div', { class: 'sechead' }, h('h2', { text: title })), inside, wait);
-  const look = () => { el.hidden = ![...el.children].some((n, i) => i && (!n.ready || n.childNodes.length)); };
+  const head = h('div', { class: 'sechead' }, h('h2', { text: title })), el = h('section', { class: 'psec' }, head, inside, wait);
+  const fails = oneBox(() => [...el.querySelectorAll('.ppart')].filter(x => x.failed), box => { if (box) head.after(box); }, were => came(were, head.firstChild));
+  const look = () => { fails(); el.hidden = ![...el.children].some((n, i) => i && (!n.ready || n.childNodes.length)); };
   el.addEventListener('drawn', look);
   el.ready = Promise.all(parts.map(p => p.ready)).then(() => { if (wait) wait.remove(); look(); });
   look();
   return el;
+}
+// The box under the tabs: when nothing on About could be read, in place of every heading; and for the lines under their
+// name, which have no heading of their own. under: those lines, or nothing
+export function aboutBoxes(about, under) {
+  const parts = () => [...about.querySelectorAll('.ppart')], none = () => { const all = parts(); return all.length > 0 && all.every(x => x.failed); };
+  const fails = oneBox(() => [...(under && under.failed ? [under] : []), ...(none() ? parts() : [])], box => { about.classList.toggle('noneread', none()); if (box) about.prepend(box); }, were => came(were));
+  const look = () => fails();
+  about.addEventListener('drawn', look); if (under) under.addEventListener('drawn', look);
+  look();
+  return about;
 }
 
 // ---------- About and Notes ----------
@@ -215,7 +258,7 @@ export function personParts(p, { connected, named, name, both }) {
     return startedBy({ source: link.source, you_asked: asked, card: business ? { kind: 'work', business } : null, name, on: link.on });
   };
   // While your request is out, that request
-  const sent = (conn, mine) => part(async () => answered(await startedWords({ ...conn, source: mine.source || conn.source, on: mine.sent_at })), words => words ? detail(t('ask.how_started'), words) : null, { label: t('ask.how_started') });
+  const sent = (conn, mine) => part(async () => answered(await startedWords({ ...conn, source: mine.source || conn.source, on: mine.sent_at })), words => words ? detail(t('ask.how_started'), words) : null);
   // Once you're connected: since when, and how the two of you first linked. The day of a scan is on the connection it became.
   const sinceWords = d => d ? t('ask.connected_since', { date: dayMonth(d) }) : t('member.connected');
   const since = conn => h('div', { class: 'detail psince linked', tabindex: '-1' }, h('span', { class: 'badge link', 'aria-hidden': 'true' }, icon('link', 16)),
@@ -228,13 +271,13 @@ export function personParts(p, { connected, named, name, both }) {
   }, words => words ? h('p', { text: words }) : null);
   // Which of your cards, or theirs, the connection was made with
   const face = conn => !conn.face_id ? null : part(async () => conn.face_owner === me ? answered(ctx.card(conn.face_id)) : works().then(r => r.state !== 'answered' ? r : answered(r.data.cards.find(w => w.id === conn.face_id))),
-    w => w ? detail(t(conn.face_owner === me ? 'member.you_shared' : 'member.they_shared'), w.name || t('work.no_business')) : null, { label: t(conn.face_owner === me ? 'member.you_shared' : 'member.they_shared') });
+    w => w ? detail(t(conn.face_owner === me ? 'member.you_shared' : 'member.they_shared'), w.name || t('work.no_business')) : null);
   const person = x => x && !isFormer(x) ? h('a', { href: ctx.memberHref(x), text: fullName(x) }) : fullName(x || { former: true });
   const through = () => part(intros, ({ here, who }) => here.filter(i => i.introducer !== me && i.introducer !== p.id)
-    .map(i => detail(t('person.met_through'), withNode('person.introduced_you', 'name', person(who[i.introducer]), { date: dayMonth(i.created_at) }))), { label: t('person.met_through') });
-  // Introductions one of you made with the other in them. A failure is said once, by Met through.
+    .map(i => detail(t('person.met_through'), withNode('person.introduced_you', 'name', person(who[i.introducer]), { date: dayMonth(i.created_at) }))));
+  // Introductions one of you made with the other in them
   let madeBy = null;
-  const made = () => madeBy = part(async () => { const r = await intros(); return r.state === 'answered' ? r : answered({ here: [], who: {} }); }, ({ here, who }) => {
+  const made = () => madeBy = part(intros, ({ here, who }) => {
     const x = here.filter(i => i.introducer === me || i.introducer === p.id).map(i => i.introducer === me
       ? t('net.you_introduced_to', { name: fullName(who[i.person_a === p.id ? i.person_b : i.person_a] || { former: true }) })
       : t('net.they_introduced_you', { name: fullName(who[[i.person_a, i.person_b].find(z => z !== me)] || { former: true }) }));
@@ -265,7 +308,7 @@ export function personParts(p, { connected, named, name, both }) {
       input.focus();
     };
     show(); return el;
-  }, { label: t('contacts.how_met') });
+  });
   // Where you noted that you met
   const metAt = () => part(async () => {
     const r = await from(sb => sb.from('met_at').select('event_id,log_event_id').eq('member_id', p.id)), ids = k => (r.data || []).map(m => m[k]).filter(Boolean);
@@ -273,9 +316,9 @@ export function personParts(p, { connected, named, name, both }) {
     return all({ evs: ids('event_id').length ? from(sb => sb.from('events').select('id,title,translations').in('id', ids('event_id'))) : answered([]), logs: ids('log_event_id').length ? from(sb => sb.from('my_log_events').select('id,name').in('id', ids('log_event_id'))) : answered([]) });
   }, d => {
     const x = [...(d.evs || []).map(event), ...(d.logs || []).map(l => h('a', { href: '#/log/' + l.id, text: l.name }))];
-    return x.length ? detail(t('contacts.met_at'), list(x)) : null; }, { label: t('contacts.met_at') });
+    return x.length ? detail(t('contacts.met_at'), list(x)) : null; });
   const event = e => h('a', { href: '#/event/' + e.id, text: ctx.titleOf(e) });
-  const together = () => part(() => from(sb => sb.rpc('events_together', { p_other: p.id })), d => (d || []).length ? detail(t('contacts.together'), list(d.map(event))) : null, { label: t('contacts.together') });
+  const together = () => part(() => from(sb => sb.rpc('events_together', { p_other: p.id })), d => (d || []).length ? detail(t('contacts.together'), list(d.map(event))) : null);
   // Coming up, and both going: theirs only where they've put their name on the guest list (rule 10)
   const bothGoing = () => part(async () => {
     const going = (who, more) => from(sb => more(sb.from('rsvps').select('event_id').eq('profile_id', who).eq('status', 'going')));
@@ -285,16 +328,16 @@ export function personParts(p, { connected, named, name, both }) {
     return ids.length ? from(sb => sb.from('events').select('id,title,starts_at,translations').in('id', ids)) : answered([]);
   }, d => {
     const x = (d || []).filter(e => new Date(e.starts_at) > Date.now()).sort((a, b) => String(a.starts_at).localeCompare(String(b.starts_at)));
-    return x.length ? detail(t('person.events'), withNode('person.both_going', 'event', h('span', {}, list(x.map(event))))) : null; }, { label: t('person.events') });
+    return x.length ? detail(t('person.events'), withNode('person.both_going', 'event', h('span', {}, list(x.map(event))))) : null; });
   const boards = () => part(() => from(sb => sb.rpc('boards_together', { p_other: p.id })), d => {
     const x = list((d || []).map(b => h('a', { href: '#/boards/' + encodeURIComponent(b.slug || b.id), text: b.name })));
-    return x.length ? detail(t('person.boards'), both ? withNode('person.on_boards', 'boards', h('span', {}, x)) : x) : null; }, { label: t('person.boards') });
+    return x.length ? detail(t('person.boards'), both ? withNode('person.on_boards', 'boards', h('span', {}, x)) : x) : null; });
   const bothKnow = () => part(() => from(sb => sb.rpc('common_connections', { p_other: p.id, p_lim: 5 })), d => {
     const who = (d && d.people) || [];
     if (!d || !d.count || !who.length) return null;
     return h('a', { class: 'detail common', href: href + '/common' }, h('span', {}, h('span', { class: 'label' }, icon('network', 16), h('span', { i18n: 'person.both_know' })),
       h('span', { class: 'row1' }, h('span', { class: 'faces' }, who.map(c => avatar(c, 'sm'))), h('span', { text: d.count === 1 ? fullName(who[0]) : String(d.count) }))), icon('next', 16));
-  }, { label: t('person.both_know') });
+  });
   const notYet = () => h('div', { class: 'detail psince' }, h('span', { class: 'badge asked', 'aria-hidden': 'true' }, icon('asked', 16)), h('div', { i18n: 'person.not_yet' }));
 
   // Your own lists they're on. A business's lists are its team's, so they aren't here.
@@ -321,7 +364,7 @@ export function personParts(p, { connected, named, name, both }) {
   };
   const tags = () => get(s => ctx.sb().from('contact_tags').select('tag').eq('contact', p.id).abortSignal(s));
   return { under, works, birthday, reach, records, reread: ext.load, remade: () => { intros.again(); if (madeBy) madeBy.load(); }, sent, since, face, through, made, howMet, metAt, together, bothGoing, boards, bothKnow, notYet, lists, forPhone,
-    tags: draw => part(tags, d => draw((d || []).map(x => x.tag)), { label: t('ctags.heading') }) };
+    tags: draw => part(tags, d => draw((d || []).map(x => x.tag))) };
 }
 // Your own records about someone whose page is only what you wrote
 export const recordsOf = row => row && row.ext_id ? h('section', { class: 'psec' }, h('div', { class: 'sechead' }, h('h2', { i18n: 'person.records' })), extRow(row.ext_id)) : null;
