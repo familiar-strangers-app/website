@@ -130,7 +130,7 @@ with sync_playwright() as p:
         c, pg = start({'search_v2': NIGHT}, '#/search/night/events/' + f)
         check('the chips say what the filter leaves, without those it can’t be asked of', chips(pg) == ['All 13', 'People 2', 'Businesses 1', 'Events 10'], chips(pg))
         CITY = 'Notes, wires and boards don’t have a city, so they’re left out.'
-        out = pg.locator('.searchout'); check('one grey line under the picked filter says which', out.inner_text() == CITY and out.evaluate('e => e.previousElementSibling.matches(".picks") && e.matches(".hint")') and said(pg) == ['10 results for “night” ' + CITY], (out.inner_text(), said(pg)))
+        out = pg.locator('.searchout'); check('one grey line under the picked filter says which', out.inner_text() == CITY and out.evaluate('e => e.previousElementSibling.matches(".picks") && e.matches(".hint") && e.getBoundingClientRect().top - e.previousElementSibling.getBoundingClientRect().bottom >= 8') and said(pg) == ['10 results for “night” ' + CITY], (out.inner_text(), said(pg)))
         check('the picked chip, the count line, and the filter', chip(pg, 'Events').get_attribute('aria-pressed') == 'true' and line(pg) == '10 results for “night”' and text(pg, '.searchline').endswith('Filter · 1') and pg.locator('.picks .fchip').all_inner_texts() == ['Auckland'], text(pg, '.searchline'))
         check('five rows, then Show more', len(rows(pg)) == 5 and heads(pg) == ['Events'] and pg.locator('.more').inner_text() == 'Show more', rows(pg))
         shot(pg, 'one'); pg.locator('.searchline .btn').click(); pg.wait_for_timeout(100); shot(pg, 'one-filter'); pg.locator('.filtersheet .btn', has_text='Done').click()
