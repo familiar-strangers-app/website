@@ -2862,6 +2862,8 @@ const awayRead = ({ id = null, handle = null }, own = { tries: 1, limitMs: 3000 
 // It didn't say: neither an answer, nor a database without the call
 const unsaid = r => r.state !== 'answered' && !(r.error && r.error.code === 'PGRST202');
 const awayCard = () => cardOnHold('#/contacts', t('nav.back_to', { name: t('contacts.heading') }));
+// The same on a person's own page, which has no frame on a phone
+const awayPage = () => { const x = awayCard(); x.classList.add('personsays'); return x; };
 // Someone whose profile you can't read (not listed, and not connected to you), who is in your contacts or has a request
 // between you, or whom you've blocked: their name and picture, where you stand, what you wrote, and nothing else of
 // theirs. With none of those, their name and picture and the menu. Answers 'failed' when that couldn't be read.
@@ -2871,8 +2873,8 @@ async function savedContactView(p, redraw, block, say, away, start) {
   const [at, r] = await Promise.all([standing(p.id), away ? { state: 'answered', data: away } : awayRead({ id: p.id })]); if (!at) return 'failed';
   const off = r.state === 'answered' && r.data, state = !block && off && off.state, told = blockBox(p, block, say, redraw) || waitHere(p, at, null, say);
   if (state === 'details') return nav.run(() => awayView(p, at, redraw));
-  if (state === 'request' && !told) return page(backLink('#/contacts', t('contacts.heading')), h('section', { class: 'card pinned awayask' }, h('p', { class: 'typed', i18n: 'ask.away' }))) || true;
-  if (state === 'card' && !told) return page(awayCard()) || true;
+  if (state === 'request' && !told) return page(backLink('#/contacts', t('contacts.heading')), h('section', { class: 'card pinned personsays awayask' }, h('p', { class: 'typed', i18n: 'ask.away' }))) || true;
+  if (state === 'card' && !told) return page(awayPage()) || true;
   return nav.run(() => drawPerson({ p, at, saved: at.saved, block, say, redraw, start, named: true, bare: off || block ? 'away' : r.state === 'failed' ? 'unsure' : null }));
 }
 // Someone you're connected to, or saved, whose details aren't available for now: their name and initials, and what you wrote.
@@ -2946,7 +2948,7 @@ async function memberView(x, say, typing, start) {
     if (now) now.replaceWith(typing); else if (under) under.append(typing);   // a page with no notes on it: what's typed still shows
     typing.dispatchEvent(new Event('drawn', { bubbles: true })); typing.dispatchEvent(new Event('counted', { bubbles: true })); };
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const failed = () => { page(h('section', { class: 'card pinned', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
+  const failed = () => { page(h('section', { class: 'card pinned personsays', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
     h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => memberView(x, say, typing, start)) })))); putBack(); };
   const [got, blocks] = await Promise.all([read(s => { const q = sb.from('profiles').select('id,handle,first_name,last_name,aka,city,roles,company,linkedin,avatar_path');
     return (isUuid(x) ? q.eq('id', x) : q.ilike('handle', exactly(x))).limit(1).abortSignal(s); }), blocksNow()]);
@@ -2963,8 +2965,8 @@ async function memberView(x, say, typing, start) {
     const off = await awayRead(isUuid(x) ? { id: x } : { handle: want }, {}), away = off.data;
     if (unsaid(off)) return failed();
     if (away && away.id) return await nav.run(() => savedContactView(away, redraw, undefined, say, away, start)) === 'failed' ? failed() : putBack();
-    if (away) return page(awayCard());
-    return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
+    if (away) return page(awayPage());
+    return page(h('section', { class: 'card pinned personsays' }, h('p', { i18n: 'member.not_found' })));
   }
   if (p.id === me.id) { nav.go('#/profile'); return; }
   const at = await standing(p.id); if (!at) return failed();

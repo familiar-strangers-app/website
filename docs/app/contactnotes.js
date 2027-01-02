@@ -305,18 +305,20 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
 
 // The day a new note is about: a button that says it, and the date box it opens, today or earlier. now(): the day picked, or
 // null for today; set(day) picks one. ok() is false, and says why, while the box holds no such day.
+const FIRST_DAY = '1900-01-01';   // a year typed with two digits, 26, is the year 26: refused, never kept
 function dayPicker(now, set) {
-  const words = h('strong', {}), input = h('input', { type: 'date', 'aria-label': t('notes.day') }), says = h('p', { class: 'error', role: 'alert' });
+  const words = h('strong', {}), input = h('input', { type: 'date', min: FIRST_DAY, 'aria-label': t('notes.day') }), says = h('p', { class: 'error', role: 'alert' });
   const button = h('button', { type: 'button', class: 'link noteday', 'aria-expanded': 'false', onclick: () => box.hidden ? open() : shut() }, words);
   const box = h('div', { class: 'daybox', hidden: true }, input, says);
   const draw = () => { words.textContent = now() ? dayWords(now()) : t('notes.today', { date: dayWords(today()) }); };
-  const ok = () => { const good = !!input.value && input.value <= today(); says.textContent = good ? '' : t('notes.day_late'); return box.hidden || good; };
+  const early = () => !!input.value && input.value < FIRST_DAY, good = () => !!input.value && !early() && input.value <= today();
+  const ok = () => { says.textContent = good() ? '' : t(early() ? 'notes.day_early' : 'notes.day_late'); return box.hidden || good(); };
   const open = () => {
     if (box.hidden) { input.max = today(); input.value = now() || today(); }
     box.hidden = false; button.setAttribute('aria-expanded', 'true'); input.focus();
   };
   const shut = () => { box.hidden = true; says.textContent = ''; button.setAttribute('aria-expanded', 'false'); };
-  input.addEventListener('input', () => { if (input.value && input.value <= today()) { set(input.value === today() ? null : input.value); says.textContent = ''; draw(); } });
+  input.addEventListener('input', () => { if (good()) { set(input.value === today() ? null : input.value); says.textContent = ''; draw(); } });
   input.addEventListener('change', ok);
   input.addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== 'Escape') return; e.preventDefault(); e.stopPropagation(); if (e.key === 'Escape' || ok()) { shut(); button.focus(); } });
   draw();

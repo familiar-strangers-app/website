@@ -2163,9 +2163,9 @@ dialog.setdlg.extdlg .partfailed{margin-top:10px}
   .noteend .btns{margin:0;padding:0;border:0}
   .noteend .btn{font-size:var(--text);padding:10px 16px}
 }
-/* on a phone a person's page has no box of its own, whatever its state */
+/* on a phone a person's page has no box of its own, whatever its state (personsays: the ones that are only a line or two) */
 @media (max-width:899px){
-  .card.personpage,.card.awayperson,.card.keptcontact{border:0;padding:0;background:none}
+  .card.personpage,.card.awayperson,.card.keptcontact,.card.personsays{border:0;padding:0;background:none}
   .pabout>.pask{margin-bottom:28px}
   .personpage .pnotes{margin:18px -16px -48px;padding:14px 16px 32px}
   /* as drawn: while you're adding a note the tags are away, unless one is being typed */

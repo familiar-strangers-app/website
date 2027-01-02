@@ -281,6 +281,7 @@
  "notes.today": "今日、{date}",
  "notes.day": "メモの日付",
  "notes.day_late": "今日かそれより前の日を選んでください。",
+ "notes.day_early": "年を確認してください。",
  "notes.pinned": "固定中",
  "notes.contact": "連絡先",
  "ctags.tag": "タグ",

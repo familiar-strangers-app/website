@@ -281,6 +281,7 @@
   "notes.today": "Today, {date}",
   "notes.day": "The note’s day",
   "notes.day_late": "Today or earlier.",
+  "notes.day_early": "Check the year.",
   "notes.pinned": "Pinned",
   "notes.contact": "Contact",
   "ctags.tag": "Tag",

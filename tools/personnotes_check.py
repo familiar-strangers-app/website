@@ -138,6 +138,13 @@ with sync_playwright() as p:
     daybox(pg).fill(DAY); go(pg, 100); check('an earlier one shows in its place', text(pg, FORM + ' .noteday') == DAYSAID and 'Today or earlier.' not in text(pg, FORM), text(pg, FORM)); shot(pg, 'Noteadd_earlier')
     save(pg); w = writes(pg, 'conversations', 'insert'); check('the note is about that day; when it was written isn’t sent, so the database keeps its own', w == [{'owner': ME, 'body': 'Plays bass', 'happened_on': DAY}], w)
     check('and the list says that day', any(n.startswith(DAYSAID + ' ') and 'Plays bass' in n for n in notes(pg)), notes(pg)); c.close()
+    # a year typed with two digits is the year 26: refused, with the box still open
+    c, pg = opened(); typed(pg, 'Plays bass'); daybtn(pg).click(); check('no day before 1900', daybox(pg).get_attribute('min') == '1900-01-01', daybox(pg).get_attribute('min'))
+    for early in ('0026-01-01', '1899-12-31'):
+        daybox(pg).fill(early); go(pg, 100); save(pg); check(early + ': refused, says to check the year, and nothing is sent', 'Check the year.' in text(pg, FORM) and daybox(pg).is_visible() and not writes(pg, 'conversations') and text(pg, FORM + ' .noteday') == 'Today, ' + SAID and js(pg, "document.activeElement.type") == 'date', text(pg, FORM))
+        daybox(pg).press('Enter'); go(pg, 100); check(early + ': Enter keeps the box open', daybox(pg).is_visible())
+    fits(pg, 'a year too early'); shot(pg, 'Noteadd_dayearly')
+    daybox(pg).fill('1900-01-01'); save(pg); w = writes(pg, 'conversations', 'insert'); check('the first day there is can be picked', [x['happened_on'] for x in w] == ['1900-01-01'], w); c.close()
     c, pg = opened(); typed(pg, 'Plays bass'); daybtn(pg).click(); daybox(pg).fill(DAY); daybox(pg).press('Enter'); go(pg, 200); check('Enter there closes the box and saves nothing', not daybox(pg).is_visible() and not writes(pg, 'conversations') and js(pg, "document.activeElement.matches('.noteday')"), text(pg, FORM)); c.close()
     c, pg = opened(); btn(pg, 'Add a note').click(); daybtn(pg).click(); daybox(pg).fill(DAY); btn(pg, 'Cancel', FORM).click(); go(pg, 600); check('a day picked and not saved is asked about', lost(pg).count() == 1); c.close()
     # the words saved, what they point at didn't; then the day is changed: one note, with the new day

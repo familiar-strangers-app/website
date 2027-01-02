@@ -65,7 +65,7 @@ def check(name, ok, detail=''):
     if not ok: errs.append(name)
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
-    def opened(m, path='#/m/ted', init='', lang='en'):
+    def opened(m, path='#/m/ted', init='', lang='en', ready='main h1'):
         for x in m['tables']['profiles']:
             if x['id'] == ME: x['locale'] = lang
         c = b.new_context(viewport={'width': W, 'height': 844}, accept_downloads=True)
@@ -75,7 +75,7 @@ with sync_playwright() as p:
         c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         pg = c.new_page(); pg.set_default_timeout(9000); pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
         pg.on('dialog', lambda d: (errs.append('a browser pop-up: ' + d.message), d.accept()))
-        pg.goto(BASE + '/app/' + path); pg.wait_for_selector('main h1'); pg.wait_for_timeout(500)
+        pg.goto(BASE + '/app/' + path); pg.wait_for_selector(ready); pg.wait_for_timeout(500)
         return c, pg
     text = lambda pg, sel='main': pg.locator(sel).first.inner_text()
     def shot(pg, name):
@@ -300,6 +300,25 @@ with sync_playwright() as p:
     x = full(); x['heldMembers'] = [TED]; c, pg = opened(x, '#/m/' + TED + '/common'); check('nor by the address of the people you both know', 'Frieda' not in text(pg) and 'aren’t available' in text(pg), text(pg)); c.close()
     # to the one who's blocked, the page is what it was
     x = full(); x['blockedBy'] = [JO]; c, pg = opened(x, '#/m/jomarsh'); a = text(pg); c.close(); c, pg = opened(full(), '#/m/jomarsh'); check('someone who has blocked you: the page is the same', a == text(pg), a); c.close()
+
+    # ---------- every box the page can be: none of them framed on a phone ----------
+    FORMER = uid(0x90)
+    def held(**k): x = full(met_at=[], **k); x['heldMembers'] = [TED]; return x
+    def gone(): x = full(); x['tables']['former_contacts'] = [{'owner': ME, 'member': FORMER, 'name': 'Rae Finch'}]; x['rpc']['former_members'] = [FORMER]; return x
+    def blocked(m, who): m['blocks'] = [{'member': who, 'blocked_at': ago(3)}]; return m
+    outer = lambda pg: pg.evaluate("[...document.querySelectorAll('main section')].filter(x => !x.parentElement.closest('section')).map(x => [x.className, getComputedStyle(x).borderTopWidth, getComputedStyle(x).borderLeftWidth])")
+    for what, x, path, init, sel in (
+        ('connected', full(), '#/m/ted', '', '.personpage'), ('not connected', full(), '#/m/jomarsh', '', '.personpage'), ('saved', full(saved_contacts=saved(JO)), '#/m/jomarsh', '', '.personpage'),
+        ('you asked them', full(connections=[conn(SAM, 'pending', at=ago(1))]), '#/m/samito', '', '.personpage'), ('they asked you', asked(), '#/m/samito', '', '.personpage'),
+        ('a name only', named(), '#/m/' + NIA, '', '.personpage.nameonly'), ('a name only, and whether they’re available can’t be read', named(), '#/m/' + NIA, RPC('member_away'), '.personpage.nameonly'),
+        ('blocked', blocked(full(connections=[]), JO), '#/m/jomarsh', '', '.personpage'), ('blocked and not available', blocked(held(connections=[]), TED), '#/m/' + TED, '', '.personpage.nameonly'),
+        ('connected and not available', held(), '#/m/' + TED, '', '.awayperson'), ('saved and not available', held(connections=[], saved_contacts=saved(TED)), '#/m/' + TED, '', '.awayperson'),
+        ('they asked you and aren’t available', held(connections=[conn(TED, 'pending', mine=False)], conversations=[], conversation_links=[]), '#/m/' + TED, '', '.awayask'),
+        ('not available, and nothing to do with you', held(connections=[], contact_notes=[], contact_tags=[], introductions=[], list_members=[], conversations=[], conversation_links=[]), '#/m/' + TED, '', '.holdcard'),
+        ('no longer on the app', gone(), '#/m/' + FORMER, '', '.keptcontact'), ('nobody by that name', full(), '#/m/nobody', '', '.card'), ('it can’t be read', full(), '#/m/ted', TABLE('connections'), '[role=alert]')):
+        c, pg = opened(x, path, init=init, ready='main section'); o = outer(pg)
+        check(f'{what}: the page it should be', pg.locator('main section' + sel).count() == 1 and len(o) == 1, (o, text(pg)[:200]))
+        check(f'{what}: ' + ('no frame on a phone' if W < 900 else 'framed on a computer'), all((n != '0px') == (W >= 900) for y in o for n in y[1:]), o); fits(pg, what); shot(pg, 'Frame_' + sel.strip('.[]').replace('.', '-').replace('=', '-') + '_' + str(len(what))); c.close()
 
     # ---------- addresses ----------
     c, pg = opened(full(), '#/m/ted/notes'); check('the address of the Notes tab', pg.locator('.pnotes').is_visible() and pg.locator('.convform').count() == 0); c.close()
