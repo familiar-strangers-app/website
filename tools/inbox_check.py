@@ -375,6 +375,7 @@ with sync_playwright() as p:
         check(button(pg, 20) == [] and row(pg, 6).locator('.msgline').get_attribute('href') == '#/boards', 'one no longer open has no button; one with its board gone goes to the boards', button(pg, 20)); shot(pg, 'inbox-odd')
         row(pg, 8).locator('.msgline').click(); pg.wait_for_timeout(300)
         check(WORDS['en']['inbox.plain_body'] in text(pg.locator('.msgpane')) and sent(pg, 'inbox_read') == [{'p_id': 8}], 'opened, it says how to see it', text(pg.locator('.msgpane'))); shot(pg, 'inbox-open-plain')
+        pg.mouse.move(0, 0); pg.wait_for_timeout(100)   # the click on the row can leave the mouse over the button, which shows its hover colour
         again = pg.locator('.msgpane button', has_text='Reload'); check(again.count() == 1 and face(again, 'backgroundColor') == 'rgb(249, 168, 212)' and text(pg.locator('.msgpane h2')) == 'There’s a message for you', 'with a pink Reload')
         if again.count():
             pg.evaluate("window.__here = true"); again.click(); pg.wait_for_timeout(1500)
