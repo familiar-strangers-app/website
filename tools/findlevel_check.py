@@ -98,7 +98,7 @@ with sync_playwright() as p:
     pick_no('nobody')
     check('... to Nobody too, and the switch is as it stood', state() == (['exact'], True, True) and note().count() == 1, state())
     flip()
-    check('the switch goes back, and says so under it', state() == (['exact'], True, True) and after('label.switchrow') and note().count() == 2, (state(), note().count()))
+    check('the switch goes back, and says so under it: the only such line on the page', state() == (['exact'], True, True) and after('label.switchrow') and note().count() == 1, (state(), note().count()))
     shot('switch_failed')
     pg.evaluate('window.__tableFail = null'); flip(); pick('anyone')
     check('the words go once it saves', note().count() == 0 and state() == (['anyone'], False, True), (state(), note().all_inner_texts()))
