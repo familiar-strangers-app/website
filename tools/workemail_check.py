@@ -100,7 +100,7 @@ with sync_playwright() as p:
         pg.locator('.workwait button', has_text='Send it again').click(); pg.wait_for_timeout(400)
         check(W, rpcs(pg, 'work_email_send') == [{'p_request': 'req-a'}], f'send again: {rpcs(pg, "work_email_send")}')
         check(W, 'Sent. Check that inbox for the link.' in text(pg), 'send again: no "sent" line')
-        check(W, 'Check that inbox. We’ve sent a link to tim@waiting.com. It gets its own card once you press it.' in text(pg), 'send again: the box does not say a link went')
+        check(W, 'Check that inbox. We’ve sent a link to tim@waiting.com. It gets its own card once you press it. Open it on a device where you’re signed in.' in text(pg), 'send again: the box does not say a link went')
         shot(pg, W, 'waitsent')
         pg.reload(); pg.wait_for_timeout(900)
         check(W, SENT not in text(pg) and 'inbox' not in text(pg), f'after a reload it says a link was sent: {text(pg)!r}')
@@ -218,7 +218,7 @@ with sync_playwright() as p:
         nothing_else(W, pg, 'changing', updates=1)
         check(W, not writes(pg, 'work_emails', 'delete') and row(pg, 'bookings@old.com').inner_text().split('\n')[-2] == 'Old Label · Head of sync', 'changing: another email was touched')
         waiting = 'tim@new-old.com Old Label · Director Waiting for you to confirm '
-        check(W, waiting + 'Check that inbox. We’ve sent a link to tim@new-old.com. It takes the place of tim@old.com once you press it. Your card’s link and code stay the same.' in text(pg)
+        check(W, waiting + 'Check that inbox. We’ve sent a link to tim@new-old.com. It takes the place of tim@old.com once you press it. Your card’s link and code stay the same. Open it on a device where you’re signed in.' in text(pg)
               and row(pg, 'tim@old.com').inner_text().split('\n')[-3:] == ['tim@old.com', 'Old Label · Director', 'Edit'] and 'own card once' not in text(pg), f'changing: {text(pg)!r}')
         check(W, (pg.evaluate('document.activeElement.id') or '').endswith('-wait'), 'changing: the focus is not on what happens next')
         shot(pg, W, 'changewait')
@@ -379,6 +379,8 @@ with sync_playwright() as p:
             pg.locator('.worktop + button').first.click(); pg.wait_for_timeout(300)
             pg.locator('.workmove button').click()
             check(W, pg.evaluate('document.documentElement.scrollWidth - innerWidth') <= 0, f'{lang}: runs off the side'); shot(pg, W, 'edit-' + lang)
+            if lang != 'ja': check(W, 'Negocio (opcional)' in pg.locator('main').inner_text() and 'Empresa (opcional)' not in pg.locator('main').inner_text(), 'es-419: the Business box is not “Negocio (opcional)”', text(pg)[:200])
+            check(W, pg.locator('input[name=role]').first.get_attribute('maxlength') == '60', 'a role can be longer than 60')
             ctx.close()
 
         # 8. Another member's page: a business with no page is its name in plain words, with the role; no link and no logo

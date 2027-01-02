@@ -40,7 +40,9 @@ with sync_playwright() as p:
     def shot(pg, name):
         if SHOTS: pg.wait_for_timeout(300); pg.screenshot(path=f'{SHOTS}/{name}-{W}.png')
     show = lambda pg: pg.locator('.showmode').inner_text()
-    line = lambda pg: pg.locator('.showcard .mycard-id .hint').inner_text()
+    line = lambda pg: [x.strip() for e in pg.locator('.showcard .mycard-id .cardlines p').all() for x in e.inner_text().split('\n') if x.strip()]
+    # as other people see it: what you do, the business on its own line, then your city (beside the business on a computer)
+    at = lambda role, biz, city='Auckland': ([role] if role else []) + ([f'{biz} · {city}'] if biz and WIDE else [biz, city] if biz else [city])
     shares = lambda pg: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'record_share']
     wrote = lambda pg: [x for x in pg.evaluate('window.__writes || []') if x['table'] in ('cards', 'work_emails', 'profile_private', 'profiles')]
     wide_open = lambda pg: pg.evaluate("() => { const d = document.querySelector('dialog.showdlg'); return !!d && d.matches(':modal'); }")
@@ -55,7 +57,8 @@ with sync_playwright() as p:
     # ---- no work email: one card, no tabs ----
     c, pg = open_at(mock(), '#/card')
     check('one card: “My card”, no tabs and no list', pg.locator('.showname').inner_text() == 'My card' and pg.locator('.facetabs, .cardfaces').count() == 0)
-    check('the line: Personal card · Auckland, and nothing else about you', line(pg) == 'Personal card · Auckland' and not any(x in show(pg) for x in ('aka', 'DISCO', 'tim@example.com', 'Elsewhere')), show(pg))
+    check('what you do, the company you typed and your city, and nothing else about you', line(pg) == at('Biz builder', 'Elsewhere') and not any(x in show(pg) for x in ('aka', 'DISCO', 'tim@example.com', 'Personal card')), line(pg))
+    check('the same lines as on the card other people see', pg.evaluate("async o => { const at = k => performance.getEntriesByType('resource').map(r => r.name).find(n => n.includes('/app/' + k)); const { cardLines } = await import(at('scan.js')); const d = document.createElement('div'); d.append(...cardLines(o.roles, o.company, o.city)); return d.innerHTML === document.querySelector('.showcard .cardlines').innerHTML; }", me))
     check('the drawn words under the code', 'Scan to connect. You both say yes.' in show(pg))
     check('a pop-up on a computer, the whole screen on a phone', wide_open(pg) == WIDE and pg.locator('.shell').count() == (1 if WIDE else 0))
     if WIDE: check('from its own address, your profile is behind it', pg.locator('main .mypage .profname').count() == 1 and pg.url.endswith('#/card'))
@@ -80,7 +83,7 @@ with sync_playwright() as p:
     check('one work email: two tabs, Personal first', pg.locator('.facetabs [role=tab]').all_inner_texts() == ['Personal', 'Box Brats'] and pg.locator('.showname').inner_text() == 'My card')
     shot(pg, 'Showcard-personal')
     pg.locator('.facetabs .face', has_text='Box Brats').click(); pg.wait_for_timeout(600)
-    check('the work card: role at business · city', line(pg) == 'Biz builder at Box Brats · Auckland' and 'tim@boxbrats' not in show(pg), show(pg))
+    check('the work card: role at business · city', line(pg) == at('Biz builder', 'Box Brats') and 'tim@boxbrats' not in show(pg), show(pg))
     code = pg.evaluate('window.__MOCK.cards.find(x => x.kind === "work").code')
     check('and its own link', 'k=' + code in pg.locator('.linkbox .url').inner_text())
     check('the focus stays on the tab', pg.evaluate("document.activeElement.textContent") == 'Box Brats')
@@ -91,12 +94,12 @@ with sync_playwright() as p:
     c.close()
     long = 'The Harbour and Western Suburbs Recorded Sound Preservation Society of Aotearoa New Zealand'
     c, pg = open_at(mock([C]), '#/card', "localStorage.setItem('fs_face', '%s');" % C['id'])
-    check('a business with no page: the name as typed, no link', pg.locator('.facetabs .on').inner_text() == 'Harbour Sounds' and line(pg) == 'Head of sync at Harbour Sounds · Auckland' and pg.locator('.showcard a').count() == 0, show(pg)); shot(pg, 'Showcard-nopage'); c.close()
+    check('a business with no page: the name as typed, no link', pg.locator('.facetabs .on').inner_text() == 'Harbour Sounds' and line(pg) == at('Head of sync', 'Harbour Sounds') and pg.locator('.showcard a').count() == 0, show(pg)); shot(pg, 'Showcard-nopage'); c.close()
     c, pg = open_at(mock([dict(C, business_typed=long)]), '#/card', "localStorage.setItem('fs_face', '%s');" % C['id'])
-    check('a long name is cut short on the tab and whole on the card', pg.evaluate("() => { const s = document.querySelector('.facetabs .on span'); return s.scrollWidth > s.clientWidth; }") and whole(pg) and long in line(pg) and fits(pg)); shot(pg, 'Showcard-longname'); c.close()
+    check('a long name is cut short on the tab and whole on the card', pg.evaluate("() => { const s = document.querySelector('.facetabs .on span'); return s.scrollWidth > s.clientWidth; }") and whole(pg) and long in ' '.join(line(pg)) and fits(pg)); shot(pg, 'Showcard-longname'); c.close()
     c, pg = open_at(mock([E]), '#/card', "localStorage.setItem('fs_face', '%s');" % E['id'])
-    check('no business at all: named by its address', pg.locator('.facetabs .on').inner_text() == 'tim@nowhere.example' and line(pg) == 'Biz builder · Auckland', show(pg)); c.close()
-    for name, w, want in (('norole', D, 'Koze Music · Auckland'), ('norole-nobiz', E, 'Work card · Auckland')):
+    check('no business at all: named by its address', pg.locator('.facetabs .on').inner_text() == 'tim@nowhere.example' and line(pg) == at('Biz builder', None), show(pg)); c.close()
+    for name, w, want in (('norole', D, at(None, 'Koze Music')), ('norole-nobiz', E, ['Auckland'])):
         m = mock([w]); m['tables']['profiles'] = [dict(me, roles=None), leo]
         c, pg = open_at(m, '#/card', "localStorage.setItem('fs_face', '%s');" % w['id'])
         check(f'{name}: the line has what there is', line(pg) == want, line(pg)); shot(pg, 'Showcard-' + name); c.close()
@@ -116,7 +119,7 @@ with sync_playwright() as p:
     check('it starts open, with the card that’s showing picked', pick.get_attribute('aria-expanded') == 'true' and pick.inner_text() == 'Box Brats · tim@boxbrats.co.nz' and pg.locator('.facelist .on').count() == 1, pick.inner_text())
     shot(pg, 'Cardfour-open')
     pg.locator('.facelist .face', has_text='Harbour Sounds').click(); pg.wait_for_timeout(600)
-    check('a pick folds it and shows that card', not pg.locator('.facelist').is_visible() and pg.locator('.facepick').inner_text() == 'Harbour Sounds' and line(pg) == 'Head of sync at Harbour Sounds · Auckland', show(pg))
+    check('a pick folds it and shows that card', not pg.locator('.facelist').is_visible() and pg.locator('.facepick').inner_text() == 'Harbour Sounds' and line(pg) == at('Head of sync', 'Harbour Sounds'), show(pg))
     check('the focus is on the line that opens it', pg.evaluate("document.activeElement.className") == 'facepick'); shot(pg, 'Cardfour-folded')
     n = len(shares(pg)); pg.locator('.facepick').click()
     check('it opens again, with no new share', pg.locator('.facelist').is_visible() and len(shares(pg)) == n); shot(pg, 'Cardfour-nopage')
@@ -142,12 +145,12 @@ with sync_playwright() as p:
 
     # ---- the card can't be read: Try again, where the card would be ----
     c, pg = open_at(mock([A]), '#/card', "let n = 6; window.__rpcFailIf = f => f === 'my_cards' && n-- > 0;"); pg.wait_for_timeout(9000)
-    check('six failed reads: it says so, with a way to close', "Couldn't load your card just now" in show(pg) and pg.locator('.showtop a').count() == 1 and pg.locator('.showcard').count() == 0, show(pg)); shot(pg, 'Showcard-failed')
+    check('six failed reads: it says so, with a way to close', 'Couldn’t load your card. It’s probably your connection.' in show(pg) and pg.locator('.showtop a').count() == 1 and pg.locator('.showcard').count() == 0, show(pg)); shot(pg, 'Showcard-failed')
     pg.locator('.showmode button', has_text='Try again').click(); pg.wait_for_timeout(900)
     check('Try again shows the card', pg.locator('.showcard .qr.onscreen').count() == 1); c.close()
 
     # ---- business, event, passed on: the same look; over the page they were opened from ----
-    for name, page, title, says, acts in (('business', '#/b/boxbrats', 'Showing Box Brats', 'Scan to see Box Brats', 3), ('event', '#/event/' + ev['id'], 'Showing event', 'Scan to see the event', 3), ('passed-on', '#/m/leo', None, 'It shows Tim introduced you', 1)):
+    for name, page, title, says, acts in (('business', '#/b/boxbrats', 'Share Box Brats', 'Scan to see Box Brats', 3), ('event', '#/event/' + ev['id'], 'Share this event', 'Scan to see the event', 3), ('passed-on', '#/m/leo', 'Leo’s card', 'It shows Tim introduced you', 1)):
         c, pg = open_at(mock([A]), page)
         pg.evaluate("() => { document.querySelector('main').style.minHeight = '3000px'; scrollTo(0, 120); }")
         pg.evaluate("window.__was = document.querySelector('main')")
@@ -163,6 +166,7 @@ with sync_playwright() as p:
         c.close()
         c, pg = open_at(mock([A]), page + '/card')
         check(f'{name}: opened from its own address', says in show(pg) and wide_open(pg) == WIDE and (not WIDE or pg.locator('main .mypage').count() == 1), show(pg))
+        if name == 'business': check('business: no logo: two letters on light grey', pg.evaluate("(e => [e.textContent, getComputedStyle(e).backgroundColor])(document.querySelector('.showcard .logo'))") == ['BB', 'rgb(243, 243, 243)'])
         if name != 'passed-on': shot(pg, f'Showcard-{name}-ownaddress')
         pg.locator('.showtop a.iconbtn').click(); pg.wait_for_timeout(900)
         check(f'{name}: and closed', pg.url.endswith('#/profile' if WIDE else page) and pg.locator('.showmode').count() == 0, pg.url); c.close()
@@ -239,7 +243,7 @@ with sync_playwright() as p:
         pg.locator('main input[name=role]').fill('Head of everything'); pg.locator('main input[name=business]').fill('Night Shift'); pg.locator('main .bizopt').last.click()
         pg.locator('main form button[type=submit]').click(); pg.wait_for_timeout(900)
         pg.evaluate("location.hash = '#/card'"); pg.wait_for_timeout(900)
-        check('a role and business saved on the page are on the card', wide_open(pg) and line(pg) == 'Head of everything at Night Shift · Auckland' and pg.locator('.facetabs .on').inner_text() == 'Night Shift', show(pg))
+        check('a role and business saved on the page are on the card', wide_open(pg) and line(pg) == at('Head of everything', 'Night Shift') and pg.locator('.facetabs .on').inner_text() == 'Night Shift', show(pg))
         pg.keyboard.press('Escape'); pg.wait_for_timeout(700)
         check('and on the page beneath', all(x in pg.locator('main .worklist').inner_text() for x in ('Night Shift', 'Head of everything')))
         pg.evaluate("location.hash = '#/profile/name'"); pg.wait_for_timeout(700); pg.locator('main input[name=first_name]').fill('Timothy'); pg.locator('main input[name=city]').fill('Seoul'); pg.keyboard.press('Escape'); pg.locator('main form button[type=submit]').click(); pg.wait_for_timeout(1200)

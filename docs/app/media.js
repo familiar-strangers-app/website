@@ -2,7 +2,7 @@
 // Everything is resized on the phone before upload, which also drops hidden
 // location data. Any shape of picture works: croppers let you zoom out to fit
 // the whole thing, and logos and posters keep their own shape.
-import { sb, h, hintFor, safeUrl } from './lib.js?v=20270102101145';
+import { sb, h, hintFor, safeUrl, initials } from './lib.js?v=20270102101145';
 import { t } from './i18n.js?v=20270102101145';
 import { read, sendSame } from './db.js?v=20270102101145';
 
@@ -12,17 +12,17 @@ export const mediaUrl = p => p && /^[a-z]\/[0-9a-f-]{36}\/[A-Za-z0-9_.-]+$/.test
 // Round photo with initials when there's no photo, or it won't load (removed since this page got its address)
 export function avatar(p, size) {
   const name = (p && (p.first_name ? (p.first_name + ' ' + (p.last_name || '')) : (p.title || p.name))) || '';
-  const initials = name.trim().split(/\s+/).slice(0, 2).map(w => [...w][0] || '').join('').toUpperCase();
+  const letters = name.trim() ? initials(name) : '';
   const url = mediaUrl(p && p.avatar_path);
   const el = h('span', { class: 'avatar ' + (size || 'sm'), 'aria-hidden': 'true' },
-    url ? h('img', { src: url, alt: '', loading: 'lazy', onerror: () => el.replaceChildren(initials) }) : initials);
+    url ? h('img', { src: url, alt: '', loading: 'lazy', onerror: () => el.replaceChildren(letters) }) : letters);
   return el;
 }
-// Logo kept in its own shape inside a box
+// A business's logo, kept in its own shape inside a box; the first letters of its first two words when it has none
 export function logoBox(path, name, size) {
   const url = mediaUrl(path);
   return h('span', { class: 'logo ' + (size || 'sm'), 'aria-hidden': 'true' },
-    url ? h('img', { src: url, alt: '', loading: 'lazy' }) : (([...(name || '?')][0]) || '?').toUpperCase());
+    url ? h('img', { src: url, alt: '', loading: 'lazy' }) : initials(name));
 }
 
 async function loadImage(file) {

@@ -165,6 +165,7 @@ with sync_playwright() as p:
         sw(n).click(); pg.wait_for_timeout(400)
         check(f'{n}: a failed save goes back and says so', sw(n).locator('input').is_checked() and not_saved_note(sw(n), sw(n).locator('input')), pg.locator('.notsaved').all_inner_texts())
     tick = pg.locator('main .listsettings label.ch'); tick.click(); pg.wait_for_timeout(400)
+    check('only the newest “That didn’t save” is up', pg.locator('.notsaved:visible').count() == 1, pg.locator('.notsaved:visible').count())
     check('the businesses tick: a failed save goes back and says so', tick.locator('input').is_checked() and not_saved_note(tick, tick.locator('input')), pg.locator('.notsaved').all_inner_texts())
     pg.evaluate('window.__rpcFailIf = null'); tick.click(); pg.wait_for_timeout(400)
     check('... and saves the next time', not tick.locator('input').is_checked() and note(tick).count() == 0 and rpcs(pg, 'business_lists_set')[-1] == {'p_on': False}, rpcs(pg, 'business_lists_set'))

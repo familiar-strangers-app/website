@@ -6,6 +6,7 @@
 # FS_SHOTS=<folder> also saves each state's picture there, named after its drawing.
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
+from fake_audio import FAKE, ON, PLAYED
 import json, os, re, sys, datetime
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
 SHOTS = os.environ.get('FS_SHOTS')
@@ -117,11 +118,11 @@ with sync_playwright() as p:
     back.click(); says(pg, 'and goes there', BLOCKED, 'Since'); c.close()
     c, pg = opened(mock(blocks=[blocked()]), '#/contacts/blocked/' + SAM, 'main .card', fails('my_blocks')); back = pg.locator('main .backlink')
     check('the list can’t be read: Back all the same', back.inner_text().strip() == 'Back' and back.get_attribute('href') == '#/m/' + SAM, back.inner_text()); c.close()
-    c, pg = member(mock()); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]')
+    c, pg = member(mock(sounds={ME: ON})); pg.evaluate(FAKE); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]')
     says(pg, 'not connected: no word of disconnecting, no business', 'Sam isn’t told.', sel='dialog[open]', no=['disconnected', 'Remove me', 'You’re both on'])
     agree(pg)
     says(pg, 'nothing shared: the same after it', BLOCKED, 'Change your mind', sel='dialog[open]', no=['You’re both on'])
-    pg.wait_for_timeout(500); btn(pg, 'Done').click(); check('Done opens Contacts', until(pg, "location.hash === '#/contacts'"), pg.url); c.close()
+    pg.wait_for_timeout(500); btn(pg, 'Done').click(); check('Done opens Contacts', until(pg, "location.hash === '#/contacts'"), pg.url); pg.wait_for_timeout(200); check('and is silent, with sound on', pg.evaluate(PLAYED) == 0, pg.evaluate(PLAYED)); c.close()
     # the places can't be read, or are slow: the question is there without them, and blocks all the same
     SYNC = [{'kind': 'board', 'name': 'SYNC'}]
     for init, name in ((fails('block_question'), 'the places can’t be read'), ('window.__hold={block_question:true};', 'the places are slow')):
@@ -289,7 +290,7 @@ with sync_playwright() as p:
     c, pg = opened(mock(rpc={'intros_for_me': [INTRO]}, blockedBy=[SAM]), '#/contacts', '.introacts')
     check('to the one who’s blocked an introduction is as it was', 'block' not in text(pg, '.introacts').lower()); pg.locator('.introacts .btn').click(); says(pg, 'pressed there: not available', BUSY, sel='.introacts', no=['Requested']); c.close()
     # your own request was waiting when you blocked: blocking took it back, so the usual wait holds after an unblock
-    DATE = lambda iso: (lambda d: f'{d.day} ' + 'January February March April May June July August September October November December'.split()[d.month-1])(datetime.datetime.fromisoformat(iso).astimezone())
+    DATE = lambda iso: (lambda d: f'{d.day} ' + 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split()[d.month-1] + ('' if d.year == datetime.date.today().year else f' {d.year}'))(datetime.datetime.fromisoformat(iso).astimezone())
     AGAIN = (NOW + datetime.timedelta(days=30)).isoformat(); WAIT = [f'You can’t ask Sam again until {DATE(AGAIN)}', 'Blocking Sam cancelled your last request. If you’re with Sam, you can scan the code on Sam’s phone.']
     c, pg = card(mock(blocks=[blocked()], waits={SAM: AGAIN}, waitsByBlock=[SAM])); btn(pg, 'Unblock and connect').click()
     says(pg, 'the card, with the wait: unblocked, and from when', 'Sam’s unblocked.', *WAIT, 'Save to my phone', no=['Sent', 'we’ve asked', BLOCKED]); check('no Connect', pg.locator('.connect').count() == 0)

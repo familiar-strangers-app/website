@@ -395,10 +395,11 @@ let dlgSeq = 0;
 // The database doesn't have this function, or not with these arguments (PostgREST's PGRST202, a 404): a screen
 // deployed before its migration asks the old way instead, or says it isn't ready yet (batch 3). The one test for it.
 export const noSuchFn = e => !!e && (e.code === 'PGRST202' || e.status === 404 || e.code === '404' || /could not find the function/i.test(e.message || ''));
-export function appDialog({ title, body, ok, danger, submit, cls, returnTo, buttons, opened, okLast, cancel = true, leave = false }) {
+export function appDialog({ title, body, ok, danger, submit, cls, returnTo, buttons, opened, okLast, cancel = true, leave = false, quiet = false }) {
   const opener = document.activeElement, id = 'appdlg' + (++dlgSeq);
   return new Promise(done => {
     let okd = false, busy = false;
+    // quiet: its Done plays nothing (sound.js), as after blocking someone
     const held = () => busy && !leave;   // leave: it can be closed while OK is still running; the caller says what became of it
     const msg = h('p', { class: 'hint warn', role: 'alert', hidden: true });
     const say = said => { msg.textContent = !said ? '' : said.text || t(said); msg.hidden = !said; };
@@ -411,7 +412,7 @@ export function appDialog({ title, body, ok, danger, submit, cls, returnTo, butt
       try { r = submit ? await submit() : true; } catch (err) { console.error(err); r = 'common.error'; }
       busy = false; okBtn.removeAttribute('aria-busy');
       if (!dlg.isConnected) return;   // left while it ran
-      if (r === true) { okd = true; dlg.dispatchEvent(new Event('saved')); dlg.close(); } else if (r) say(r);
+      if (r === true) { okd = true; dlg.dispatchEvent(new Event(quiet ? 'notsaved' : 'saved')); dlg.close(); } else if (r) say(r);
     } }, h('h2', { id, text: title }), body, msg,
       h('div', { class: 'btns' }, okLast ? null : okBtn, ...(buttons || []), cancel ? h('button', { type: 'button', class: 'btn small ghost', text: cancel === true ? t('common.cancel') : cancel, onclick: () => { if (!held()) dlg.close(); } }) : null, okLast ? okBtn : null));
     const dlg = h('dialog', { class: 'chooser appdialog' + (cls ? ' ' + cls : ''), 'aria-labelledby': id }, form);

@@ -23,7 +23,7 @@ import { noteDoor } from './doors.js?v=20270102101145';
 import { pubHeader, withNode, dayMonth, dayParts, shortTime, deletedOn, fullDay } from './pubhead.js?v=20270102101145';
 import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270102101145';
 import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE } from './roles.js?v=20270102101145';
-import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold, detail as detailRow } from './scan.js?v=20270102101145';
+import { cardAt, cardHash, cardPage, scanCard, cardLines, sayBox, sentSay, badged, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold, detail as detailRow } from './scan.js?v=20270102101145';
 import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270102101145';
 import { watchAsks } from './asks.js?v=20270102101145';
 import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, partFailed, drawnSoon } from './person.js?v=20270102101145';
@@ -133,11 +133,8 @@ const navBackRow = () => h('div', { class: 'side-backrow' }, navBack(), speaker(
 const navNav = (...items) => h('nav', { 'aria-label': t('nav.menu'), class: 'side-nav' }, ...items);
 // The end of the member's menu and of the app owner's account's: the language, the account switch, Sign out, small print
 const navEnd = () => [h('div', { class: 'side-meta' }, langPicker(), switchItem(adm), h('button', { class: 'link', onclick: signOut, i18n: 'nav.signout' })), legalLinks()];
-// A business's logo, square; its initials when it has none
-function navLogo(b, size) {
-  return mediaUrl(b.logo_path) ? logoBox(b.logo_path, b.name, size) : h('span', { class: 'logo ' + size, 'aria-hidden': 'true',
-    text: initials(b.name) });
-}
+// A business's logo, square
+const navLogo = (b, size) => logoBox(b.logo_path, b.name, size);
 // The speaker at the top of every menu (new-look 104 part 3): one setting with the switch in Settings. A save that fails
 // leaves it as it was and says so under the row it's in, or by the ordinary message when that's no longer on screen.
 Object.assign(ICONS, { speaker: 'M3 9v6h4l5 4V5L7 9z', speakeroff: 'M3 9v6h4l5 4V5L7 9zM15.5 9l6 6M21.5 9l-6 6', waves: 'M15.5 9.2a4 4 0 0 1 0 5.6M18.3 6.4a8 8 0 0 1 0 11.2' });
@@ -2076,11 +2073,11 @@ function faceTabs(face, folded, redraw) {
     ...myWork.map(w => row(w.id, w.biz ? navLogo(w.biz, 'sm') : h('span', { class: 'logo sm nopage', 'aria-hidden': 'true' }, icon('mail', 18)), workNameOrAddress(w), address(w))));
   return h('div', { class: 'cardfaces', role: 'group', 'aria-label': t('card.faces') }, chosen, list);
 }
-// The one line under your handle: which card this is, or what you do and where, then your city
+// The lines under your handle, as other people see them: what you do, the business, then your city. A card with no role
+// says the business and the city; with neither, only the city (the tab above says which card it is)
 function cardLine(face) {
-  const role = () => face && me && (workRole(face) || mainRole()), at = face && (face.biz || (face.business_typed || '').trim()) ? workNameOrAddress(face) : null;
-  const what = r => !face ? t('card.personal') : r && at ? t('card.role_at', { role: r, business: at }) : r || at || t('settings.work_card');
-  return roleSpot('p', { class: 'hint' }, () => [what(role()), me && me.city].filter(Boolean).join(' · '));
+  const biz = () => !face ? me.company : face.biz ? face.biz.name : face.business_typed;
+  return roleSpot('div', { class: 'cardlines' }, () => me ? cardLines(face && workRole(face) || mainRole(), biz(), me.city) : []);
 }
 // A QR, drawn once the QR library has loaded (lib.js loadQR). The canvas is shown at once, blank and the QR's size;
 // if the library can't load, it tries again every few seconds for as long as the canvas is on screen.
@@ -2565,7 +2562,7 @@ async function disconnectFrom(who, connection, nav, redraw) {
   // by id: someone who isn't listed can stop being found by their handle once you aren't connected
   nav.address('#/m/' + encodeURIComponent(who.member));
   redraw(who.member);
-  const done = await personPop({ title: t('member.disconnected_title'), ok: t('common.done'), cancel: false, body: h('p', { text: t('member.disconnected_body', { name }) }) });
+  const done = await personPop({ title: t('member.disconnected_title'), ok: t('common.done'), quiet: true, cancel: false, body: h('p', { text: t('member.disconnected_body', { name }) }) });
   if (done) nav.go('#/contacts');
 }
 // ---------- blocking a person (new-look 58 part 2) ----------
@@ -2608,7 +2605,7 @@ async function blockPerson(who, nav, redraw) {
   redraw(who.member);
   if (!yes) return;
   let report = false;
-  const done = await personPop({ title: t('block.you_blocked', { name }), ok: t('common.done'), cancel: false,
+  const done = await personPop({ title: t('block.you_blocked', { name }), ok: t('common.done'), quiet: true, cancel: false,
     body: h('p', {}, withNode('block.change_mind', 'where', h('a', { href: '#/contacts/blocked/' + who.member, i18n: 'block.where', onclick: e => e.currentTarget.closest('dialog').close() }))),
     buttons: shut => [h('button', { type: 'button', class: 'btn small ghost', text: t('report.too', { name }), onclick: e => { report = true; shut(e); } })] });
   if (report) return reportPerson(who, nav, redraw, true);
@@ -2645,7 +2642,7 @@ async function reportPerson(who, nav, redraw, blocked) {
     if (r) flash(r === true ? t('report.left_sent') : r.left, r === true ? 'ok long' : 'bad long', 6000);
     return;
   }
-  await personPop({ title: t('report.thanks'), ok: t('common.done'), cancel: false,
+  await personPop({ title: t('report.thanks'), ok: t('common.done'), quiet: true, cancel: false,
     body: [h('p', { i18n: 'report.thanks_body' }), blocked ? null : h('p', { class: 'more', text: t('report.block_too', { name }) })],
     buttons: shut => blocked ? [] : [h('button', { type: 'button', class: 'btn small ghost', text: t('block.menu', { name }), onclick: e => { block = true; shut(e); } })] });
   if (block && nav.live()) await blockPerson(who, nav, redraw);
@@ -2842,7 +2839,7 @@ const sentBox = (p, at, redraw) => sayBox(t('scan.sent'), t('ask.on', { date: da
 async function cancelAsk(p, at, redraw) {
   const name = callName(p), id = at.conn.id, mine = sameMember();
   const yes = await appDialog({ cls: 'setdlg persondlg cancelask', title: t('ask.cancel_title'), ok: t('ask.cancel'), okLast: true, cancel: false,
-    body: [h('p', { text: t('ask.cancel_until', { name, date: longDay(at.mine.ask_again_from) }) }), h('p', { text: t('ask.cancel_scan', { name }) })],
+    body: [h('p', { text: t('ask.cancel_until', { name, date: dayMonth(at.mine.ask_again_from) }) }), h('p', { text: t('ask.cancel_scan', { name }) })],
     buttons: [h('button', { type: 'button', class: 'btn ghost', i18n: 'ask.keep', onclick: e => { const d = e.currentTarget.closest('dialog'); if (!d.querySelector('[aria-busy]')) d.close(); } })],
     submit: async () => {
       const r = await sendSame(s => sb.rpc('connection_take_back', { p_connection: id }).abortSignal(s));

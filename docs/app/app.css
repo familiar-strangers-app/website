@@ -211,6 +211,7 @@ mark{background:var(--pink);color:var(--ink);padding:0 1px}
 .avatar.lg{width:72px;height:72px;font-size:var(--text-head)}
 .avatar.xl{width:120px;height:120px;font-size:var(--text-title);margin:8px auto 4px;display:flex}
 .logo{display:inline-flex;align-items:center;justify-content:center;flex:none;overflow:hidden;background:var(--white);border:var(--line-small) solid var(--ink);font:700 var(--text-note) var(--head);width:40px;height:40px;padding:3px}
+.logo:not(:has(img,svg)){background:#f3f3f3}   /* no logo: its letters on light grey */
 .logo img{max-width:100%;max-height:100%;object-fit:contain;display:block}
 .logo.lg{width:84px;height:84px;padding:6px;font-size:var(--text-name)}
 .who{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
@@ -1076,8 +1077,12 @@ dialog.setdlg.persondlg.ask .btns{border-top:0;margin-top:6px}
 .came{font-size:var(--text-small)}
 /* App-wide rules (7c, canvas "Rules: on marks, views, create buttons"). On and selected marks are deep pink; the button
    around them stays outlined. Choosing a view or filter stays black. Pink fill is only for the one main action. */
-input[type=checkbox],input[type=radio]{accent-color:var(--pink-deep)}
+input[type=checkbox]{accent-color:var(--pink-deep)}
 :where(input[type=checkbox],input[type=radio]){width:18px;height:18px}
+/* every ring in the app: 2px and black, with a pink dot of 8px in the picked one */
+input[type=radio]{appearance:none;flex:none;border:var(--line) solid var(--ink);border-radius:var(--round);background:var(--white)}
+input[type=radio]:checked{background:radial-gradient(circle,var(--pink-deep) 3.75px,var(--white) 4.25px)}
+input[type=radio]:focus-visible{outline:var(--line) solid var(--pink-deep);outline-offset:2px}
 /* a picked option in a list */
 .radiorow:has(input:checked),.coverpick:has(input:checked),dialog .owneropt:has(input:checked){background:var(--picked)}
 .icon.onmark{fill:var(--pink-deep);color:var(--pink-deep)}
@@ -1391,7 +1396,6 @@ dialog.setdlg .setopt{display:flex;gap:12px;align-items:flex-start;padding:11px 
 dialog.setdlg .setopt+.setopt{border-top:var(--line-thin) solid var(--grey)}
 dialog.setdlg .setopt:has(input:checked){background:var(--picked)}
 dialog.setdlg .setopt input{flex:none;margin:1px 0 0}
-dialog.setdlg .setopt input:focus-visible{outline:var(--line) solid var(--pink-deep);outline-offset:2px}
 dialog.setdlg .setopt .hint{display:block}
 dialog.setdlg .btns{flex-wrap:wrap;gap:10px;margin:16px 0 0}
 dialog.setdlg .btns .btn{font-size:var(--text);padding:10px 16px;border-width:var(--line);text-align:left}
@@ -1445,7 +1449,8 @@ dialog.setdlg .warn{margin-top:10px}
 .mypage .hint{font-size:var(--text-small)}
 .mypage-city{display:flex;align-items:center;gap:4px;margin:0;overflow-wrap:anywhere}.mypage-city .icon{display:none;flex:none}
 .mypage .btn.block{display:flex;justify-content:center;margin:16px 0 0;font-size:var(--text-note)}
-.sechead{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:var(--line) solid var(--ink);padding-bottom:6px;margin:24px 0 10px}
+.sechead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;border-bottom:var(--line) solid var(--ink);padding-bottom:6px;margin:24px 0 10px}
+.sechead h2{overflow-wrap:break-word}   /* never broken to make room for the button, which goes under it instead */
 .sechead h2,.mypage .story h2{margin:0;font:700 var(--text-small)/1.5 var(--head);letter-spacing:.1em;text-transform:uppercase}
 .mypage .sechead h2{border:0;padding:0}
 .sechead .btn{flex:none}
@@ -1629,9 +1634,9 @@ dialog.setdlg.persondlg.birthask .saybox p{margin:2px 0 0}
 .scancard h1.name{margin:0;font-size:24px;line-height:1.15}
 .scancard .handle{margin:0}
 .cardhead .hint{font-size:var(--text-small)}
-.cardhead :is(.cardrole,.cardbiz){margin-top:6px}
-.cardbiz .cardcity{color:var(--muted)}
-@media (max-width:599px){.cardbiz .dot{display:none}.cardbiz .cardcity{display:block;margin-top:6px;font-size:var(--text-small)}}
+:is(.cardhead,.cardlines) :is(.cardrole,.cardbiz,p.cardcity){margin-top:6px}
+.cardcity{color:var(--muted)}
+@media (max-width:599px){.cardbiz .dot{display:none}.cardcity{font-size:var(--text-small)}.cardbiz .cardcity{display:block;margin-top:6px}}
 .scancard .cardrule{border:0;border-top:var(--line) solid var(--ink);margin:20px 0 0}
 .detail{padding:11px 0;border-bottom:var(--line-thin) solid var(--grey-line);font-size:var(--text-note);overflow-wrap:anywhere}
 .detail .label{display:block;font-size:var(--text-label);font-weight:400;margin-bottom:3px}
@@ -1679,9 +1684,7 @@ dialog.setdlg.persondlg.birthask .saybox p{margin:2px 0 0}
 .reqacts .saybox{margin-top:10px}
 .reqacts .saybox+.btn{margin-top:14px;min-height:44px}
 .findctl .ch{align-items:center;padding:5px 0}
-.findctl .ch input{margin:0}   /* the ring is the drawn one, with .reportform input */
-.findctl .ch input:checked{background:radial-gradient(circle,var(--pink-deep) 3.75px,var(--white) 4.25px)}   /* the ring stays, with a dot of 8px in it */
-.findctl .ch input:focus-visible{outline:var(--line) solid var(--pink-deep);outline-offset:2px}
+.findctl .ch input{margin:0}
 .findctl .ch .hint{display:block;font-size:var(--text-small);line-height:1.5}
 /* with the third choice picked the switch is off and can't be pressed, drawn as any switch that's off */
 .findctl .switchrow input:disabled+.sw{opacity:1}
@@ -1702,8 +1705,6 @@ dialog.setdlg.persondlg p.more{margin-top:10px}
 .reportform .reasons{border:var(--line) solid var(--ink);margin-top:14px}
 .reportform .radiorow{gap:12px;min-height:44px;padding:0 14px;font-weight:700;border-bottom:var(--line-thin) solid var(--grey-line)}
 .reportform .radiorow:last-child{border-bottom:0}
-.reportform input,.findctl .ch input,dialog.setdlg .setopt input{appearance:none;flex:none;width:18px;height:18px;border:var(--line) solid var(--ink);border-radius:var(--round);background:var(--white)}
-.reportform input:checked,dialog.setdlg .setopt input:checked{border:5px solid var(--pink-deep)}
 .reportform .what{display:block;margin-top:14px}
 .reportform .label{display:block;font-size:var(--text-label);font-weight:400;line-height:1.5}
 .reportform textarea{display:block;margin-top:6px;border:var(--line) solid var(--ink);padding:10px 12px;font:var(--text)/1.5 var(--mono);resize:vertical}
@@ -1804,7 +1805,6 @@ main.showmode{max-width:480px;padding:14px 16px 24px}
 .facelist .face{display:flex;width:100%;gap:10px;min-height:46px;border:0;border-bottom:var(--line-thin) solid var(--grey-line);padding:5px 12px;font-weight:400;text-align:left}
 .facelist .face:last-child{border-bottom:0}
 .facelist .avatar,.facelist .logo{width:26px;height:26px;padding:0;border-width:var(--line-small);font-size:var(--text-label)}
-.facelist .logo:not(.nopage):not(:has(img)){background:#f3f3f3}
 .facelist .cardname{min-width:0;flex:1;line-height:1.2}
 .facelist .nm{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .facelist .hint{display:block;font-size:var(--text-small);overflow-wrap:anywhere}
@@ -1875,7 +1875,6 @@ dialog.setdlg.persondlg.asksheet .saybox p{margin-top:4px}
 .worktop .hint{display:block;font-size:var(--text-small);overflow-wrap:anywhere}
 .worktop .pill{margin-top:6px}
 .worklist .logo,.bizmenu .logo{width:32px;height:32px;padding:0;font-size:var(--text-label);line-height:1}
-:is(.worklist,.bizmenu) .logo:not(:has(img,svg)){background:#f3f3f3}
 .worklist .btn.small{font-size:var(--text-small);padding:5px 10px}
 .worklist .workitem>.editp{margin-top:12px}
 .worklist #work-add>.editp{margin-top:16px}
@@ -1912,7 +1911,7 @@ dialog.setdlg.persondlg.holddlg.workgone{margin-top:120px}@media (max-width:699p
 .rolerow .ends{display:flex;gap:8px;flex:none}
 .rolepage .iconbtn.sq{width:44px;height:44px}
 .rolebiz{display:flex;align-items:center;gap:12px;min-width:0}
-.rolebiz>span:last-child{min-width:0;overflow-wrap:anywhere}.rolebiz .logo.sm{width:36px;height:36px;font-size:var(--text-label)}.rolebiz .logo:not(:has(img,svg)){background:#f3f3f3}
+.rolebiz>span:last-child{min-width:0;overflow-wrap:anywhere}.rolebiz .logo.sm{width:36px;height:36px;font-size:var(--text-label)}
 .rolebiz b,.rolebiz .hint{display:block}
 .rolepage .rolespot .hint{margin:0;font-size:var(--text-small)}.rolepage .rolespot>p.hint{margin-top:8px}
 .rolerow+.notsaved{margin:8px 0}
@@ -2311,7 +2310,7 @@ a.hitrow:hover{color:inherit}a.hitrow:hover strong,.hitrow:has(.btn:hover) stron
 .hittext .pills{margin:0 0 4px}.hittext .pill{padding:1px 9px;font-size:var(--text-label);line-height:1.5}
 .hitrow .btn{flex:none}.hitrow .btn::after{content:'';position:absolute;inset:0}   /* the whole row opens it */
 .hitrow .avatar{width:40px;height:40px;font-size:var(--text-note)}
-.hitrow .logo{padding:0}.hitrow .logo:not(:has(img)){background:#f3f3f3}
+.hitrow .logo{padding:0}
 .hitrow .pubdate{width:48px;line-height:1.35}.hitrow .pubdate>*{padding:0}
 .hitrow .pubdate .mon{font-size:10px;letter-spacing:.1em;line-height:1.35}.hitrow .pubdate .day{font-size:18px;font-weight:700;line-height:1.35}
 .hitrow mark{background:var(--picked);padding:0}

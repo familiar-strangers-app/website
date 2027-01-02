@@ -70,7 +70,7 @@ with sync_playwright() as p:
     def choose(pg):
         pg.locator('.imgfield input[type=file]').first.set_input_files('/tmp/k/wide.jpg')
         pg.locator('.modal .btn', has_text=EN['media.use']).click(); pg.wait_for_timeout(300)
-    def drop(pg): pg.locator('.imgfield .link', has_text=EN['common.remove']).first.click()
+    def drop(pg): pg.locator('.imgfield button', has_text=EN['common.remove']).first.click()
     def save(pg, ms=900): pg.locator('main form button[type=submit]').last.click(); pg.wait_for_timeout(ms)
     def edit(fail=None, change=drop, ms=900, **kw):
         ctx, pg = start('profile/name', **kw)

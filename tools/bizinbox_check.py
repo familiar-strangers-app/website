@@ -83,6 +83,15 @@ with sync_playwright() as p:
     pg.locator('.dt-search').fill('marea'); pg.wait_for_timeout(700)
     check('search goes to the database', rpcs(pg, 'business_inbox_page')[-1].get('p_q') == 'marea', rpcs(pg, 'business_inbox_page')[-1])
     errs.extend(pe); ctx.close()
+    # three in one press: one flourish for the lot, and none when it doesn't go through
+    m3 = copy.deepcopy(m); m3['rpc']['business_inbox_page'] = pg1([dict(item, id='i%d' % i) for i in (1, 2, 3)], {'open': 3, 'done': 0, 'all': 3})
+    for fails in (False, True):
+        ctx, pg, pe = open_page(b, m3, '#/b/disco/inbox'); pg.evaluate(FAKE); pg.wait_for_selector('.dt [data-id="i3"]', timeout=5000)
+        for i in (1, 2, 3): pg.locator('.dt [data-id="i%d"] .dt-tick' % i).check()
+        if fails: pg.evaluate("window.__rpcFailIf = f => f === 'business_inbox_handle'")
+        b3 = pg.locator('.dt-bar [data-bulk="done"]'); says3 = b3.inner_text(); b3.click(); pg.wait_for_timeout(900)
+        check('“Mark 3 done”' + (' that fails: silent' if fails else ': three calls, one flourish'), says3 == 'Mark 3 done' and pg.evaluate(PLAYED) == (0 if fails else 1) and (fails or len(rpcs(pg, 'business_inbox_handle')) == 3), (says3, pg.evaluate(PLAYED), rpcs(pg, 'business_inbox_handle')))
+        errs.extend(pe); ctx.close()
 
     # done, and on the board: the thread link, who did it, Reopen
     m2 = copy.deepcopy(m)
