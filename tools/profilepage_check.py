@@ -77,6 +77,13 @@ with sync_playwright() as p:
                 got = pg.evaluate(HEADS); story = [x[1:] for x in got if x[0]]; rest = [x[1:] for x in got if not x[0]]
                 check(W, len(story) == 1 and story[0][1:] == (['30px', '8px', '7px'] if wide else ['24px', '10px', '6px']) and (not wide or story[0][0] in [x[0] for x in rest]), 'the story heading, as the others', got)
             tag = pg.evaluate(TAG, '#ways .waittag'); check(W, len(tag) == 1 and tag[0][:2] == ['11px', 'none'] and tag[0][2] <= 22 and tag[0][3:] == ['9px', 'rgb(17, 17, 17)', True, True], f'{lang}: the waiting tag', tag)
+            # a heading beside a button is never broken inside a word: with no room for both, the button goes under it
+            SPLIT = """() => [...document.querySelectorAll('.mypage .sechead h2')].filter(e => e.getClientRects().length).flatMap(e => { const n = e.firstChild, s = n.textContent, bad = [];
+              for (const m of s.matchAll(/\\S+/g)) { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); if (new Set([...r.getClientRects()].map(x => Math.round(x.top))).size > 1) bad.push(m[0]); } return bad; })"""
+            if lang != 'ja':
+                check(W, pg.evaluate(SPLIT) == [], f'{lang}: a heading broken inside a word', pg.evaluate(SPLIT))
+                pg.evaluate("document.querySelector('#birthday-h').textContent = 'Donaudampfschifffahrtsgesellschaft'"); under = pg.evaluate("() => { const h = document.querySelector('#birthday-h').getBoundingClientRect(), b = document.querySelector('#birthday-edit').getBoundingClientRect(); return b.top >= h.bottom - 1; }")
+                if wide: check(W, under and pg.evaluate(SPLIT) == [], f'{lang}: a heading with no room: the button is not under it', [under, pg.evaluate(SPLIT)])
             shot(pg, W, f'waiting-{lang}'); edit(pg, 'ways')
             t2 = pg.evaluate(TAG, '.editp .waittag'); check(W, t2 == tag, f'{lang}: the waiting tag in open ways', t2)
             shot(pg, W, f'ways-{lang}'); row(pg, '18px' if wide else '28px', f'{lang}: ways')
@@ -354,8 +361,8 @@ with sync_playwright() as p:
         pg.locator('input[name=handle]').fill('a b'); save(pg); check(W, alert(pg) == [EN['profile.handle_invalid']], 'a handle that will not do', alert(pg))
         hline = pg.locator('.f:has(input[name=handle]) > .hint'); check(W, not hline.is_visible(), 'the error does not take the place of the line under the handle'); shot(pg, W, 'You-handle-error')
         pg.locator('input[name=handle]').fill('timbern2')
-        two = pg.locator('.namephoto .btns .btn'); mine = pg.evaluate("window.__MOCK.tables.profiles[0].avatar_path || null")
-        check(W, not mine and [x for x in two.all_inner_texts() if x] == ['Add a photo'], 'no photo: Add a photo, and no Remove', two.all_inner_texts())
+        two = pg.locator('.namephoto .btns .btn:visible'); mine = pg.evaluate("window.__MOCK.tables.profiles[0].avatar_path || null")
+        check(W, not mine and two.all_inner_texts() == ['Add a photo'], 'no photo: Add a photo, and no Remove', two.all_inner_texts())
         pg.evaluate("location.hash = '#/contacts'"); wait(pg); check(W, len(pg.asked) == 1 and pg.url.endswith('#/profile/name'), 'leaving "You" does not ask', pg.asked)
         f = pg.locator('.imgfield input[type=file]')
         f.set_input_files({'name': 'a.jpg', 'mimeType': 'image/jpeg', 'buffer': b'\0' * (25 * 1024 * 1024 + 1)}); wait(pg, 600)

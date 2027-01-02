@@ -379,7 +379,7 @@ with sync_playwright() as p:
             pg.locator('.worktop + button').first.click(); pg.wait_for_timeout(300)
             pg.locator('.workmove button').click()
             check(W, pg.evaluate('document.documentElement.scrollWidth - innerWidth') <= 0, f'{lang}: runs off the side'); shot(pg, W, 'edit-' + lang)
-            if lang != 'ja': check(W, 'Negocio (opcional)' in pg.locator('main').inner_text() and 'Empresa (opcional)' not in pg.locator('main').inner_text(), 'es-419: the Business box is not “Negocio (opcional)”', text(pg)[:200])
+            if lang != 'ja': check(W, 'negocio (opcional)' in text(pg).lower() and 'empresa (opcional)' not in text(pg).lower(), f'es-419: the Business box is not “Negocio (opcional)”: {text(pg)[:200]!r}')
             check(W, pg.locator('input[name=role]').first.get_attribute('maxlength') == '60', 'a role can be longer than 60')
             ctx.close()
 

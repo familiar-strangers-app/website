@@ -199,9 +199,9 @@ with sync_playwright() as p:
         check(W, len(ups) == 1 and ups[0]['city'] == 'Tokyo' and not set(ups[0]) & set(OLD), 'what a profile save sends', ups)
         ctx.close()
         # first-time setup: still filled from the join form, and the insert sends none of the four
-        ctx, pg = open_page(W, profile=False, path='#/', signup={'first_name': 'Tim', 'last_name': 'Bern', 'city': 'Auckland', 'city_id': 'city-Auckland', 'roles': 'Producer', 'company': 'Box Brats',
+        ctx, pg = open_page(W, profile=False, path='#/', signup={'first_name': 'Tim', 'last_name': 'Bern', 'city': 'Auckland', 'city_id': 'city-Auckland', 'roles': 'Producer, and mixing and mastering for independent artists around the Pacific', 'company': 'Box Brats',
                                                              'linkedin': 'https://linkedin.com/in/timbern', 'interests': ['sync'], 'host_interest': 'yes', 'share_interest': 'paid'})
-        check(W, [pg.locator(f'input[name={k}]').input_value() for k in ('first_name', 'city', 'roles', 'company', 'handle')] == ['Tim', 'Auckland, New Zealand', 'Producer', 'Box Brats', 'timbern'], 'first time: not filled from the join form')
+        check(W, [pg.locator(f'input[name={k}]').input_value() for k in ('first_name', 'city', 'roles', 'company', 'handle')] == ['Tim', 'Auckland, New Zealand', 'Producer, and mixing and mastering for independent artists around the Pacific', 'Box Brats', 'timbern'], 'first time: not filled from the join form')
         check(W, pg.locator('main form textarea').count() == 0 and 'your story' not in pg.locator('main').inner_text().lower(), 'first time: asks for a story')
         pg.locator('main form button[type=submit]').last.click(); pg.wait_for_timeout(600)
         ins = sent(pg, 'profiles', 'insert')

@@ -22,7 +22,7 @@ import { addPeopleButton } from './bizimport.js?v=20270102101145';
 import { noteDoor } from './doors.js?v=20270102101145';
 import { pubHeader, withNode, dayMonth, dayParts, shortTime, deletedOn, fullDay } from './pubhead.js?v=20270102101145';
 import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270102101145';
-import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE } from './roles.js?v=20270102101145';
+import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, ROLE_MAX, GONE } from './roles.js?v=20270102101145';
 import { cardAt, cardHash, cardPage, scanCard, cardLines, sayBox, sentSay, badged, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold, detail as detailRow } from './scan.js?v=20270102101145';
 import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270102101145';
 import { watchAsks } from './asks.js?v=20270102101145';
@@ -650,11 +650,14 @@ function waitingView() {
 const notKept = error => { if (isGone(error) || (held && isOnHold(error))) { fail(error); return null; } console.error(error); return false; };
 // "That didn’t save" under a switch or a choice, and read out: show(box) puts it there, clear() takes it away. When the
 // row has left the page (they went on before the answer came), the ordinary message says it instead.
+let newestNote = null;   // one at a time: the next one takes it away
 function notSavedNote(row) {
   let note = null, by = null;
   const clear = () => { if (note) { note.remove(); by.removeAttribute('aria-describedby'); note = null; } };
   return { clear, show: box => {
     clear();
+    if (newestNote && newestNote !== clear) newestNote();
+    newestNote = clear;
     if (!row.isConnected) return flash(t('common.error'), 'bad');
     note = hintFor(by = box, 'settings.not_saved', null, 'p'); note.className = 'notsaved'; note.setAttribute('role', 'alert');
     row.after(note);
@@ -852,7 +855,10 @@ const wholeUrl = v => { try { return !!safeUrl(v) && !!new URL(v).host; } catch 
 const wayWrong = (way, v) => way !== 'linkedin' ? (looksLikePhone(v) ? 'profile.phone_rejected' : null)
   : /\s/.test(v) ? 'profile.linkedin_space' : v && !wholeUrl(v) ? 'profile.linkedin_web' : null;
 // What's in the box, as it would be saved: a LinkedIn address typed without https:// (as the drawing has it) gets it
-const wayTyped = (way, box) => way === 'linkedin' ? box.value.trim().replace(/^(?=([a-z0-9-]+\.)*linkedin\.com([/?#]|$))/i, 'https://') : cleanHandle(box.value);
+const wholeLinkedIn = v => v.replace(/^(?=([a-z0-9-]+\.)*linkedin\.com([/?#]|$))/i, 'https://');
+const wayTyped = (way, box) => way === 'linkedin' ? wholeLinkedIn(box.value.trim()) : cleanHandle(box.value);
+// A saved address as the box shows it: without https://, when it's one that gets it back
+const shortLinkedIn = url => { const v = url.replace(/^https:\/\//, ''); return wholeLinkedIn(v) === url ? v : url; };
 
 function waysSection(edit) {
   const uid = me.id, myEmail = (session.user && session.user.email) || '';
@@ -861,16 +867,16 @@ function waysSection(edit) {
   const label = text => h('div', { class: 'label', text });
   // a work email's business is beside the label on a computer and under the address on a phone: a link, or plain words with no page
   const bizNode = w => w.biz ? h('a', { href: '#/b/' + w.biz.handle, text: w.biz.name }) : h('span', { text: workName(w) });
-  const workLineOf = (w, end) => line(
+  const workLineOf = (w, end, under) => line(
     h('div', { class: 'label' }, t('profile.way_work_email'), workName(w) ? h('span', { class: 'waybiz-wide' }, ' · ', bizNode(w)) : null),
-    [w.email, workName(w) ? h('div', { class: 'hint waybiz' }, bizNode(w)) : null], end);
-  const waitTag = () => h('a', { class: 'pill waittag', href: '#/profile/work', i18n: 'profile.work_waiting' });
+    [w.email, workName(w) ? h('div', { class: 'hint waybiz' }, bizNode(w)) : null, under], end);
+  const waitTag = () => h('div', { class: 'waitunder' }, h('a', { class: 'pill waittag', href: '#/profile/work', i18n: 'profile.work_waiting' }));
   const view = () => {
     const shows = priv && priv.card_shows, chans = (priv && priv.channels) || {}, url = me.linkedin;
     return [
       line(label(t('profile.way_email')), myEmail, mark(onMyCard(shows, 'email'))),
       myWork.map(w => workLineOf(w, mark(onMyCard(shows, 'work_email', w.id)))),
-      myWaiting.map(w => workLineOf(w, waitTag())),
+      myWaiting.map(w => workLineOf(w, null, waitTag())),
       CHANNELS.filter(k => chans[k]).map(k => line(label(wayName(k)), chans[k], mark(onMyCard(shows, k)))),
       url ? line(label(wayName('linkedin')), safeUrl(url) ? h('a', { href: safeUrl(url), target: '_blank', rel: 'noopener', text: url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '') }) : url, mark(onMyCard(shows, 'linkedin'))) : null,
       h('p', { class: 'hint', i18n: 'profile.card_note' })];
@@ -893,9 +899,9 @@ function waysSection(edit) {
       const email = toggle('email', t('profile.way_email'), onMyCard(was, 'email'));
       const works = myWork.map(w => ({ w, name: [t('profile.way_work_email'), workName(w)].filter(Boolean).join(' · ') })).map(x => ({ ...x, sw: toggle('work_' + x.w.id, x.name + ', ' + x.w.email, onMyCard(was, 'work_email', x.w.id)) }));
       const change = () => h('div', { class: 'hint' }, h('a', { href: '#/profile/work', i18n: 'profile.change_work' }));
-      const workRows = [...works.map(x => [x.name, x.w, x.sw.el]), ...myWaiting.map(w => [[t('profile.way_work_email'), workName(w)].filter(Boolean).join(' · '), w, waitTag()])];
+      const workRows = [...works.map(x => [x.name, x.w, x.sw.el]), ...myWaiting.map(w => [[t('profile.way_work_email'), workName(w)].filter(Boolean).join(' · '), w, null, waitTag()])];
       const boxes = Object.fromEntries(CARD_WAYS.map(k => {
-        const box = h('input', { name: k, value: saved(k), maxlength: k === 'linkedin' ? 300 : 60, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', inputmode: k === 'linkedin' ? 'url' : null, placeholder: k === 'linkedin' ? 'https://' : null });
+        const box = h('input', { name: k, value: k === 'linkedin' ? shortLinkedIn(linkedWas) : saved(k), maxlength: k === 'linkedin' ? 300 : 60, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', inputmode: k === 'linkedin' ? 'url' : null, placeholder: k === 'linkedin' ? 'linkedin.com/in/' : null });
         const sw = toggle(k, wayName(k), !!saved(k) && onMyCard(was, k));
         return [k, { box, sw, el: row(h('label', { class: 'f' }, h('span', { text: wayName(k) }), box), sw.el) }];
       }));
@@ -914,7 +920,7 @@ function waysSection(edit) {
       return { kids: [
         h('p', { class: 'hint', i18n: 'profile.switch_note' }), h('p', { class: 'hint', i18n: 'profile.reach_hint' }),
         row(fixed(t('profile.way_email'), myEmail), email.el),
-        workRows.map(([name, w, end], i) => row(fixed(name, w.email, i === workRows.length - 1 ? change() : null), end)),
+        workRows.map(([name, w, end, under], i) => row(fixed(name, w.email, [under, i === workRows.length - 1 ? change() : null]), end)),
         CARD_WAYS.filter(k => saved(k)).map(k => boxes[k].el), extra, add],
       check: () => {
         CARD_WAYS.forEach(k => fieldError(boxes[k].box));
@@ -1001,7 +1007,7 @@ function birthdaySection(edit) {
       const day = num('birth_day', pv.birth_day, 2), year = num('birth_year', '', 4);
       const month = h('select', { name: 'birth_month' }, h('option', { value: '', text: '' }), [...Array(12)].map((_, i) => h('option', { value: String(i + 1), selected: pv.birth_month === i + 1, text: monthName(i + 1) })));
       const wrong = h('p', { class: 'fielderr', id: 'birthday-err', role: 'alert' }), all = [day, month, year];
-      const mark = on => { wrong.textContent = on.length ? t('profile.birthday_wrong') : '';
+      const mark = (on, key = 'profile.birthday_wrong') => { wrong.textContent = on.length ? t(key) : '';
         all.forEach(b => { const bad = on.includes(b); if (bad) b.setAttribute('aria-invalid', 'true'); else b.removeAttribute('aria-invalid'); b.setAttribute('aria-describedby', (bad ? wrong.id + ' ' : '') + 'birthday-hint'); }); };
       mark([]);
       const bad = (...on) => ({ show: () => { mark(on); on[0].focus(); } });   // the boxes to look at, which go red
@@ -1032,6 +1038,7 @@ function birthdaySection(edit) {
         const [d, m, y] = typed(), none = d == null && m == null && y == null;
         if (none) return true;
         const off = [!(d >= 1 && d <= 31) && day, !m && month, !(y >= 1900 && y <= 9999) && year].filter(Boolean);   // empty, or no such number
+        if (off.length && typed().every((v, i) => v == null || !off.includes(all[i]))) return { show: () => { mark(off, 'profile.birthday_rest'); off[0].focus(); } };   // only part of it
         if (off.length) return bad(...off);
         if (!realDate(d, m, y)) return bad(day, month);
         if (Date.UTC(y, m - 1, d) > Date.now()) return bad(year);
@@ -1072,7 +1079,7 @@ async function profileNameView() {
     company: box('company', { maxlength: 200, autocomplete: 'organization' })
   };
   const city = cityPicker({ value: p }), cityWas = { city: p.city || null, city_id: p.city_id || null };
-  const photo = imageField({ path: p.avatar_path, mode: 'crop', aspect: 1, round: true, hint: 'profile.photo_frame', choose: 'profile.photo_change', tooBig: 'media.too_big', cantRead: 'media.wrong_kind' });
+  const photo = imageField({ path: p.avatar_path, mode: 'crop', aspect: 1, round: true, hint: 'profile.photo_frame', choose: 'profile.photo_change', add: 'profile.photo_add', tooBig: 'media.too_big', cantRead: 'media.wrong_kind' });
   photo.querySelector('.error').before(hintFor(photo.querySelector('button'), 'profile.photo_size', null, 'p'));
   const said = h('p', { class: 'notsaved', role: 'alert', hidden: true });
   let dirty = false, saving = false, cancelled = false;
@@ -1513,7 +1520,7 @@ function roleBox(biz, w = {}, adding) {
   let pick = null, touched = false, kept = null, typedHere = '';   // kept: the role shown while it can't be changed
   const now = () => { const b = roleAt(biz.page()); return b && b.at ? { id: b.at.role, words: b.at.name } : { id: w.role_id || null, words: w.title || null }; };
   const said = r => ownRole(r.id, r.words, !biz.page());
-  const box = h('input', { name: 'role', maxlength: 120, value: said(now()), placeholder: t('work.title_ph') });
+  const box = h('input', { name: 'role', maxlength: ROLE_MAX, value: said(now()), placeholder: t('work.title_ph') });
   const el = h('div', { class: 'bizbox' }, field('work.title', box));
   const take = r => { touched = true; pick = r; box.value = r.id ? ownRole(r.id, r.words) : r.words; open(false); box.dispatchEvent(new Event('change', { bubbles: true })); };
   const listRole = i => ({ id: i.role, words: i.name });
@@ -1732,7 +1739,7 @@ async function profileWorkView() {
     const old = w.replaces && myWork.find(x => x.id === w.replaces), about = h('div', { class: 'waitsays' });
     const tell = () => {
       const sent = linkSent.has(w.id), told = { email: w.email, old: old && old.email };
-      about.replaceChildren(...[sent ? h('b', { i18n: 'work.inbox' }) : null, h('p', { text: t(sent ? (old ? 'work.inbox_change' : 'work.inbox_sent') : old ? 'work.waits_change' : 'work.waits', told) })].filter(Boolean));
+      about.replaceChildren(...[sent ? h('b', { i18n: 'work.inbox' }) : null, h('p', { text: t(sent ? (old ? 'work.inbox_change' : 'work.inbox_sent') : old ? 'work.waits_change' : 'work.waits', told) + (sent ? sentenceGap() + t('work.inbox_signed_in') : '') })].filter(Boolean));
     };
     tell();
     const press = (label, run) => { const b = edit.opener(h('button', { type: 'button', class: 'btn small ghost', i18n: label, onclick: async () => {
@@ -1914,7 +1921,7 @@ function profileView() {
     last_name: inp('last_name', { maxlength: 80, autocomplete: 'family-name' }),
     aka: inp('aka', { maxlength: 80, autocomplete: 'nickname' }),
     handle: inp('handle', { required: true, maxlength: 31 }),   // no pattern: a handle that won't do gets our words under the box, not the browser's
-    roles: inp('roles', { maxlength: 500 }),
+    roles: inp('roles', { maxlength: ROLE_MAX }),
     company: inp('company', { maxlength: 200 }),
     linkedin: inp('linkedin', { inputmode: 'url', placeholder: 'https://', maxlength: 300 })   // no type=url: an address that won't do gets our words under the box, not the browser's
   };
@@ -1938,9 +1945,10 @@ function profileView() {
   // First time: fill in what they already told us on the join form
   sb.rpc('my_signup').then(({ data: su }) => {
     if (!su) return;
-    const fill = (el, v) => { if (v && !el.value) { el.value = String(v).slice(0, Number(el.getAttribute('maxlength')) || 1000); el.dispatchEvent(new Event('input')); } };
+    const fill = (el, v, most = Number(el.getAttribute('maxlength')) || 1000) => { if (v && !el.value) { el.value = String(v).slice(0, most); el.dispatchEvent(new Event('input')); } };
     fill(f.first_name, su.first_name); fill(f.last_name, su.last_name); city.set(su);
-    fill(f.roles, su.roles); fill(f.company, su.company); fill(f.linkedin, su.linkedin);
+    fill(f.roles, su.roles, 500);   // what they wrote then stays whole
+    fill(f.company, su.company); fill(f.linkedin, su.linkedin);
     if (su.work_email) workReady.then(w => w.prefill(su.work_email));
     const suggestion = ((su.first_name || '') + (su.last_name || '')).toLowerCase().normalize('NFKD').replace(/[^a-z0-9_]/g, '').slice(0, 30);
     if (suggestion.length >= 2) fill(f.handle, suggestion);
@@ -2429,7 +2437,7 @@ async function workEmailsEditor() {
   const { data } = await allBusinesses(), wrap = h('div', { class: 'workrows' });
   const addRow = first => {
     const email = h('input', { type: 'email', maxlength: 200, value: first || '', placeholder: 'you@company.com' });
-    const biz = businessBox(() => data || []), title = h('input', { maxlength: 120, placeholder: t('work.title_ph') });
+    const biz = businessBox(() => data || []), title = h('input', { maxlength: ROLE_MAX, placeholder: t('work.title_ph') });
     const row = h('div', { class: 'workrow' }, field('work.email', email), h('div', { class: 'row' }, biz, field('work.title', title)),
       h('button', { type: 'button', class: 'link', i18n: 'common.remove', onclick: () => { row.remove(); wrap.dispatchEvent(new Event('change', { bubbles: true })); } }));
     row.read = () => ({ email: email.value.trim(), title: title.value.trim() || null, ...(biz.value() || { id: null, name: null }) });
@@ -6683,7 +6691,7 @@ function businessTeamView(b, team, people, offices, handle) {
   }));
   // Ticket 12: nobody goes on the team without saying yes. The admin invites with a proposed role; the member answers in
   // the inbox. Invites still waiting are listed with Withdraw invite.
-  const th = h('input', { placeholder: '@handle', maxlength: 31 }), tt = h('input', { maxlength: 120, placeholder: t('biz.title') });
+  const th = h('input', { placeholder: '@handle', maxlength: 31 }), tt = h('input', { maxlength: ROLE_MAX, placeholder: t('biz.title') });
   let adding = false;   // one invite at a time
   const said = { invited: ['team.invite_sent', 'ok'], waiting: ['team.invite_already', 'bad'], on_team: ['team.invite_on_team', 'bad'],
     daily_limit: ['team.invite_daily_limit', 'bad'], unavailable: ['team.invite_unavailable', 'bad'] };

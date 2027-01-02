@@ -177,14 +177,15 @@ function show() {
   if (priv) return privatePage(top);
   if (!ev) return msg('evpage.removed');
 
-  const short = ev.members_only && !(ev.member ?? ev.signed_in) && !guest; // members-only, seen by someone who isn't a member (an invited guest sees it all)
+  const theirs = !!held && (held.priv || (held.going && ev.members_only));   // on hold, and still going to one that isn't public: the details, and only the calendar to press
+  const short = ev.members_only && !(ev.member ?? ev.signed_in) && !guest && !theirs; // members-only, seen by someone who isn't a member (an invited guest sees it all)
   const ended = ev.cancelled || ev.over;
   const host = ev.host || {};
   const info = { ev, host, house: !!ev.house, url: pageUrl(), noScan: !!held };   // on hold they can't answer, so the poster asks for no scan
   const section = h('section', { class: 'card pinned evpub' });
   const { el: posterEl, layout } = posterBlock(info, { onLayout: l => { section.dataset.layout = l; } });
   section.dataset.layout = layout;
-  const hostNode = host.business && host.handle && !(held && held.priv) ? h('a', { href: 'business.html?h=' + encodeURIComponent(host.handle) }, h('strong', { text: host.name }))
+  const hostNode = host.business && host.handle && !theirs ? h('a', { href: 'business.html?h=' + encodeURIComponent(host.handle) }, h('strong', { text: host.name }))
     : h('strong', { text: host.name || '' });
   const place = [ev.venue, ev.city].filter(Boolean).join(', ');
   const desc = short ? null : descOf(ev);
