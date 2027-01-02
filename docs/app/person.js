@@ -129,13 +129,13 @@ export function section(title, inside, { quiet } = {}) {
 }
 // The box under the tabs: when nothing on About could be read, in place of every heading; and for the lines under their
 // name, which have no heading of their own. under: those lines, or nothing
-export function aboutBoxes(about, under) {
-  const parts = () => [...about.querySelectorAll('.ppart')], none = () => { const all = parts(); return all.length > 0 && all.every(x => x.failed); };
-  const fails = oneBox(() => [...(under && under.failed ? [under] : []), ...(none() ? parts() : [])], box => { about.classList.toggle('noneread', none()); if (box) about.prepend(box); }, were => came(were));
+export function aboutBoxes(panel, under) {
+  const parts = () => [...panel.querySelectorAll('.ppart')], none = () => { const all = parts(); return all.length > 0 && all.every(x => x.failed); };
+  const fails = oneBox(() => [...(under && under.failed ? [under] : []), ...(none() ? parts() : [])], box => { panel.classList.toggle('noneread', none()); if (box) panel.prepend(box); }, were => came(were));
   const look = () => fails();
-  about.addEventListener('drawn', look); if (under) under.addEventListener('drawn', look);
+  panel.addEventListener('drawn', look); if (under) under.addEventListener('drawn', look);
   look();
-  return about;
+  return panel;
 }
 
 // ---------- About and Notes ----------
