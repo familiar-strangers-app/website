@@ -97,8 +97,12 @@ with sync_playwright() as p:
             pg.goto(BASE + '/app/#/profile/name'); wait(pg, 700); row(pg, '18px', f'{lang}: You')
             got = pg.evaluate("""() => { const b = s => document.querySelector('.namephoto ' + s).getBoundingClientRect(), p = b('.imgprev'), c = b('.imgfield .btns .btn'), hs = [...document.querySelectorAll('.namephoto .imgfield > .hint')].map(x => x.getBoundingClientRect());
               return [Math.round((c.top + hs.at(-1).bottom) / 2 - (p.top + p.bottom) / 2), Math.round(hs[0].top - c.bottom), Math.round(c.left - p.right), hs.length, Math.round(hs[1].top - hs[0].bottom)]; }""")
-            check(W, abs(got[0]) <= 1 and got[1:] == [8, 18, 2, 4], f'{lang}: the words beside the photo', got); shot(pg, W, f'You-{lang}')
+            check(W, abs(got[0]) <= 1 and got[1:] == [8, 18 if wide else 12, 2, 4], f'{lang}: the words beside the photo', got); shot(pg, W, f'You-{lang}')
             ctx.close()
+            ctx, pg = open_page(W, path='#/profile/name', me={'locale': lang, 'avatar_path': 'u/u1/a.jpg'}, first=f"localStorage.setItem('fs_lang', '{lang}');")
+            two = [[e.inner_text(), e.bounding_box()] for e in pg.locator('.namephoto .btns .btn:visible').all()]
+            check(W, [x for x, _ in two] == [T['profile.photo_change'], T['common.remove']] and abs(two[0][1]['y'] - two[1][1]['y']) < 1 and two[1][1]['x'] >= two[0][1]['x'] + two[0][1]['width'] + 8, f'{lang}: Remove is beside Change photo', two)
+            shot(pg, W, f'You-photo-{lang}'); ctx.close()
         T = json.load(open('docs/app/i18n/ja.json'))
         check(W, not [k for k, v in T.items() if '仕事のメール' in v or '個人のカード' in v], 'ja: one word for a work email, and one for the personal card')
     for W in widths:

@@ -1515,6 +1515,10 @@ dialog.setdlg.persondlg.birthask .saybox p{margin:2px 0 0}
 .namephoto .imgfield .btns{grid-row:2;gap:12px;margin:0}
 .namephoto .imgfield>.hint{grid-row:3;margin:8px 0 0}.namephoto .imgfield>.hint+.hint{grid-row:4;margin-top:4px}
 .namephoto .btns .btn[hidden]{display:none}
+@media (max-width:599px){   /* room for Remove beside Change photo */
+  .namephoto .imgfield{grid-template-columns:80px minmax(0,1fr);column-gap:12px}.namephoto .imgprev{width:80px;height:80px}
+  .namephoto .imgfield .btns{gap:8px}.namephoto .btns .btn{padding:6px 8px}
+}
 .readpage .f:has(input[name=handle]):has(>.fielderr:not(:empty))>.hint{display:none}   /* the error takes its place */
 .namephoto .error{grid-row:5;margin:4px 0 0;font-size:var(--text-small);font-weight:400}.namephoto .error:empty{display:none}
 @media (min-width:900px){

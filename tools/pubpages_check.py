@@ -110,6 +110,9 @@ with sync_playwright() as p:
         dy = pg.evaluate("[...document.querySelectorAll('header.pubtop > *')].map(e => e.getBoundingClientRect()).map(r => r.top + r.height / 2)")
         check(f'{name}: the header is one line', max(dy) - min(dy) < 2, dy)
         if name == 'Shared': check('Shared: the photo is round', pg.locator('.cardhead .avatar img').evaluate('i => i.naturalWidth > 0 && getComputedStyle(i.parentNode).borderRadius') == '50%')
+        if name == 'Shared':   # each on a line of its own, with nothing else on it
+            rows = [(c, x.strip()) for c, x in pg.evaluate("[...document.querySelectorAll('.cardhead p:not(.name)')].map(e => [e.className, e.innerText])")]
+            check('Shared: under the name, the handle, what they do, then the city', rows == [('handle', '@timbern'), ('cardrole', 'Booker'), ('cardcity', 'Auckland')], rows)
         shot(pg, name)
         ctx.close()
         for lang in ('ja', 'es-419'):   # longer words, and no raw keys

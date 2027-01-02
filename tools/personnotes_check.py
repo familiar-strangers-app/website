@@ -108,7 +108,7 @@ with sync_playwright() as p:
     btn(pg, 'Adding a note').click(); check('pressed again with nothing typed: closed', pg.locator(FORM).count() == 0 and js(pg, "document.activeElement.matches('.addnote')"))
     btn(pg, 'Add a note').click(); save(pg); check('nothing written: said, and nothing is sent', 'Write something first.' in text(pg, FORM) and not writes(pg, 'conversations'), text(pg, FORM)); shot(pg, 'Noteadd_nothing')
     pg.keyboard.type('Wants to bring @Fri'); go(pg, 600); rows = [' '.join(x.split()) for x in pg.locator('.mention-opt').all_inner_texts()]
-    check('@: people and businesses, each with what it is and a picture', rows == ['FL Frieda Lane Contact', 'FM Frida Marsh On the app', 'FR Fritz Reed Contact', 'F Frizzle Enterprises Business'], rows)
+    check('@: people and businesses, each with what it is and a picture', rows == ['FL Frieda Lane Contact', 'FM Frida Marsh On the app', 'FR Fritz Reed Contact', 'FE Frizzle Enterprises Business'], rows)
     r = js(pg, "(() => { const a = document.querySelector('.mentions').getBoundingClientRect(), e = document.querySelector('.editor').getBoundingClientRect(), f = document.querySelector('.convform').getBoundingClientRect(); return [a.top > e.top, a.top < e.bottom, a.left >= f.left, a.right <= f.right]; })()")
     check('it’s under the words, inside the box', all(r), r); check('the first is picked out', pg.locator('.mention-opt.on').count() == 1 and 'Frieda' in text(pg, '.mention-opt.on')); fits(pg, 'the look-up'); shot(pg, 'Noteadd')
     pg.keyboard.press('ArrowDown'); check('the arrows move it', 'Frida Marsh' in text(pg, '.mention-opt.on')); pg.keyboard.press('ArrowUp'); pg.keyboard.press('Enter'); go(pg, 100)
