@@ -16,7 +16,7 @@ def check(name, ok, info=''):
     if not ok: errs.append(name)
 uid = lambda n: f'00000000-0000-4000-8000-0000000000{n}'
 me = {'id': 'u1', 'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern', 'aka': 'Tim from DISCO', 'roles': 'Biz builder', 'company': 'Elsewhere', 'city': 'Auckland', 'about': {}, 'locale': 'en', 'interests': []}
-leo = {'id': uid('c1'), 'handle': 'leo', 'first_name': 'Leo', 'last_name': 'Park', 'roles': 'A&R', 'city': 'Seoul', 'pass_on': True}
+leo = {'id': uid('c1'), 'handle': 'leo', 'first_name': 'Leo', 'last_name': 'Park', 'roles': 'A&R', 'company': 'Northside', 'city': 'Seoul', 'pass_on': True}
 box = {'id': uid('b1'), 'name': 'Box Brats', 'handle': 'boxbrats', 'logo_path': None, 'parent_id': None, 'city': 'Auckland', 'links': []}
 koze = {'id': uid('b2'), 'name': 'Koze Music', 'handle': 'koze', 'logo_path': None, 'parent_id': None, 'links': []}
 work = lambda n, email, title=None, biz=None, typed=None: {'id': uid(n), 'profile_id': 'u1', 'email': email, 'title': title, 'business_id': biz and biz['id'], 'business_typed': typed, 'position': int(n[1])}
@@ -167,7 +167,8 @@ with sync_playwright() as p:
         c, pg = open_at(mock([A]), page + '/card')
         check(f'{name}: opened from its own address', says in show(pg) and wide_open(pg) == WIDE and (not WIDE or pg.locator('main .mypage').count() == 1), show(pg))
         if name == 'business': check('business: no logo: two letters on light grey', pg.evaluate("(e => [e.textContent, getComputedStyle(e).backgroundColor])(document.querySelector('.showcard .logo'))") == ['BB', 'rgb(243, 243, 243)'])
-        if name != 'passed-on': shot(pg, f'Showcard-{name}-ownaddress')
+        if name == 'passed-on': lines = pg.locator('.showcard .cardlines > *'); check('passed-on: the role, the business and the city, on lines of their own', lines.all_inner_texts() == ['A&R', 'Northside', 'Seoul'] and len(set(lines.evaluate_all('l => l.map(x => x.getBoundingClientRect().top)'))) == 3, pg.locator('.showcard').inner_text())
+        else: shot(pg, f'Showcard-{name}-ownaddress')
         pg.locator('.showtop a.iconbtn').click(); pg.wait_for_timeout(900)
         check(f'{name}: and closed', pg.url.endswith('#/profile' if WIDE else page) and pg.locator('.showmode').count() == 0, pg.url); c.close()
 

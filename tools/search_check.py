@@ -88,8 +88,8 @@ with sync_playwright() as p:
         check('the count line', line(pg) == '9 results for “wine”', line(pg))
         check('and it’s read out, once', said(pg) == ['9 results for “wine”'] and pg.locator('.searchpage [role=status]').count() == 1, said(pg))
         want = ['Ben Ortiz Venue booker · The Wine Cellar Open', 'Ted Bern Met at The Wine Cellar Open', 'Ben Ortiz · 12 Dec “Wine Cellar’s free most Tuesdays. Ask about March.” Open',
-                'White shirt Xmas party · 22 Dec “Good room. Wine list better than the PA.” Open', 'The Wine Cellar Auckland Open', 'MAR 18 Autumn mixer Thu · 6pm · The Wine Cellar',
-                'JAN 7 Going Low-key Thursdays Thu · 7pm · The Wine Cellar', 'Wine Cellar winter season The Wine Cellar · 2 Nov', 'Anyone played the Wine Cellar lately? Box Brats AKL Board · 3 replies']
+                'White shirt Xmas party · 22 Dec “Good room. Wine list better than the PA.” Open', 'The Wine Cellar Auckland Open', 'MAR 18 Autumn mixer Thu 18 Mar 2027 · 6pm · The Wine Cellar',
+                'JAN 7 Going Low-key Thursdays Thu 7 Jan 2027 · 7pm · The Wine Cellar', 'Wine Cellar winter season The Wine Cellar · 2 Nov', 'Anyone played the Wine Cellar lately? Box Brats AKL Board · 3 replies']
         got = [x.replace('Mar 18', 'MAR 18').replace('Jan 7', 'JAN 7') for x in rows(pg)]
         check('each row as drawn', got == want, got)
         check('the matched words are marked, in every row', pg.locator('.results .hitrow').evaluate_all("l => l.every(r => r.querySelector('mark'))") and set(pg.locator('.results mark').all_inner_texts()) == {'Wine'})
@@ -128,8 +128,10 @@ with sync_playwright() as p:
         # 3. One kind picked, with a filter on; Show more
         f = json.dumps({'f': {'city': 'Auckland'}}).replace(' ', '')
         c, pg = start({'search_v2': NIGHT}, '#/search/night/events/' + f)
-        check('the chips say what the filter leaves', chips(pg) == ['All 17', 'People 2', 'Notes 2', 'Businesses 1', 'Events 10', 'Wires 1', 'Boards 1'], chips(pg))
-        check('the picked chip, the count line, and the filter', chip(pg, 'Events').get_attribute('aria-pressed') == 'true' and line(pg) == '10 events for “night”' and text(pg, '.searchline').endswith('Filter · 1') and pg.locator('.picks .fchip').all_inner_texts() == ['Auckland'], text(pg, '.searchline'))
+        check('the chips say what the filter leaves, without those it can’t be asked of', chips(pg) == ['All 13', 'People 2', 'Businesses 1', 'Events 10'], chips(pg))
+        CITY = 'Notes, wires and boards don’t have a city, so they’re left out.'
+        out = pg.locator('.searchout'); check('one grey line under the picked filter says which', out.inner_text() == CITY and out.evaluate('e => e.previousElementSibling.matches(".picks") && e.matches(".hint")') and said(pg) == ['10 results for “night” ' + CITY], (out.inner_text(), said(pg)))
+        check('the picked chip, the count line, and the filter', chip(pg, 'Events').get_attribute('aria-pressed') == 'true' and line(pg) == '10 results for “night”' and text(pg, '.searchline').endswith('Filter · 1') and pg.locator('.picks .fchip').all_inner_texts() == ['Auckland'], text(pg, '.searchline'))
         check('five rows, then Show more', len(rows(pg)) == 5 and heads(pg) == ['Events'] and pg.locator('.more').inner_text() == 'Show more', rows(pg))
         shot(pg, 'one'); pg.locator('.searchline .btn').click(); pg.wait_for_timeout(100); shot(pg, 'one-filter'); pg.locator('.filtersheet .btn', has_text='Done').click()
         answers(pg, answer(counts=COUNTS, found={'events': 10}, total=10, events=NIGHTS[5:]))
@@ -139,13 +141,18 @@ with sync_playwright() as p:
         # nothing left by the filter, though the words found something
         answers(pg, answer(cities=['Lima'], counts=COUNTS, found={k: 0 for k in KINDS}))
         chip(pg, 'All').click(); pg.wait_for_timeout(300)
-        check('a filter that leaves nothing is read out', said(pg) == ['Nothing here with that filter on.'], said(pg))
+        check('a filter that leaves nothing is read out', said(pg) == ['Nothing here with that filter on. ' + CITY], said(pg))
         check('a filter that leaves nothing says so, with Clear', 'Nothing here with that filter on.' in text(pg) and 'Nothing for' not in text(pg) and pg.locator('.searchempty .btn').inner_text() == 'Clear', text(pg))
         check('and no chips: only the filter, what’s picked and the line', chips(pg) == [] and text(pg, '.searchline').endswith('Filter · 1') and pg.locator('.picks .fchip').all_inner_texts() == ['Auckland'] and pg.locator('.searchpage .btn:visible', has_text='Clear').count() == 1, text(pg))
         check('the keyboard is still on the page, not at its top', pg.evaluate("document.activeElement !== document.body"))
         shot(pg, 'filtered-out')
         pg.locator('.searchline .btn').click(); pg.wait_for_timeout(100); check('with the filters open, their Clear is the only one', pg.locator('.searchpage .btn:visible', has_text='Clear').count() == 1 and pg.locator('.filtersheet .btn', has_text='Clear').is_visible()); shot(pg, 'filtered-out-open'); pg.locator('.filtersheet .btn', has_text='Done').click()
         answers(pg, NIGHT_ALL); pg.locator('.searchempty .btn').click(); pg.wait_for_timeout(300)
+        check('no filter, no line', not out.is_visible())
+        for picks, left, heads_, want_ in (({'city': 'Auckland'}, {'notes': 2}, ['People', 'Events'], 'Notes don’t have a city, so they’re left out.'), ({'linked': 'contact'}, {'notes': 2, 'events': 3}, ['People'], 'Notes and events can’t be filtered this way, so they’re left out.'), ({'when': 'past'}, {'people': 1}, ['Events'], 'People can’t be filtered this way, so they’re left out.'), ({'when': 'month'}, {'notes': 2}, ['Events'], '')):
+            c2, p2 = start({'search_v2': answer(cities=['Auckland'], counts={**{'people': 0}, **left, 'events': left.get('events', 3)}, people=[BEN], events=NIGHTS[:3])}, '#/search/night/all/' + json.dumps({'f': picks}).replace(' ', ''))
+            check(f'{picks}: only what it can’t be asked of is named', (p2.locator('.searchout').inner_text() if p2.locator('.searchout').is_visible() else '') == want_, p2.locator('.searchpage').inner_text())
+            check(f'{picks}: and has no heading, and no chip', heads(p2) == heads_ and not [y for y in chips(p2) for x in left if want_ and x in want_.lower().split(' can’t')[0].split(' don’t')[0] and y.lower().startswith(x)], (chips(p2), heads(p2))); c2.close()
         # 4. More than fit under a heading
         check('a heading with more says how many', pg.locator('.sechead .btn').all_inner_texts() == ['See all 10 events'], pg.locator('.sechead .btn').all_inner_texts())
         shot(pg, 'more')
@@ -155,7 +162,7 @@ with sync_playwright() as p:
         answers(pg, answer(counts={'events': 10, 'people': 0, 'notes': 1})); type_(pg, 'nights'); chip(pg, 'Notes').click(); pg.wait_for_timeout(300)
         answers(pg, answer(counts={'events': 10, 'notes': 0})); type_(pg, 'nightss')
         check('a kind with nothing has no chip, the picked one too', chips(pg) == ['All 10', 'Events 10'], chips(pg))
-        check('nothing of the picked kind: a way to the rest', line(pg) == '0 notes for “nightss”' and pg.locator('.searchempty .btn').inner_text() == 'See all 10 results' and 'Nothing' not in text(pg), text(pg))
+        check('nothing of the picked kind: a way to the rest', line(pg) == '0 results for “nightss”' and pg.locator('.searchempty .btn').inner_text() == 'See all 10 results' and 'Nothing' not in text(pg), text(pg))
         c.close()
 
         # 5. Before you type, and the last searches
@@ -342,7 +349,7 @@ with sync_playwright() as p:
         check('before part 1: rows and numbers, and no wires', chips(pg) == ['All 8', 'People 2', 'Notes 2', 'Businesses 1', 'Events 2', 'Boards 1'] and len(rows(pg)) == 8, chips(pg))
         check('before part 1: no filter with every kind showing', not pg.locator('.searchline .btn').is_visible())
         x = before(NIGHT); x['facets'] = {'cities': ['Auckland', 'Lima']}; answers(pg, x); chip(pg, 'Events').click(); pg.wait_for_timeout(300); pg.locator('.searchline .btn').click(); option(pg, 'city', 'Lima')
-        check('before part 1: a picked kind filters, and says how many', asks(pg)[-1]['p_filters'] == {'city': 'Lima'} and line(pg) == '10 events for “wine”' and pg.locator('.more').count() == 1, (asks(pg)[-1], line(pg)))
+        check('before part 1: a picked kind filters, and says how many', asks(pg)[-1]['p_filters'] == {'city': 'Lima'} and line(pg) == '10 results for “wine”' and pg.locator('.more').count() == 1, (asks(pg)[-1], line(pg)))
         answers(pg, before(NONE)); type_(pg, 'wime'); check('before part 1: nothing found', 'Nothing for “wime” yet.' in text(pg) and 'Did you mean' not in text(pg), text(pg)); c.close()
 
         NOWIRES = "Object.defineProperty(window, '__rpcError', { value: { get search_v2() { const a = window.__rpcs[window.__rpcs.length - 1].args; return a.p_kind === 'wires' ? { code: 'P0001', message: 'unknown kind', status: 400 } : undefined; } } });"
@@ -360,7 +367,7 @@ with sync_playwright() as p:
         check('someone not on the app opens your page for them', pg.locator('.results a').nth(1).get_attribute('href') == '#/person/o1' and r[1] == 'Koa Reid Studio Open', r[1])
         check('a note with nothing you can open has no Open', r[2] == '1 Dec “Good talk”', r[2])
         check('something you logged: its day, no time', 'Only you see this Studio talk Tue · Koa’s' in r[3] and ' 1 ' in r[3] + ' ', r[3])
-        check('an event from another year says which', 'Can’t make it Old talk 2024 · Thu · 7pm · Auckland' in r[4], r[4])
+        check('an event from another year says which', 'Can’t make it Old talk Thu 2 May 2024 · 7pm · Auckland' in r[4], r[4])
         check('one you run', 'Hosting Our talk' in r[5] and 'Whammy Bar' in r[5], r[5])
         check('Help is last, under its own heading', heads(pg)[-1] == 'Help' and r[-1] == 'Talking to people' and pg.locator('.results a').last.get_attribute('href') == '#/help/talks', (heads(pg), r[-1])); shot(pg, 'edges'); c.close()
 
@@ -372,7 +379,7 @@ with sync_playwright() as p:
                     c, pg = start({'search_v2': rpc, 'find_member': [JO]}, '#/search/' + h_, lang, last=last)
                     if name == 'filter': pg.locator('.searchline .btn').click(); pg.wait_for_timeout(100); cut = pg.locator('.filtersheet select').evaluate_all(FITS); check(f'{lang}: nothing in the sheet is cut off', cut == [], cut)
                     x = pg.inner_text('.searchpage'); check(f'{lang} {name}: no words left out', 'search.' not in x and '{' not in x and 'null' not in x and 'undefined' not in x, x)
-                    if name == 'one': check(f'{lang}: the count line', line(pg) == w['search.for'].replace('{what}', w['search.count_events'].replace('{count}', '10')).replace('{q}', 'night'), line(pg))
+                    if name == 'one': check(f'{lang}: the count line', line(pg) == w['search.for'].replace('{what}', w['search.count'].replace('{count}', '10')).replace('{q}', 'night'), line(pg))
                     shot(pg, f'{name}-{lang}'); c.close()
                 for name, q in (('email', LEEMAIL), ('email-nobody', 'sam@post.example'), ('email-limit', 'over@post.example')):
                     c, pg = mail('#/search/' + q, lang=lang); x = text(pg)

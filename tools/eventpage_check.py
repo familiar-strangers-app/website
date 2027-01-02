@@ -50,6 +50,8 @@ with sync_playwright() as p:
         check(f'{w}: template drawn', pg.locator('.evlook.template canvas').count() == 1)
         px = pg.evaluate("(() => { const c = document.querySelector('.evlook canvas'); const d = c.getContext('2d').getImageData(Math.round(c.width*0.03), Math.round(c.height*0.5), 1, 1).data; return [d[0], d[1], d[2]]; })()")
         check(f'{w}: host template is white by default', px == [255, 255, 255], str(px))
+        grey = pg.evaluate("(() => { const c = document.querySelector('.evlook canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i] === 243 && d[i + 1] === 243 && d[i + 2] === 243; return n / (c.width * c.height); })()")
+        check(f'{w}: no logo: its letters on light grey', grey > .005, grey)
         pg.screenshot(path=f'/tmp/k/eventpage_{w}.png', full_page=True)
         # Add to my calendar: an .ics file, no street address
         with pg.expect_download() as dl:

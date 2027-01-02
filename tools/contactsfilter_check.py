@@ -220,10 +220,16 @@ with sync_playwright() as p:
     check('found by a birthday: the row says it', names(pg) == ['Leo Park'] and whys(pg) == ['Birthday: 12 March'], [names(pg), whys(pg)]); ctx.close()
     linked = mock(); linked['tables']['offline_contacts'][0]['links'] = [{'label': 'Zulu page', 'url': 'https://www.instagram.com/benbooks'}, {'label': '', 'url': 'https://cellarbeats.example/live'}, {'label': '', 'url': 'https://soundcloud.com/benplays'}, {'label': '', 'url': 'https://instagram.com.fake.example/benfake'}]
     ctx, pg = open_page(b, linked)
-    for q, want in (('benbooks', 'Instagram: https://www.instagram.com/benbooks'), ('benplays', 'SoundCloud: https://soundcloud.com/benplays'), ('cellarbeats', 'Website: https://cellarbeats.example/live'), ('benfake', 'Website: https://instagram.com.fake.example/benfake'), ('zulu', 'Link: Zulu page')):
+    for q, want in (('benbooks', 'Zulu page: instagram.com/benbooks'), ('benplays', 'SoundCloud: soundcloud.com/benplays'), ('cellarbeats', 'Website: cellarbeats.example/live'), ('benfake', 'Website: instagram.com.fake.example/benfake'), ('zulu', 'Zulu page: instagram.com/benbooks')):
         typed(pg, q); check(f'found by a link: which one it is ({q})', names(pg) == ['Ben Ortiz'] and whys(pg) == [want], [names(pg), whys(pg)])
         if q == 'benbooks': shot(pg, 'searchlink')
+    why = pg.locator('.dt[data-table="contacts"] .why')
+    check('a link can break after each /, and is never cut short', why.locator('wbr').count() == 1 and why.evaluate("e => [e, ...e.querySelectorAll('*')].every(x => getComputedStyle(x).textOverflow !== 'ellipsis' && getComputedStyle(x).whiteSpace !== 'nowrap')"), why.inner_html())
     ctx.close()
+    ctx, pg = open_page(b, dict(linked), extra="window.__readFail = { offline_contacts: 9 };"); typed(pg, 'zulu')
+    check('the link couldn’t be read: the line has what matched', names(pg) == ['Ben Ortiz'] and whys(pg) == ['Link: Zulu page'], [names(pg), whys(pg)]); ctx.close()
+    chat = mock(); chat['tables']['profile_private'].append({'id': TED['id'], 'channels': {'whatsapp': 'ted.books'}, 'card_shows': {}}); ctx, pg = open_page(b, chat); typed(pg, 'ted.books')
+    check('found by a WhatsApp username: it says WhatsApp', names(pg) == ['Ted Bern'] and whys(pg) == ['WhatsApp: ted.books'], [names(pg), whys(pg)]); shot(pg, 'searchwhatsapp'); ctx.close()
     ctx, pg = open_page(b, dict(mock(), noFoundText=True)); typed(pg, 'kick mic')
     check('without the words that matched, no line', names(pg) == ['Ben Ortiz'] and whys(pg) == [], whys(pg))
     pg.evaluate("location.hash='#/contacts/connected'"); pg.wait_for_timeout(1200)

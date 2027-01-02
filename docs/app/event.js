@@ -199,7 +199,7 @@ function show() {
     ev.address && !(answering && guest.rsvp && !saveFailed) ? (held && held.going && place ? streetUnder(place) : iconLine('place', 'evwhere', fullPlace()))
       : [place ? iconLine('place', 'evwhere', place) : null, ended || held || ev.address ? null : h('p', { class: 'hint evafter', i18n: 'evpage.address_after' })],
     host.name ? h('p', { class: 'evhost' }, guest && guest.from_name === host.name ? null : mark(host.business, host.logo_path, host.name), h('span', {}, withNode('evpage.run_by', 'name', hostNode))) : null,
-    short ? h('p', { class: 'typed', i18n: 'evpage.members_only' }) : null,
+    short ? h('p', { class: 'typed', i18n: held ? 'evpage.members_hold' : 'evpage.members_only' }) : null,
     desc ? h('p', { class: 'pre about', text: desc }) : null,
     guest && !ended && !held ? guestAnswer() : null,
     ended ? null : h('div', { class: 'evbtns btns' },

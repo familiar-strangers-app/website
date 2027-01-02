@@ -297,7 +297,7 @@ with sync_playwright() as p:
     ics = open(got.value.path()).read(); check('members-only and going: the calendar has the day and the place', 'SUMMARY:Boxing Day' in ics and '1 Street' in ics, ics)
     shot(pg, 'Held_' + SIZE + '_members-going'); closes(pg, 'members-only, going', pe, ctx)
     ctx, pg, pe = open_page(b, H(public_event=MEMBEV), page='event.html?id=' + CODE, wait='.youonhold', settle=400)
-    check('members-only and not going: no calendar, no street', pg.locator('.evbtns button').count() == 0 and '1 Street' not in pg.content(), words(pg, 'main')); closes(pg, 'members-only, not going', pe, ctx)
+    check('members-only and not going: no calendar, no street', pg.locator('.evbtns button').count() == 0 and '1 Street' not in pg.content(), words(pg, 'main')); check('members-only and not going: says why, and nothing of signing in', 'This event is for members. You can’t see the details while your account’s on hold.' in words(pg, 'main') and 'Sign in' not in words(pg, 'main'), words(pg, 'main')); shot(pg, 'Held_' + SIZE + '_members-not-going'); closes(pg, 'members-only, not going', pe, ctx)
     for lang in ('ja', 'es-419'):
         ctx, pg, pe = open_page(b, H('going', public_event=PRIVEV), page='event.html?id=' + CODE, wait='.youonhold', init=f"localStorage.setItem('fs_locale', '{lang}');", settle=400); text = words(pg, 'main')
         check('private and going, ' + lang, 'evpage.' not in text and ('ボクシングデー' in text) == (lang == 'ja') and '三つ' not in pg.content() and nowide(pg), text); closes(pg, 'private, going, ' + lang, pe, ctx)

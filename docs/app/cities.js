@@ -241,7 +241,7 @@ export function cityFinder({ onPick, onClose, main: theirs = () => null }) {
   const say = key => {   // what stands under the rows; said once, however often the rows are drawn
     const as = key + (key === 'nothing' ? words : key === 'main' ? own.id : '');
     if (note.dataset.key === as) return;
-    note.dataset.key = as; note.hidden = !key; note.className = 'citynote under' + (key === 'down' ? '' : ' plain');
+    note.dataset.key = as; note.hidden = !key; note.className = 'citynote under' + (key === 'down' || key === 'main' ? '' : ' plain');
     note.replaceChildren(...key === 'looking' ? [h('span', { class: 'hint', i18n: 'cities.looking' })]
       : key === 'main' ? [h('strong', { text: cityLine(own) }), h('p', { i18n: 'cities.main_label' })]
       : key ? [h('strong', { i18n: 'cities.' + key }), h('p', {}, key === 'nothing' && kana() ? t('cities.kanji') + sentenceGap() : null, t(`cities.${key}_text`))] : []);
