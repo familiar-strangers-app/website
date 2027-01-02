@@ -184,7 +184,8 @@ with sync_playwright() as p:
     press(pg, 'Cancel'); check('Cancel brings them back', pg.locator(SHEET + ' .askbtns:visible').count() == 1); pg.locator(SHEET + ' .askbtns').get_by_role('button', name='Add a note', exact=True).click(); go(pg, 300)
     pg.keyboard.type('Met at the bar'); pg.keyboard.press('Escape'); go(pg, 300); lost = pg.locator('dialog.notelost')
     check('a note that’s been started isn’t lost to a press: it asks, with Keep writing first', lost.count() == 1 and 'Keep writing' in at(pg), at(pg)); shot(pg, 'Scanyes-note-ask')
-    pg.keyboard.press('Enter'); go(pg, 300); check('Keep writing keeps it', lost.count() == 0 and ed.inner_text().strip() == 'Met at the bar', text(pg))
+    pg.keyboard.press('Enter'); go(pg, 300); [pg.wait_for_timeout(100) for _ in range(40) if lost.count()]   # a slow machine: wait for the question to close, up to 4 s more
+    check('Keep writing keeps it', lost.count() == 0 and ed.inner_text().strip() == 'Met at the bar', text(pg))
     pg.keyboard.press('Escape'); go(pg, 300); lost.locator('.btn.danger').click()
     for _ in range(40):   # once the question's answer has landed. Failed once on GitHub with 300 ms (1 Jan), never again on the Mac: if it does, it says what was open
         go(pg, 200)
