@@ -115,13 +115,15 @@ with sync_playwright() as p:
         check('picks go with every heading showing', a['p_kind'] == 'all' and a['p_filters'] == {'city': 'Auckland', 'when': 'month', 'linked': 'contact'} and a['p_sort'] == 'name', a)
         check('the sheet stays open and the address holds them', pg.locator('.filtersheet').is_visible() and '"city":"Auckland"' in unquote(pg.url) and '"s":"name"' in unquote(pg.url), pg.url)
         pg.locator('.filtersheet .btn', has_text='Done').click(); pg.wait_for_timeout(100)
-        check('Done closes it, back on Filter', not pg.locator('.filtersheet').is_visible() and btn.inner_text().strip() == 'Filter · 4' and btn.evaluate('e => e === document.activeElement'), btn.inner_text())
+        check('Done closes it, back on Filter, which counts the filters and not the sort', not pg.locator('.filtersheet').is_visible() and btn.inner_text().strip() == 'Filter · 3' and btn.evaluate('e => e === document.activeElement'), btn.inner_text())
         check('each pick is a chip', pg.locator('.picks .fchip').all_inner_texts() == ['Auckland', 'This month', 'Connected', 'Name A–Z'], pg.locator('.picks .fchip').all_inner_texts())
         pg.get_by_role('button', name='Take off This month').click(); pg.wait_for_timeout(300)
-        check('its × takes it off', asks(pg)[-1]['p_filters'] == {'city': 'Auckland', 'linked': 'contact'} and btn.inner_text().strip() == 'Filter · 3', asks(pg)[-1])
+        check('its × takes it off', asks(pg)[-1]['p_filters'] == {'city': 'Auckland', 'linked': 'contact'} and btn.inner_text().strip() == 'Filter · 2', asks(pg)[-1])
         btn.click(); pg.locator('.filtersheet .btn', has_text='Clear').click(); pg.wait_for_timeout(300)
         check('Clear takes them all off', asks(pg)[-1]['p_filters'] == {} and asks(pg)[-1]['p_sort'] is None and pg.locator('.picks .fchip').count() == 0 and unquote(pg.url).endswith('#/search/wine'), (asks(pg)[-1], pg.url))
-        option(pg, 'sort', 'latest'); pg.locator('.filtersheet .btn', has_text='Done').click(); pg.wait_for_timeout(100); shot(pg, 'sorted'); c.close()
+        option(pg, 'sort', 'latest'); pg.locator('.filtersheet .btn', has_text='Done').click(); pg.wait_for_timeout(100); shot(pg, 'sorted')
+        check('a sort alone: its chip, and no number on Filter', btn.inner_text().strip() == 'Filter' and pg.locator('.picks .fchip').all_inner_texts() == ['Latest first'], (btn.inner_text(), pg.locator('.picks .fchip').all_inner_texts()))
+        check('no chip is bold, the picked one too', set(pg.locator('.fchip').evaluate_all('l => l.map(x => getComputedStyle(x).fontWeight)')) == {'400'}, pg.locator('.fchip').evaluate_all('l => l.map(x => getComputedStyle(x).fontWeight)')); c.close()
 
         # 3. One kind picked, with a filter on; Show more
         f = json.dumps({'f': {'city': 'Auckland'}}).replace(' ', '')
@@ -139,7 +141,10 @@ with sync_playwright() as p:
         chip(pg, 'All').click(); pg.wait_for_timeout(300)
         check('a filter that leaves nothing is read out', said(pg) == ['Nothing here with that filter on.'], said(pg))
         check('a filter that leaves nothing says so, with Clear', 'Nothing here with that filter on.' in text(pg) and 'Nothing for' not in text(pg) and pg.locator('.searchempty .btn').inner_text() == 'Clear', text(pg))
+        check('and no chips: only the filter, what’s picked and the line', chips(pg) == [] and text(pg, '.searchline').endswith('Filter · 1') and pg.locator('.picks .fchip').all_inner_texts() == ['Auckland'] and pg.locator('.searchpage .btn:visible', has_text='Clear').count() == 1, text(pg))
+        check('the keyboard is still on the page, not at its top', pg.evaluate("document.activeElement !== document.body"))
         shot(pg, 'filtered-out')
+        pg.locator('.searchline .btn').click(); pg.wait_for_timeout(100); check('with the filters open, their Clear is the only one', pg.locator('.searchpage .btn:visible', has_text='Clear').count() == 1 and pg.locator('.filtersheet .btn', has_text='Clear').is_visible()); shot(pg, 'filtered-out-open'); pg.locator('.filtersheet .btn', has_text='Done').click()
         answers(pg, NIGHT_ALL); pg.locator('.searchempty .btn').click(); pg.wait_for_timeout(300)
         # 4. More than fit under a heading
         check('a heading with more says how many', pg.locator('.sechead .btn').all_inner_texts() == ['See all 10 events'], pg.locator('.sechead .btn').all_inner_texts())
@@ -149,6 +154,7 @@ with sync_playwright() as p:
         check('it opens that kind', asks(pg)[-1]['p_kind'] == 'events' and pg.url.endswith('#/search/night/events') and len(rows(pg)) == 5 and pg.evaluate("document.activeElement.dataset.kind") == 'events', pg.url)
         answers(pg, answer(counts={'events': 10, 'people': 0, 'notes': 1})); type_(pg, 'nights'); chip(pg, 'Notes').click(); pg.wait_for_timeout(300)
         answers(pg, answer(counts={'events': 10, 'notes': 0})); type_(pg, 'nightss')
+        check('a kind with nothing has no chip, the picked one too', chips(pg) == ['All 10', 'Events 10'], chips(pg))
         check('nothing of the picked kind: a way to the rest', line(pg) == '0 notes for “nightss”' and pg.locator('.searchempty .btn').inner_text() == 'See all 10 results' and 'Nothing' not in text(pg), text(pg))
         c.close()
 
@@ -238,7 +244,7 @@ with sync_playwright() as p:
         type_(pg, '＠jomarsh'); check('full-width letters are the same handle', asks(pg, 'find_member') == [{'q': '@jomarsh'}], asks(pg, 'find_member')); c.close()
         FAIL = "window.__rpcFailIf = n => n === 'find_member';"
         c, pg = start({'search_v2': MARK, 'find_member': [JO]}, '#/search/@jomarsh', init=FAIL)
-        check('a lookup that fails never says nobody', 'Couldn’t look up @jomarsh. It’s probably your connection.' in text(pg) and 'Nothing for' not in text(pg), text(pg)); shot(pg, 'handle-failed')
+        check('a lookup that fails never says nobody, in the same box as any other failure', text(pg, '.results .searchbox') == 'Couldn’t look up @jomarsh It’s probably your connection. Try again' and pg.locator('.searchbox strong').inner_text() == 'Couldn’t look up @jomarsh' and 'Nothing for' not in text(pg), text(pg)); shot(pg, 'handle-failed')
         FOCUS = "document.querySelector('.results').contains(document.activeElement)"
         pg.locator('.results .btn').press('Enter'); pg.wait_for_timeout(300)
         check('Try again, failing again: the keyboard stays with the results', 'Couldn’t look up' in text(pg) and pg.evaluate(FOCUS), pg.evaluate('document.activeElement.tagName'))
@@ -273,7 +279,7 @@ with sync_playwright() as p:
         type_(pg, 'lee@longwhite.example wine'); pg.wait_for_timeout(900); check('an address with something beside it isn’t one', len(mails(pg)) == 4, mails(pg)); c.close()
         # failing
         c, pg = mail('#/search/' + LEEMAIL, init="window.__rpcFailIf = n => n === 'member_by_email';")
-        check('a call that fails never says nobody', text(pg, '.results') == f'Couldn’t look up {LEEMAIL}. It’s probably your connection. Try again', text(pg)); shot(pg, 'email-failed')
+        check('a call that fails never says nobody', text(pg, '.results') == f'Couldn’t look up {LEEMAIL} It’s probably your connection. Try again', text(pg)); shot(pg, 'email-failed')
         pg.evaluate('window.__rpcFailIf = null'); pg.locator('.results .btn').press('Enter'); pg.wait_for_timeout(300)
         check('Try again takes both calls, and the keyboard stays', rows(pg) == ['Lee Ward @leeward'] and pg.evaluate("document.querySelector('.results').contains(document.activeElement)"), text(pg)); c.close()
         c, pg = mail('#/search/' + LEEMAIL, init="window.__rpcFailIf = n => n === 'member_by_email' && window.__rpcs.filter(r => r.fn === n).length > 1;")

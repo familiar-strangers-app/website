@@ -9,8 +9,8 @@
 // Sorting, filtering, search and paging happen on the server: `fetch` gets { status, q, filters, sort, dir, limit, offset }
 // (and still(), false once a later pick has asked again) and returns { counts, total, rows }. Everything is drawn with h(),
 // so nothing from the database is put on the page as HTML.
-import { h, icon } from './lib.js?v=20270102101145';
-import { t } from './i18n.js?v=20270102101145';
+import { h, icon } from './lib.js?v=20270102170754';
+import { t } from './i18n.js?v=20270102170754';
 
 const memory = {};    // per table id and member: status, search, filters, sort, dir (kept while the app is open)
 const PHONE = '(max-width: 700px)';
@@ -64,7 +64,7 @@ export function dataTable(o) {
   const size = o.pageSize || 50;
   const mq = window.matchMedia ? window.matchMedia(PHONE) : { matches: false };
 
-  const root = h('div', { class: 'dt', 'data-table': o.id });
+  const root = h('div', { class: 'dt' + (seen ? ' dt-sought' : ''), 'data-table': o.id });   // dt-sought: something's typed in its search
   const chips = h('div', { class: 'dt-chips', role: 'group', 'aria-label': t('table.status') });
   const search = h('input', { type: 'search', class: 'dt-search', placeholder: o.searchLabel || t('table.search'), 'aria-label': o.searchLabel || t('table.search'), value: st.q });
   const find = h('label', { class: 'dt-searchwrap' }, icon('search', 16), search);
@@ -129,6 +129,7 @@ export function dataTable(o) {
   }
 
   function drawChips() {
+    root.classList.toggle('dt-sought', !!seen);
     if (o.picker) {
       o.picker.draw(whole, picks);
       chips.hidden = !!seen; if (seen) picks.hidden = true;

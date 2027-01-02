@@ -26,13 +26,13 @@ import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, list
 import { cardAt, cardHash, cardPage, scanCard, cardLines, sayBox, sentSay, badged, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold, detail as detailRow } from './scan.js?v=20270102101145';
 import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270102101145';
 import { watchAsks } from './asks.js?v=20270102101145';
-import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, partFailed, drawnSoon } from './person.js?v=20270102101145';
+import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, failedPart, aboutBoxes, drawnSoon } from './person.js?v=20270102101145';
 import { pickFilter } from './pickfilter.js?v=20270102101145';
 import { initNotes, notesBlock, tagsRow, typedIn, dropIn } from './contactnotes.js?v=20270102101145';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20270102101145';
+const STAMP = '20270102170754';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -2875,6 +2875,8 @@ const awayRead = ({ id = null, handle = null }, own = { tries: 1, limitMs: 3000 
 // It didn't say: neither an answer, nor a database without the call
 const unsaid = r => r.state !== 'answered' && !(r.error && r.error.code === 'PGRST202');
 const awayCard = () => cardOnHold('#/contacts', t('nav.back_to', { name: t('contacts.heading') }));
+// The same on a person's own page, which has no frame on a phone
+const awayPage = () => { const x = awayCard(); x.classList.add('personsays'); return x; };
 // Someone whose profile you can't read (not listed, and not connected to you), who is in your contacts or has a request
 // between you, or whom you've blocked: their name and picture, where you stand, what you wrote, and nothing else of
 // theirs. With none of those, their name and picture and the menu. Answers 'failed' when that couldn't be read.
@@ -2884,8 +2886,8 @@ async function savedContactView(p, redraw, block, say, away, start) {
   const [at, r] = await Promise.all([standing(p.id), away ? { state: 'answered', data: away } : awayRead({ id: p.id })]); if (!at) return 'failed';
   const off = r.state === 'answered' && r.data, state = !block && off && off.state, told = blockBox(p, block, say, redraw) || waitHere(p, at, null, say);
   if (state === 'details') return nav.run(() => awayView(p, at, redraw));
-  if (state === 'request' && !told) return page(backLink('#/contacts', t('contacts.heading')), h('section', { class: 'card pinned awayask' }, h('p', { class: 'typed', i18n: 'ask.away' }))) || true;
-  if (state === 'card' && !told) return page(awayCard()) || true;
+  if (state === 'request' && !told) return page(backLink('#/contacts', t('contacts.heading')), h('section', { class: 'card pinned personsays awayask' }, h('p', { class: 'typed', i18n: 'ask.away' }))) || true;
+  if (state === 'card' && !told) return page(awayPage()) || true;
   return nav.run(() => drawPerson({ p, at, saved: at.saved, block, say, redraw, start, named: true, bare: off || block ? 'away' : r.state === 'failed' ? 'unsure' : null }));
 }
 // Someone you're connected to, or saved, whose details aren't available for now: their name and initials, and what you wrote.
@@ -2957,9 +2959,9 @@ async function memberView(x, say, typing, start) {
     const [had, has] = [typing, now].map(x => x && x.querySelector('.ppart'));
     if (had && has && !had.querySelector('form')) had.replaceWith(has);
     if (now) now.replaceWith(typing); else if (under) under.append(typing);   // a page with no notes on it: what's typed still shows
-    typing.dispatchEvent(new Event('counted', { bubbles: true })); };
+    typing.dispatchEvent(new Event('drawn', { bubbles: true })); typing.dispatchEvent(new Event('counted', { bubbles: true })); };
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const failed = () => { page(h('section', { class: 'card pinned', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
+  const failed = () => { page(h('section', { class: 'card pinned personsays', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
     h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => memberView(x, say, typing, start)) })))); putBack(); };
   const [got, blocks] = await Promise.all([read(s => { const q = sb.from('profiles').select('id,handle,first_name,last_name,aka,city,roles,company,linkedin,avatar_path');
     return (isUuid(x) ? q.eq('id', x) : q.ilike('handle', exactly(x))).limit(1).abortSignal(s); }), blocksNow()]);
@@ -2976,8 +2978,8 @@ async function memberView(x, say, typing, start) {
     const off = await awayRead(isUuid(x) ? { id: x } : { handle: want }, {}), away = off.data;
     if (unsaid(off)) return failed();
     if (away && away.id) return await nav.run(() => savedContactView(away, redraw, undefined, say, away, start)) === 'failed' ? failed() : putBack();
-    if (away) return page(awayCard());
-    return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
+    if (away) return page(awayPage());
+    return page(h('section', { class: 'card pinned personsays' }, h('p', { i18n: 'member.not_found' })));
   }
   if (p.id === me.id) { nav.go('#/profile'); return; }
   const at = await standing(p.id); if (!at) return failed();
@@ -3043,10 +3045,11 @@ async function drawPerson({ p, at, saved, block, say, redraw, start, named, bare
   const know = section(t(connected ? 'sec.how_known' : 'ask.might'), connected
     ? [parts.since(conn), parts.face(conn), parts.through(), parts.howMet(), parts.together(), parts.metAt(), parts.boards(), parts.made(), parts.bothKnow()]
     : [mine ? parts.sent(conn, mine) : box2 ? null : parts.notYet(), parts.through(), known ? parts.howMet() : null, known ? parts.metAt() : null,
-      ...(bare ? [bare === 'unsure' ? partFailed(() => redraw(p.id)) : null] : box ? [parts.boards()] : [parts.bothKnow(), parts.boards(), parts.bothGoing()]), parts.made()]);
+      ...(bare ? [bare === 'unsure' ? failedPart(() => redraw(p.id)) : null] : box ? [parts.boards()] : [parts.bothKnow(), parts.boards(), parts.bothGoing()]), parts.made()]);
   const right = [know, hintLast ? hint : null, connected ? parts.lists() : null];
   const tags = parts.tags(x => tagsRow(p.id, x, connected)), notes = notesBlock({ kind: 'member', id: p.id }, { tags });
   const aboutBox = h('div', { class: 'pabout' }, late ? h('div', { class: 'pask' }, lateBox(who, conn.id, nav, redraw)) : null, h('div', { class: 'ptwo' }, h('div', {}, left), h('div', {}, right)));
+  aboutBoxes(aboutBox, parts.under);
   const notesBox = h('div', { class: 'pnotes' }, notes);
 
   await drawnSoon([parts.under, tags, notes, { ready: pass }, ...left, ...right], 900);
@@ -3055,7 +3058,7 @@ async function drawPerson({ p, at, saved, block, say, redraw, start, named, bare
   const tabs = twoTabs(aboutBox, notesBox, open ? open.dataset.tab : ['notes', 'note'].includes(start) ? 'notes' : 'about');
   const face = avatar(p, 'lg'), search = cameFrom.startsWith('#/search');
   page(backLink(search ? cameFrom : '#/contacts', t(search ? 'search.heading' : 'contacts.heading')),
-    h('section', { class: 'card pinned personpage' + (named ? ' nameonly' : '') + (box ? ' boxed' : '') },
+    h('section', { class: 'card pinned personpage' + (named ? ' nameonly' : '') },
       personHead(p, face, { kind: connected ? 'link' : 'asked', menu, under: parts.under, buttons: connected ? [introBtn, toPhone, passOn] : null }),
       isAdmin && !named ? adminPhotoSpot(p, face) : null, under, tabs));
   tabs.count();
@@ -3655,6 +3658,7 @@ function searchView(raw, kindArg, fArg) {
   for (const k of Object.keys(SEARCH_PICKS)) if (SEARCH_PICKS[k].includes(was[k])) st.f[k] = was[k];
   if (old && SEARCH_SORTS.includes(old.s)) st.sort = old.s;
   const picked = () => [...Object.keys(st.f), ...(st.sort ? ['sort'] : [])];
+  const filters = () => Object.keys(st.f).length;   // a sort hides nothing, so it isn't one
   const sync = () => nav.address('#/search/' + encodeURIComponent(st.q) + (st.kind !== 'all' || picked().length
     ? '/' + st.kind + (picked().length ? '/' + encodeURIComponent(JSON.stringify({ f: st.f, s: st.sort || undefined })) : '') : ''));
 
@@ -3790,10 +3794,10 @@ function searchView(raw, kindArg, fArg) {
         h('button', { type: 'button', class: 'iconbtn', 'aria-label': t('search.take_off', { name: q }), onclick: () => { if (mine()) dropSearch(uid, q); draw(); sf.input.focus(); } }, icon('x', 12)))))] : null];
   };
   // Nothing under this kind, or with these filters, though the words found something
-  const lost = () => picked().length > 0 && (!foundAll() || alone(st.kind) > 0);
+  const lost = () => filters() > 0 && (!foundAll() || alone(st.kind) > 0);
   const empty = () => {
     const n = foundAll();
-    return h('div', { class: 'searchempty' }, lost() ? [h('p', { i18n: 'search.none_filtered' }), button('common.clear', () => { clearPicks(); sf.input.focus({ preventScroll: true }); })]
+    return h('div', { class: 'searchempty' }, lost() ? [h('p', { i18n: 'search.none_filtered' }), sheetOpen ? null : button('common.clear', () => { clearPicks(); sf.input.focus({ preventScroll: true }); })]
       : st.q ? seeAll('all', n) : h('p', { i18n: 'notes.none' }));
   };
 
@@ -3811,22 +3815,25 @@ function searchView(raw, kindArg, fArg) {
     const bar = !atStart && !!ans && (!st.q || any) && !only;   // the chips and the filter: once the words have found something
     const canFilter = bar && (!!ans.found || st.kind !== 'all');
     const onChip = chips.contains(document.activeElement) && document.activeElement.dataset.kind, onPick = picks.contains(document.activeElement);
-    chips.replaceChildren(...(!bar ? [] : ['all', ...SEARCH_KINDS].filter(k => k === 'all' || k === st.kind || (st.q ? alone(k) || found(k) : k in (ans.counts || {}))).map(k =>
+    // with words, a kind with nothing in it has no chip, and nothing found at all has none
+    const has = k => st.q ? (k === 'all' ? foundAll() : found(k)) > 0 : k === 'all' || k === st.kind || k in (ans.counts || {});
+    chips.replaceChildren(...(!bar ? [] : ['all', ...SEARCH_KINDS].filter(has).map(k =>
       h('button', { type: 'button', class: 'fchip', 'data-kind': k, 'aria-pressed': String(st.kind === k), onclick: () => { if (st.kind === k) return; st.kind = k; sync(); run(); } },
         t('search.k_' + k), st.q ? ' ' + (k === 'all' ? foundAll() : found(k)) : null))));
-    if (onChip) (chips.querySelector(`[data-kind="${onChip}"]`) || sf.input).focus({ preventScroll: true });
+    if (onChip) (chips.querySelector(`[data-kind="${onChip}"]`) || chips.querySelector('[data-kind=all]') || sf.input).focus({ preventScroll: true });
     line.hidden = !bar; filterBtn.hidden = !canFilter; sheet.hidden = !(canFilter && sheetOpen);
     const total = st.kind === 'all' ? foundAll() : found(st.kind), what = numberOf(st.kind, total);
     said.textContent = '';
     count.textContent = !bar || waiting || phase !== 'ready' ? '' : st.q ? t('search.for', { what, q: st.q }) : what;
-    filterBtn.lastChild.textContent = picked().length ? t('search.filter_n', { count: picked().length }) : t('search.filter');
+    filterBtn.lastChild.textContent = filters() ? t('search.filter_n', { count: filters() }) : t('search.filter');
     filterBtn.setAttribute('aria-expanded', String(!sheet.hidden));
     picks.replaceChildren(...(!canFilter ? [] : ['city', 'when', 'linked', 'sort'].filter(k => picked().includes(k)).map(k => { const name = pickName(k, k === 'sort' ? st.sort : st.f[k]);
       return h('button', { type: 'button', class: 'fchip pick', 'aria-label': t('search.take_filter_off', { name }), onclick: () => pick(k, '') }, h('span', { text: name }), icon('x', 12)); })));
     if (onPick) filterBtn.focus({ preventScroll: true });
     drawCities(); fields.sort.value = st.sort; fields.when.value = st.f.when || ''; fields.linked.value = st.f.linked || '';
 
-    const lookup = hand && hand.state === 'failed' ? h('div', { class: 'searchempty', role: 'alert' }, h('p', { text: t('search.handle_failed', { handle: hand.email ? st.q : hand.q }) }), button('common.try_again', () => { lookUp(true); draw(); }))
+    const lookup = hand && hand.state === 'failed' ? h('div', { class: 'searchbox', role: 'alert' }, h('strong', { text: t('search.handle_failed', { handle: hand.email ? st.q : hand.q }) }), h('p', { i18n: 'search.handle_failed_body' }),
+      h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => { lookUp(true); draw(); } }))
       : hand && hand.state === 'limit' ? h('p', { class: 'searchlimit', i18n: 'search.email_limit' }) : null;
     if (atStart) return results.replaceChildren(...start().filter(Boolean));
     if (waiting) return results.replaceChildren(h('p', { class: 'hint searchnote', i18n: 'common.loading' }));
@@ -4856,6 +4863,15 @@ async function blockedView(from) {
     rows.length ? h('ul', { class: 'plain' }, rows.map(row)) : null));
 }
 
+// The line for a link that matched: which one it is, by its address. What was typed as its name, or a username, doesn't say
+const LINK_HOSTS = { 'instagram.com': 'Instagram', 'linkedin.com': 'LinkedIn', 't.me': 'Telegram', 'telegram.me': 'Telegram', 'wa.me': 'WhatsApp', 'facebook.com': 'Facebook', 'tiktok.com': 'TikTok',
+  'youtube.com': 'YouTube', 'youtu.be': 'YouTube', 'soundcloud.com': 'SoundCloud', 'spotify.com': 'Spotify', 'bandcamp.com': 'Bandcamp', 'x.com': 'X', 'twitter.com': 'X' };
+function whichLink(text) {
+  if (!safeUrl(text)) return t('ct.why_link', { text });
+  const host = hostOf(text).toLowerCase(), on = Object.keys(LINK_HOSTS).find(k => host === k || host.endsWith('.' + k));
+  return on ? t('ct.why_site', { name: LINK_HOSTS[on], text }) : t('ct.why_website', { text });
+}
+
 async function contactsView(kindArg) {
   const nav = here(), { page } = nav;
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
@@ -4875,7 +4891,7 @@ async function contactsView(kindArg) {
     if (!r.found_text || !Object.keys(FOUND).includes(r.found_by)) return null;
     const [col, says] = FOUND[r.found_by] || [];
     if (shows.includes(col) && (!says || String(says(r) || '').includes(r.found_text))) return null;
-    return h('span', { class: 'why', text: t('ct.why_' + r.found_by, { text: r.found_text }) });
+    return h('span', { class: 'why', text: r.found_by === 'link' ? whichLink(r.found_text) : t('ct.why_' + r.found_by, { text: r.found_text }) });
   };
   const nameCell = (r, shows) => h('span', { class: 'ct-name' }, marked(r),
     h('span', { class: 'ct-who' },
@@ -7812,11 +7828,11 @@ const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions
   rpc: askFirst(adminAwake, rpcTwice) };
 function rpcWithin(fn, args, signal) { return sb.rpc(fn, args).abortSignal(signal); }   // for db.js's read and sendSame, which end a slow try
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20270102101145'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20270102170754'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20270102101145'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20270102170754'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
-  areports: { load: () => import('./areports.js?v=20270102101145'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
+  areports: { load: () => import('./areports.js?v=20270102170754'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
     here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {

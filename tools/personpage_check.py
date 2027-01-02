@@ -65,7 +65,7 @@ def check(name, ok, detail=''):
     if not ok: errs.append(name)
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
-    def opened(m, path='#/m/ted', init='', lang='en'):
+    def opened(m, path='#/m/ted', init='', lang='en', ready='main h1'):
         for x in m['tables']['profiles']:
             if x['id'] == ME: x['locale'] = lang
         c = b.new_context(viewport={'width': W, 'height': 844}, accept_downloads=True)
@@ -75,7 +75,7 @@ with sync_playwright() as p:
         c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         pg = c.new_page(); pg.set_default_timeout(9000); pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
         pg.on('dialog', lambda d: (errs.append('a browser pop-up: ' + d.message), d.accept()))
-        pg.goto(BASE + '/app/' + path); pg.wait_for_selector('main h1'); pg.wait_for_timeout(500)
+        pg.goto(BASE + '/app/' + path); pg.wait_for_selector(ready); pg.wait_for_timeout(500)
         return c, pg
     text = lambda pg, sel='main': pg.locator(sel).first.inner_text()
     def shot(pg, name):
@@ -144,20 +144,30 @@ with sync_playwright() as p:
       ('boards', RPC('boards_together'), KNOW, 'Boards', 'SYNC'), ('events together', RPC('events_together'), KNOW, 'Events together', 'Record fair'), ('people you both know', RPC('common_connections'), KNOW, 'People you both know', '2'),
       ('introductions', TABLE('introductions'), KNOW, 'Met through', 'Frieda Lane'), ('where you met', TABLE('met_at'), KNOW, 'Met at', 'Record fair'), ('how it started', TABLE('first_links'), KNOW, None, 'Connected since'), ('lists', TABLE('list_members'), 'On your lists', None, 'Venues and bookers')]
     for what, init, heading, label, then in CASES:
-        c, pg = opened(full(), init=init); place = pg.locator('main .psec', has=pg.locator('h2', has_text=heading)); said = place.locator('.ppart', has=pg.locator('.partfailed')).filter(has_text=label or '').first
+        c, pg = opened(full(), init=init); place = pg.locator('main .psec', has=pg.locator('h2', has_text=heading)); said = place.locator('.partfailed')
         check(f'{what}: says it couldn’t load, under its own heading', said.count() == 1 and 'Couldn’t load this' in said.inner_text() and 'It’s probably your connection. Nothing’s been lost.' in said.inner_text(), text(pg))
+        check(f'{what}: straight under the heading, never inside a row, and the only one', place.locator('.sechead + .partfailed').count() == 1 and place.locator('.partfailed').count() == 1 and pg.locator('.detail .partfailed').count() == 0 and pg.locator('.partfailed').count() == (2 if what == 'Ext ID' else 1))   # how you met comes with the Ext ID, and has its own heading
         check(f'{what}: the rest is there', 'Ted Bell' in text(pg) and pg.locator('.psec:visible').count() == 5, pg.locator('.psec:visible').count())
         mend(pg); said.get_by_role('button', name='Try again').click(); pg.wait_for_timeout(300)
-        check(f'{what}: Try again shows it', then in place.inner_text() and 'Couldn’t load' not in said.inner_text() if said.count() else then in place.inner_text(), place.inner_text())
+        check(f'{what}: Try again shows it', then in place.inner_text() and said.count() == 0, place.inner_text())
         check(f'{what}: the focus stays in its place', pg.evaluate("h => { const s = document.activeElement.closest('.psec'); return !!s && s.querySelector('h2').textContent === h; }", heading), pg.evaluate('document.activeElement.outerHTML')[:200]); c.close()
     for what, init in (('where they work', RPC('member_work')), ('other roles', RPC('other_roles_of'))):
         c, pg = opened(full(), init=init); head = pg.locator('.phead')
-        check(f'{what}: the main role stays, with the failure under it', 'Booker at Loud Cousins' in head.inner_text() and head.locator('.partfailed').count() == 1, head.inner_text())
-        mend(pg); head.get_by_role('button', name='Try again').click(); pg.wait_for_timeout(300); check(f'{what}: Try again', 'Also tour manager' in head.inner_text() and 'Pier Radio' in head.inner_text() and head.locator('.partfailed').count() == 0, head.inner_text()); c.close()
+        check(f'{what}: the main role stays, and the box is under the tabs, never among the lines under the name', 'Booker at Loud Cousins' in head.inner_text() and head.locator('.partfailed').count() == 0 and pg.locator('.pabout > .partfailed:first-child').count() == 1 and pg.locator('.partfailed').count() == 1 and pg.locator('.psec:visible').count() == 5, text(pg))
+        if what == 'other roles': shot(pg, 'Contact_failed-head')
+        mend(pg); btn(pg, 'Try again').click(); pg.wait_for_timeout(300); check(f'{what}: Try again', 'Also tour manager' in head.inner_text() and 'Pier Radio' in head.inner_text() and pg.locator('.partfailed').count() == 0 and pg.evaluate('document.activeElement !== document.body'), head.inner_text()); c.close()
+    # two things under one heading: one box, and it reads both again
+    c, pg = opened(full(), init=RPC('boards_together', 'common_connections')); place = pg.locator('main .psec', has=pg.locator('h2', has_text=KNOW))
+    check('two things under one heading: one box', place.locator('.partfailed').count() == 1 and 'Record fair' in place.inner_text(), place.inner_text()); shot(pg, 'Contact_failed-some')
+    btn(pg, 'Try again').click(); pg.wait_for_timeout(400); check('Try again that fails: one box still, read out, with the focus on it', pg.locator('.partfailed').count() == 1 and pg.locator('.partfailed[role=alert]').count() == 1 and pg.evaluate("!!document.activeElement.closest('.partfailed')"), pg.evaluate('document.activeElement.outerHTML')[:200])
+    mend(pg); btn(pg, 'Try again').click(); pg.wait_for_timeout(400); check('and Try again brings both', 'SYNC' in place.inner_text() and place.locator('a.common').count() == 1 and pg.locator('.partfailed').count() == 0, place.inner_text()); c.close()
     c, pg = opened(full(), init=RPC('my_contact_dates', 'contact_emails', 'boards_together', 'events_together', 'common_connections', 'member_work', 'other_roles_of', 'pass_on_card') + TABLE('contact_notes', 'introductions', 'met_at', 'list_members', 'first_links', 'contact_tags', 'conversation_links'))
-    check('all of them at once: the person is still there, and so are the sections', 'Ted Bell' in text(pg) and pg.locator('.pabout .partfailed').count() == 11, (pg.locator('.pabout .partfailed').count(), text(pg))); check('Pass on doesn’t show when what they allow can’t be read', pg.locator('.phead .actions :is(a,button):visible').all_inner_texts() == ['Introduce', 'Save to phone'], text(pg, '.phead')); fits(pg, 'failed'); shot(pg, 'Contact_failed')
-    tab(pg, 'Notes'); check('notes and tags that couldn’t load never look like none', pg.locator('.pnotes .partfailed').count() == 2 and text(pg, '#tab-notes').strip() == 'Notes', text(pg)); shot(pg, 'Contactnotes_failed')
-    mend(pg); pg.locator('.notelist .partfailed button').click(); pg.wait_for_timeout(400); check('Try again brings the notes, and their number', 'big room' in text(pg, '.convs') and '2' in text(pg, '#tab-notes'), text(pg)); c.close()
+    check('all of them at once: the person, and one box under the tabs with no headings', 'Ted Bell' in text(pg) and pg.locator('.phead .avatar').count() == 1 and pg.locator('.partfailed:visible').count() == 1 and pg.locator('.pabout > .partfailed:first-child').is_visible() and pg.locator('.pabout h2:visible').count() == 0, text(pg)); check('Pass on doesn’t show when what they allow can’t be read', pg.locator('.phead .actions :is(a,button):visible').all_inner_texts() == ['Introduce', 'Save to phone'], text(pg, '.phead')); fits(pg, 'failed'); shot(pg, 'Contact_failed')
+    tab(pg, 'Notes'); check('notes and tags that couldn’t load never look like none, and say so in one box', pg.locator('.pnotes .partfailed').count() == 1 and 'No notes yet' not in text(pg, '.pnotes') and text(pg, '#tab-notes').strip() == 'Notes', text(pg)); shot(pg, 'Contactnotes_failed')
+    mend(pg); pg.locator('.notelist .partfailed button').click(); pg.wait_for_timeout(400); check('Try again brings the notes, their number and the tags', 'big room' in text(pg, '.convs') and '2' in text(pg, '#tab-notes') and pg.locator('.notetag').count() == 2 and pg.locator('.pnotes .partfailed').count() == 0, text(pg))
+    tab(pg, 'About'); btn(pg, 'Try again').click(); pg.wait_for_timeout(500); check('and the one on About brings every heading', list(sections(pg)) == ['Birthday', 'Ways to reach Ted', 'Your records', KNOW, 'On your lists'] and pg.locator('.partfailed').count() == 0 and 'Also tour manager' in text(pg, '.phead'), sections(pg)); c.close()
+    c, pg = opened(full(), '#/m/ted/notes', init=TABLE('contact_tags')); check('only the tags fail: the notes are there, with one box', 'big room' in text(pg, '.convs') and pg.locator('.pnotes .partfailed').count() == 1 and pg.locator('.detail .partfailed').count() == 0, text(pg)); shot(pg, 'Contactnotes_failed-tags')
+    mend(pg); btn(pg, 'Try again', '.pnotes').click(); pg.wait_for_timeout(300); check('and Try again brings them', pg.locator('.notetag').count() == 2 and pg.locator('.partfailed').count() == 0, text(pg)); c.close()
     # a slow one says it's loading, in its place, and doesn't hold up the rest
     c, pg = opened(full(), init='window.__hold = { boards_together: true };'); wait_until(pg, "!!document.querySelector('.personpage')"); s = pg.locator('.psec', has=pg.locator('h2', has_text=KNOW))
     check('a slow read: the rest is there, and it says Loading', 'ted@post.example' in text(pg) and 'Loading…' in s.inner_text(), text(pg)); pg.evaluate("window.__release('boards_together')"); pg.wait_for_timeout(300)
@@ -251,8 +261,8 @@ with sync_playwright() as p:
     check('asked: Sent, when, and Cancel request, in the button’s place', all(x in m for x in ('Sent', 'You asked to connect on', 'Cancel request', 'You’re both on SYNC')) and btn(pg, 'Ask to connect').count() == 0 and pg.evaluate("document.activeElement.matches('.askbox')"), m); shot(pg, 'Scansent')
     tab(pg, 'Notes'); check('and a note being typed is still there', 'Plays bass' in text(pg, '.convform')); c.close()
     c, pg = opened(empty(full()), '#/m/jomarsh'); s = sections(pg); check('nothing in common: only where you stand', s == {MIGHT: [['', 'On the app, not connected yet']]}, s); shot(pg, 'Notconnected_empty'); c.close()
-    c, pg = opened(full(), '#/m/jomarsh', init=TABLE('rsvps')); check('events you’re both going to can’t be read: says so', pg.locator('.partfailed').count() == 1 and any(x[0] == 'Events' and 'Couldn’t load' in x[1] for x in sections(pg)[MIGHT]), sections(pg)); c.close()
-    c, pg = opened(full(), '#/m/jomarsh', init=RPC('boards_together', 'common_connections', 'other_roles_of') + TABLE('rsvps', 'introductions')); check('every one failing: Ask to connect is still there', pg.locator('.partfailed:visible').count() == 5 and btn(pg, 'Ask to connect').count() == 1, text(pg)); shot(pg, 'Notconnected_failed'); c.close()
+    c, pg = opened(full(), '#/m/jomarsh', init=TABLE('rsvps')); check('events you’re both going to can’t be read: says so', pg.locator('.partfailed').count() == 1 and pg.locator('.psec', has=pg.locator('h2', has_text=MIGHT)).locator('.sechead + .partfailed').count() == 1, sections(pg)); c.close()
+    c, pg = opened(full(), '#/m/jomarsh', init=RPC('boards_together', 'common_connections', 'other_roles_of') + TABLE('rsvps', 'introductions')); check('one under the tabs for what’s under the name, one under the heading, and Ask to connect is still there', pg.locator('.partfailed:visible').count() == 2 and pg.locator('.pabout > .partfailed').count() == 1 and btn(pg, 'Ask to connect').count() == 1, text(pg)); shot(pg, 'Notconnected_failed'); c.close()
     x = full(); x['rpc']['common_connections'] = {'count': 1, 'people': [card(FRIEDA)]}; c, pg = opened(x, '#/m/jomarsh'); check('one person you both know: their picture and name', 'Frieda Lane' in text(pg, 'a.common') and pg.locator('a.common .avatar').count() == 1, text(pg, 'a.common'))
     pg.locator('a.common').click(); pg.wait_for_timeout(300); check('and the list opens', 'Frieda Lane' in text(pg) and '/m/jomarsh/common' in pg.url); c.close()
     saved = lambda id: [{'owner': ME, 'member': id, 'removed_at': None}]
@@ -281,15 +291,34 @@ with sync_playwright() as p:
     for what, x in (('connected', full(met_at=[])), ('saved', full(met_at=[], connections=[], saved_contacts=saved(TED)))):
         x['heldMembers'] = [TED]; c, pg = opened(x, '#/m/' + TED); m = text(pg)
         check(f'{what}, details not available: the name, your notes and your records', all(w in m for w in ('Ted Bell', 'Ted’s details aren’t available right now.', 'Your notes are still here.', 'big room', '0417')), m)
-        check(f'{what}: nothing the two of you share is asked for or shown', none_shared(pg), m); fits(pg, 'not available'); check(f'{what}, details not available: in a box', boxed(pg)); shot(pg, 'Contact_notavailable' + ('' if what == 'connected' else '-saved')); c.close()
+        check(f'{what}: nothing the two of you share is asked for or shown', none_shared(pg), m); fits(pg, 'not available'); check(f'{what}, details not available: no box round a phone’s page either', boxed(pg) == (W >= 900)); shot(pg, 'Contact_notavailable' + ('' if what == 'connected' else '-saved')); c.close()
     x = full(met_at=[], connections=[]); x['heldMembers'] = [TED]; x['blocks'] = [{'member': TED, 'blocked_at': ago(3)}]; c, pg = opened(x, '#/m/' + TED)
-    check('one you’ve blocked, the same', 'You’ve blocked Ted' in text(pg) and none_shared(pg) and boxed(pg), (calls(pg, 'boards_together'), text(pg))); shot(pg, 'Blocked_notavailable'); c.close()
-    x = full(connections=[]); x['blocks'] = [{'member': JO, 'blocked_at': ago(3)}]; c, pg = opened(x, '#/m/jomarsh'); check('one you’ve blocked: in a box', 'You’ve blocked Jo' in text(pg) and boxed(pg), text(pg)); check('and of what you share, only the boards', 'SYNC' in text(pg) and 'both know' not in text(pg).lower() and 'White shirt' not in text(pg) and not calls(pg, 'common_connections'), text(pg)); shot(pg, 'Blocked'); c.close()
+    check('one you’ve blocked, the same', 'You’ve blocked Ted' in text(pg) and none_shared(pg) and boxed(pg) == (W >= 900), (calls(pg, 'boards_together'), text(pg))); shot(pg, 'Blocked_notavailable'); c.close()
+    x = full(connections=[]); x['blocks'] = [{'member': JO, 'blocked_at': ago(3)}]; c, pg = opened(x, '#/m/jomarsh'); check('one you’ve blocked: no box round a phone’s page either', 'You’ve blocked Jo' in text(pg) and boxed(pg) == (W >= 900), text(pg)); check('and of what you share, only the boards', 'SYNC' in text(pg) and 'both know' not in text(pg).lower() and 'White shirt' not in text(pg) and not calls(pg, 'common_connections'), text(pg)); shot(pg, 'Blocked'); c.close()
     c, pg = opened(named(), '#/m/' + NIA, init=RPC('member_away')); check('whether they’re available can’t be read: that’s said, and nothing shared is shown', pg.locator('.partfailed').count() == 1 and none_shared(pg), text(pg))
     mend(pg); pg.locator('.partfailed button').click(); pg.wait_for_timeout(600); check('Try again: the page', 'SYNC' in text(pg), text(pg)); c.close()
     x = full(); x['heldMembers'] = [TED]; c, pg = opened(x, '#/m/' + TED + '/common'); check('nor by the address of the people you both know', 'Frieda' not in text(pg) and 'aren’t available' in text(pg), text(pg)); c.close()
     # to the one who's blocked, the page is what it was
     x = full(); x['blockedBy'] = [JO]; c, pg = opened(x, '#/m/jomarsh'); a = text(pg); c.close(); c, pg = opened(full(), '#/m/jomarsh'); check('someone who has blocked you: the page is the same', a == text(pg), a); c.close()
+
+    # ---------- every box the page can be: none of them framed on a phone ----------
+    FORMER = uid(0x90)
+    def held(**k): x = full(met_at=[], **k); x['heldMembers'] = [TED]; return x
+    def gone(): x = full(); x['tables']['former_contacts'] = [{'owner': ME, 'member': FORMER, 'name': 'Rae Finch'}]; x['rpc']['former_members'] = [FORMER]; return x
+    def blocked(m, who): m['blocks'] = [{'member': who, 'blocked_at': ago(3)}]; return m
+    outer = lambda pg: pg.evaluate("[...document.querySelectorAll('main section')].filter(x => !x.parentElement.closest('section')).map(x => [x.className, getComputedStyle(x).borderTopWidth, getComputedStyle(x).borderLeftWidth])")
+    for what, x, path, init, sel in (
+        ('connected', full(), '#/m/ted', '', '.personpage'), ('not connected', full(), '#/m/jomarsh', '', '.personpage'), ('saved', full(saved_contacts=saved(JO)), '#/m/jomarsh', '', '.personpage'),
+        ('you asked them', full(connections=[conn(SAM, 'pending', at=ago(1))]), '#/m/samito', '', '.personpage'), ('they asked you', asked(), '#/m/samito', '', '.personpage'),
+        ('a name only', named(), '#/m/' + NIA, '', '.personpage.nameonly'), ('a name only, and whether they’re available can’t be read', named(), '#/m/' + NIA, RPC('member_away'), '.personpage.nameonly'),
+        ('blocked', blocked(full(connections=[]), JO), '#/m/jomarsh', '', '.personpage'), ('blocked and not available', blocked(held(connections=[]), TED), '#/m/' + TED, '', '.personpage.nameonly'),
+        ('connected and not available', held(), '#/m/' + TED, '', '.awayperson'), ('saved and not available', held(connections=[], saved_contacts=saved(TED)), '#/m/' + TED, '', '.awayperson'),
+        ('they asked you and aren’t available', held(connections=[conn(TED, 'pending', mine=False)], conversations=[], conversation_links=[]), '#/m/' + TED, '', '.awayask'),
+        ('not available, and nothing to do with you', held(connections=[], contact_notes=[], contact_tags=[], introductions=[], list_members=[], conversations=[], conversation_links=[]), '#/m/' + TED, '', '.holdcard'),
+        ('no longer on the app', gone(), '#/m/' + FORMER, '', '.keptcontact'), ('nobody by that name', full(), '#/m/nobody', '', '.card'), ('it can’t be read', full(), '#/m/ted', TABLE('connections'), '[role=alert]')):
+        c, pg = opened(x, path, init=init, ready='main section'); o = outer(pg)
+        check(f'{what}: the page it should be', pg.locator('main section' + sel).count() == 1 and len(o) == 1, (o, text(pg)[:200]))
+        check(f'{what}: ' + ('no frame on a phone' if W < 900 else 'framed on a computer'), all((n != '0px') == (W >= 900) for y in o for n in y[1:]), o); fits(pg, what); shot(pg, 'Frame_' + sel.strip('.[]').replace('.', '-').replace('=', '-') + '_' + str(len(what))); c.close()
 
     # ---------- addresses ----------
     c, pg = opened(full(), '#/m/ted/notes'); check('the address of the Notes tab', pg.locator('.pnotes').is_visible() and pg.locator('.convform').count() == 0); c.close()

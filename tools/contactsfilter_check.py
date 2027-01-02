@@ -88,6 +88,7 @@ with sync_playwright() as p:
     # 1. The page
     ctx, pg = open_page(b, mock())
     check('three tabs, no counts', texts(pg, '.ctabs .segbtn') == ['People', 'Businesses', 'Lists'], texts(pg, '.ctabs .segbtn'))
+    check('no chip is bold, the picked one too', set(pg.locator('.dt-chip').evaluate_all('l => l.map(x => getComputedStyle(x).fontWeight)')) == {'400'})
     check('chips: All 7, Connected 4, Filter; All is on', texts(pg, '.dt-chips:not(.dt-picks) .dt-chip') == ['All 7', 'Connected 4', 'Filter'] and texts(pg, '.dt-chip.on') == ['All 7'], texts(pg, '.dt-chip'))
     check('everyone A to Z', names(pg) == ['Ana Ruiz', 'Ben Ortiz', 'Frieda Bern', 'Jo Marsh', 'Leo Park', 'Marvis Meng', 'Ted Bern'], names(pg))
     mark = lambda n: pg.locator(f'.dt [data-id="{n}"] .badged')
@@ -186,6 +187,7 @@ with sync_playwright() as p:
     typed(pg, 'venues')
     check('a list’s name: everyone on it, and how many', names(pg) == ['Ben Ortiz', 'Ted Bern'] and clean(pg.locator('.dt-found b').inner_text()) == '2 people for “venues”', [names(pg), texts(pg, '.dt-found')])
     check('the chips and Filter step aside', not chips() and not pg.locator('.dt-picks').is_visible())
+    check('and so does what waits for you', not pg.locator('.waitbox').is_visible())
     check('why: the list, unless the Lists column says it', whys(pg) == (['On your list: Venues and bookers'] * 2 if PHONE else []), whys(pg)); shot(pg, 'search')
     if not PHONE:
         pg.click('.dt-colsbtn'); pg.locator('.dt-colitem', has_text='Lists').locator('input').click(); pg.keyboard.press('Escape')
@@ -195,6 +197,7 @@ with sync_playwright() as p:
         typed(pg, q); check(f'{q}: 1 person, {want or "nothing to say"}', names(pg) == [who] and whys(pg) == want and clean(pg.locator('.dt-found b').inner_text()) == f'1 person for “{q}”', [names(pg), whys(pg), texts(pg, '.dt-found')])
         if q != 'ana ruiz': shot(pg, 'search' + q.split('@')[0].replace(' ', ''))
     pg.locator('.dt-found .btn').click(); pg.wait_for_timeout(500)
+    check('Clear: what waits for you is back', pg.locator('.waitbox').is_visible() and 'Marvis Meng' in pg.locator('.waitbox').inner_text())
     check('Clear: everyone, the chips, and the focus in the box', len(names(pg)) == 7 and chips() and not pg.locator('.dt-found').is_visible() and pg.input_value('.dt-search') == '' and focus(pg) == 'dt-search', [names(pg), focus(pg)])
     for q in ('ana@example.com', '+64 21 555 010'):
         typed(pg, q); check(f'the search passes on what was typed: {q}', last()['p_q'] == q, last())
@@ -203,7 +206,7 @@ with sync_playwright() as p:
     typed(pg, 'venues')
     check('what’s picked is set aside while something’s typed', last()['p_filters'] == {'choices': True} and names(pg) == ['Ben Ortiz', 'Ted Bern'] and not pg.locator('.dt-picks').is_visible() and pg.locator('dialog.pickbox[open]').count() == 0 and focus(pg) == 'dt-search', [last(), names(pg), focus(pg)])
     pg.evaluate("location.hash='#/contacts/lists'"); pg.wait_for_selector('.card.lists'); pg.evaluate("location.hash='#/contacts'"); pg.wait_for_selector('.contacts7c'); pg.wait_for_timeout(900)
-    check('back on the page, the words are kept', pg.input_value('.dt-search') == 'venues' and pg.locator('.dt-found').is_visible() and not chips())
+    check('back on the page, the words are kept', pg.input_value('.dt-search') == 'venues' and pg.locator('.dt-found').is_visible() and not chips() and not pg.locator('.waitbox').is_visible())
     pg.locator('.dt-found .btn').click(); pg.wait_for_timeout(600)
     check('and is back after Clear', texts(pg, '.pick') == ['Connected', 'Auckland'] and names(pg) == ['Ana Ruiz', 'Ted Bern'] and texts(pg, '.dt-picks')[0].endswith('2 of 7'), [texts(pg, '.dt-picks'), names(pg)])
     typed(pg, 'kiko'); none = pg.locator('.ct-nonefound')
@@ -215,6 +218,12 @@ with sync_playwright() as p:
     check('Search the whole app: the menu’s search, with the same words', hash_(pg).startswith('#/search/') and pg.input_value('main input[type=search]') == 'ki/ko & co', hash_(pg)); ctx.close()
     ctx, pg = open_page(b, mock(my_contact_dates=[{'id': LEO['id'], 'birth_day': 12, 'birth_month': 3}])); typed(pg, '12 march')
     check('found by a birthday: the row says it', names(pg) == ['Leo Park'] and whys(pg) == ['Birthday: 12 March'], [names(pg), whys(pg)]); ctx.close()
+    linked = mock(); linked['tables']['offline_contacts'][0]['links'] = [{'label': 'Zulu page', 'url': 'https://www.instagram.com/benbooks'}, {'label': '', 'url': 'https://cellarbeats.example/live'}, {'label': '', 'url': 'https://soundcloud.com/benplays'}, {'label': '', 'url': 'https://instagram.com.fake.example/benfake'}]
+    ctx, pg = open_page(b, linked)
+    for q, want in (('benbooks', 'Instagram: https://www.instagram.com/benbooks'), ('benplays', 'SoundCloud: https://soundcloud.com/benplays'), ('cellarbeats', 'Website: https://cellarbeats.example/live'), ('benfake', 'Website: https://instagram.com.fake.example/benfake'), ('zulu', 'Link: Zulu page')):
+        typed(pg, q); check(f'found by a link: which one it is ({q})', names(pg) == ['Ben Ortiz'] and whys(pg) == [want], [names(pg), whys(pg)])
+        if q == 'benbooks': shot(pg, 'searchlink')
+    ctx.close()
     ctx, pg = open_page(b, dict(mock(), noFoundText=True)); typed(pg, 'kick mic')
     check('without the words that matched, no line', names(pg) == ['Ben Ortiz'] and whys(pg) == [], whys(pg))
     pg.evaluate("location.hash='#/contacts/connected'"); pg.wait_for_timeout(1200)
