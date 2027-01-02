@@ -120,7 +120,7 @@ with sync_playwright() as p:
     # their last request was taken back: nothing is sent, and it says until when
     ctx, pg = open_at(own(waits={'mara': '2099-02-03T12:00:00+00:00'})); btn(pg).click(); pg.wait_for_timeout(500)
     said = pg.locator('dialog.waitdlg').all_inner_texts()
-    check('connect, after a cancelled request: says from when, and the button stays', len(said) == 1 and 'you can’t ask mara again until 3 february' in said[0].lower() and 'You cancelled your last request.' in said[0]
+    check('connect, after a cancelled request: says from when, and the button stays', len(said) == 1 and 'you can’t ask mara again until 3 feb 2099\n' in said[0].lower() and 'You cancelled your last request.' in said[0]
           and btn(pg).count() == 1 and btn(pg).is_enabled() and 'Request sent' not in text(pg), (said, text(pg)))
     pg.locator('dialog.waitdlg button').first.click(); pg.wait_for_timeout(200)
     check('connect, after a cancelled request: closed, the focus is back on the button', pg.locator('dialog[open]').count() == 0 and pg.evaluate("document.activeElement.textContent") == 'Connect'); ctx.close()
