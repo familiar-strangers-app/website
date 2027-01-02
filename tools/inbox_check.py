@@ -119,6 +119,7 @@ with sync_playwright() as p:
             check(row(pg, i).locator('.msgdone').inner_text().strip() == 'Done', f'{kind}: Done')
         check(row(pg, 14).locator('.msgbadge').inner_text() == 'BB' and row(pg, 11).locator('.msgsq').inner_text() == 'SQ' and row(pg, 19).locator('.avatar').inner_text() == 'AR', 'a person, a board, and a business’s badge on who mentioned it')
         check([face(row(pg, i), 'backgroundColor') for i in (19, 12)] == [GREY, WHITE] and [face(row(pg, i).locator('.msgline'), 'fontWeight') for i in (19, 12)] == ['700', '400'], 'unread is grey and bold, read is white')
+        check([face(row(pg, i).locator('.avatar, .msgsq').first, 'backgroundColor') for i in (19, 12)] == [WHITE, 'rgb(243, 243, 243)'] and face(row(pg, 14).locator('.msgbadge'), 'backgroundColor') == ('rgb(255, 255, 255)' if 'new' in (row(pg, 14).get_attribute('class') or '').split() else 'rgb(243, 243, 243)'), 'no picture: light grey, and white where the row is grey', [face(x, 'backgroundColor') for x in pg.locator('.msg .avatar, .msg .logo').all()])
         dot = lambda i: row(pg, i).evaluate("e => getComputedStyle(e, '::after').content")
         check(dot(19) != 'none' and dot(12) == 'none' and 'unread' in row(pg, 19).locator('.sr').text_content(), 'only an unread one has the dot, and says so to a screen reader', [dot(19), dot(12)])
         check('red' not in pg.locator('.inbox').inner_html(), 'nothing red')

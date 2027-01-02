@@ -1,39 +1,39 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, initials, isHandle, dropSearches, lastSearches, keepSearch, dropSearch, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap, isAddress } from './lib.js?v=20270102212123';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20270102212123';
-import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270102212123';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20270102212123';
-import { iconsCard, iconsRow } from './icons.js?v=20270102212123';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate, sentenceGap } from './i18n.js?v=20270102212123';
-import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270102212123';
-import { placePicker } from './places.js?v=20270102212123';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20270102212123';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20270102212123';
-import { plainNote, refHref, KIND_CODE } from './notes.js?v=20270102212123';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270102212123';
-import { initInbox, inboxView, inboxNumber, inboxAt, countInbox } from './inbox.js?v=20270102212123';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270102212123';
-import { businessWireSection } from './wire_biz.js?v=20270102212123';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270102212123';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270102212123';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270102212123';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20270102212123';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270102212123';
-import { addPeopleButton } from './bizimport.js?v=20270102212123';
-import { noteDoor } from './doors.js?v=20270102212123';
-import { pubHeader, withNode, dayMonth, dayParts, shortTime, deletedOn, fullDay } from './pubhead.js?v=20270102212123';
-import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270102212123';
-import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, ROLE_MAX, GONE } from './roles.js?v=20270102212123';
-import { cardAt, cardHash, cardPage, scanCard, cardLines, sayBox, sentSay, badged, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold, detail as detailRow } from './scan.js?v=20270102212123';
-import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270102212123';
-import { watchAsks } from './asks.js?v=20270102212123';
-import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, failedPart, aboutBoxes, drawnSoon } from './person.js?v=20270102212123';
-import { pickFilter } from './pickfilter.js?v=20270102212123';
-import { initLists, myListsView, myListView } from './mylists.js?v=20270102212123';
-import { initNotes, notesBlock, tagsRow, typedIn, dropIn } from './contactnotes.js?v=20270102212123';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, initials, isHandle, dropSearches, lastSearches, keepSearch, dropSearch, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap, isAddress } from './lib.js?v=20270103003608';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20270103003608';
+import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270103003608';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20270103003608';
+import { iconsCard, iconsRow } from './icons.js?v=20270103003608';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate, sentenceGap } from './i18n.js?v=20270103003608';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270103003608';
+import { placePicker } from './places.js?v=20270103003608';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20270103003608';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20270103003608';
+import { plainNote, refHref, KIND_CODE } from './notes.js?v=20270103003608';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270103003608';
+import { initInbox, inboxView, inboxNumber, inboxAt, countInbox } from './inbox.js?v=20270103003608';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270103003608';
+import { businessWireSection } from './wire_biz.js?v=20270103003608';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270103003608';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270103003608';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270103003608';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20270103003608';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270103003608';
+import { addPeopleButton } from './bizimport.js?v=20270103003608';
+import { noteDoor } from './doors.js?v=20270103003608';
+import { pubHeader, withNode, dayMonth, dayParts, longDay, yearOf, shortTime, deletedOn, fullDay } from './pubhead.js?v=20270103003608';
+import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270103003608';
+import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, ROLE_MAX, GONE } from './roles.js?v=20270103003608';
+import { cardAt, cardHash, cardPage, scanCard, cardLines, sayBox, sentSay, badged, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold, detail as detailRow } from './scan.js?v=20270103003608';
+import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270103003608';
+import { watchAsks } from './asks.js?v=20270103003608';
+import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, failedPart, aboutBoxes, drawnSoon } from './person.js?v=20270103003608';
+import { pickFilter } from './pickfilter.js?v=20270103003608';
+import { initLists, myListsView, myListView } from './mylists.js?v=20270103003608';
+import { initNotes, notesBlock, tagsRow, typedIn, dropIn } from './contactnotes.js?v=20270103003608';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20270102212123';
+const STAMP = '20270103003608';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -812,7 +812,7 @@ function cityTags(nav, add) {
   const draw = () => {
     const on = document.activeElement, key = on && el.contains(on) && on !== add && on.closest('.citytag') ? on.closest('.citytag').dataset.key : null, was = on === add;
     el.replaceChildren(...own && mine.list ? mine.list.map(tag)
-      : !own || mine.failed ? [h('div', { class: 'cityfail', role: 'alert' }, h('p', { i18n: 'cities.others_failed' }), h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => { if (!own) return location.reload(); el.focus({ preventScroll: true }); mine.load(); } }))]
+      : !own || mine.failed ? [h('div', { class: 'cityfail', role: 'alert' }, h('p', { i18n: 'cities.others_failed' }), h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.try_again', onclick: () => { if (!own) return location.reload(); el.focus({ preventScroll: true }); mine.load(); } }))]
       : [h('p', { class: 'hint', role: 'status', i18n: 'common.loading' })], own && mine.list ? add : null);
     if (was) add.focus({ preventScroll: true });
     else if (key) { const b = el.querySelector(`[data-key="${CSS.escape(key)}"] .cityx`); if (b) b.focus({ preventScroll: true }); }
@@ -1740,7 +1740,7 @@ async function profileWorkView() {
     const old = w.replaces && myWork.find(x => x.id === w.replaces), about = h('div', { class: 'waitsays' });
     const tell = () => {
       const sent = linkSent.has(w.id), told = { email: w.email, old: old && old.email };
-      about.replaceChildren(...[sent ? h('b', { i18n: 'work.inbox' }) : null, h('p', { text: t(sent ? (old ? 'work.inbox_change' : 'work.inbox_sent') : old ? 'work.waits_change' : 'work.waits', told) + (sent ? sentenceGap() + t('work.inbox_signed_in') : '') })].filter(Boolean));
+      about.replaceChildren(...[sent ? h('b', { i18n: 'work.inbox' }) : null, h('p', { text: t(sent ? (old ? 'work.inbox_change' : 'work.inbox_sent') : old ? 'work.waits_change' : noEmail.has(w.id) ? 'work.waits' : 'work.waits_link', told) + (sent ? sentenceGap() + t('work.inbox_signed_in') : '') })].filter(Boolean));
     };
     tell();
     const press = (label, run) => { const b = edit.opener(h('button', { type: 'button', class: 'btn small ghost', i18n: label, onclick: async () => {
@@ -3645,6 +3645,8 @@ async function listSettingsBlock() {
 // holds the words, the kind and the filters, so Back and a shared link still work. An old filter this page no longer has is dropped.
 const SEARCH_KINDS = ['people', 'notes', 'businesses', 'events', 'wires', 'boards', 'help'];   // in the drawn order
 const SEARCH_PICKS = { when: ['month', 'past'], linked: ['contact', 'offline'] }, SEARCH_SORTS = ['latest', 'name'];   // and any city
+// Which kinds each pick can be asked of, as the database does it (search_wires.sql). The rest are left out while it's on
+const SEARCH_FITS = { city: ['people', 'businesses', 'events'], linked: ['people'], month: ['notes', 'events', 'wires', 'boards'], past: ['events'] };
 const SEARCH_PAUSE = 900;   // a whole email address is looked up once nobody has typed for this long, on top of the box's own 250
 const SEARCH_FIRST = 5, SEARCH_MORE = 20;   // one kind picked: the rows drawn first, and each Show more
 const searchFold = s => [...String(s || '')].map(c => c.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase());   // no accents, capitals or full-width letters, as the database compares
@@ -3704,10 +3706,9 @@ function searchView(raw, kindArg, fArg) {
     return refHref(KIND_CODE[l.kind], l.id) + (l.kind === 'member' ? '/notes/' + c.id : l.kind === 'offline' ? '/' + c.id : ''); };   // on their page, at the note
   const eventRow = e => {
     const log = e.kind === 'log', tz = log ? 'UTC' : e.timezone;   // something you logged yourself has a day and no time
-    const say = z => ({ ...dayParts(e.at, z), time: log ? null : shortTime(e.at, z) });
+    const say = z => ({ ...dayParts(e.at, z), time: log ? null : shortTime(e.at, z), whole: yearOf(e.at, z) === yearOf(new Date().toISOString(), z) ? null : longDay(e.at, z) });   // the whole day when it isn't this year
     let d; try { d = say(tz); } catch (x) { d = say(); }
-    const at = new Date(e.at), far = at.getFullYear() !== new Date().getFullYear() && (at < new Date() || at - new Date() > 330 * 864e5);
-    const when = [far ? at.getFullYear() : null, d.weekday, d.time].filter(Boolean).join(' · '), title = titleOf(e);
+    const when = [d.whole || d.weekday, d.time].filter(Boolean).join(' · '), title = titleOf(e);
     const place = lineFor(title, [e.venue || e.city, [e.venue, e.city].filter(Boolean).join(' · '), e.sub]);
     return link((log ? '#/log/' : '#/event/') + e.id,
       h('span', { class: 'pubdate' }, h('span', { class: 'mon', text: d.month }), h('span', { class: 'day', text: d.day })),
@@ -3736,12 +3737,19 @@ function searchView(raw, kindArg, fArg) {
   // Not already among the rows. Someone you can't see in full has no city here, and nothing says how you're linked.
   const named = () => {
     const p = hand && hand.row, rows = !p ? [] : st.kind === 'people' ? items : ((ans && ans.results) || {}).people || [];
-    return p && !rows.some(x => x.id === p.id) && !st.f.linked && (!st.f.city || searchFold(p.city).join('') === searchFold(st.f.city).join('')) ? p : null;
+    return p && !rows.some(x => x.id === p.id) && fits('people') && !st.f.linked && (!st.f.city || searchFold(p.city).join('') === searchFold(st.f.city).join('')) ? p : null;
   };
   // Before new-look 111 part 1's database there was no `found`: only a picked kind could be filtered, and its number was `total`
   const alone = k => ((ans && ans.counts) || {})[k] || 0;
-  const found = k => (!ans ? 0 : ans.found ? ans.found[k] || 0 : k === st.kind ? ans.total || 0 : alone(k)) + (k === 'people' && named() ? 1 : 0);
+  const fits = k => Object.entries(st.f).every(([f, v]) => (SEARCH_FITS[f] || SEARCH_FITS[v]).includes(k));
+  const found = k => !fits(k) ? 0 : (!ans ? 0 : ans.found ? ans.found[k] || 0 : k === st.kind ? ans.total || 0 : alone(k)) + (k === 'people' && named() ? 1 : 0);
   const foundAll = () => SEARCH_KINDS.reduce((n, k) => n + found(k), 0);
+  // The kinds the words found that a filter can't be asked of, in one line. A city has its own words
+  const leftOut = () => {
+    const out = SEARCH_KINDS.filter(k => !fits(k) && alone(k) > 0); if (!out.length) return '';
+    const names = andList(out.map(k => t('search.out_' + k))), words = t(filters() === 1 && st.f.city ? 'search.out_city' : 'search.out_other', { kinds: names });
+    return words[0].toLocaleUpperCase(locale()) + words.slice(1);   // the kinds come first in some languages and last in others
+  };
   const numberOf = (k, n) => t(k === 'all' ? 'search.count' : 'search.count_' + k, { count: n });
 
   // ---- the page ----
@@ -3753,6 +3761,7 @@ function searchView(raw, kindArg, fArg) {
   const filterBtn = h('button', { type: 'button', class: 'btn small ghost withicon', 'aria-expanded': 'false', onclick: () => { sheetOpen = !sheetOpen; draw(); } }, icon('filter', 14), h('span'));
   const line = h('div', { class: 'searchline' }, count, filterBtn);
   const picks = h('div', { class: 'chiprow picks' });
+  const without = h('p', { class: 'hint searchout' });
   const results = h('div', { class: 'results', tabindex: '-1' });
   const pick = (k, v) => { if (k === 'sort') st.sort = v; else if (v) st.f[k] = v; else delete st.f[k]; sync(); run(); };
   const option = (v, label) => h('option', { value: v, text: label });
@@ -3816,14 +3825,14 @@ function searchView(raw, kindArg, fArg) {
     const bar = !atStart && !!ans && (!st.q || any) && !only;   // the chips and the filter: once the words have found something
     const canFilter = bar && (!!ans.found || st.kind !== 'all');
     const onChip = chips.contains(document.activeElement) && document.activeElement.dataset.kind, onPick = picks.contains(document.activeElement);
-    // with words, a kind with nothing in it has no chip, and nothing found at all has none
-    const has = k => st.q ? (k === 'all' ? foundAll() : found(k)) > 0 : k === 'all' || k === st.kind || k in (ans.counts || {});
+    // with words, a kind with nothing in it has no chip, and nothing found at all has none. What a filter can't be asked of never has one
+    const has = k => st.q ? (k === 'all' ? foundAll() : found(k)) > 0 : k === 'all' || fits(k) && (k === st.kind || k in (ans.counts || {}));
     chips.replaceChildren(...(!bar ? [] : ['all', ...SEARCH_KINDS].filter(has).map(k =>
       h('button', { type: 'button', class: 'fchip', 'data-kind': k, 'aria-pressed': String(st.kind === k), onclick: () => { if (st.kind === k) return; st.kind = k; sync(); run(); } },
         t('search.k_' + k), st.q ? ' ' + (k === 'all' ? foundAll() : found(k)) : null))));
     if (onChip) (chips.querySelector(`[data-kind="${onChip}"]`) || chips.querySelector('[data-kind=all]') || sf.input).focus({ preventScroll: true });
     line.hidden = !bar; filterBtn.hidden = !canFilter; sheet.hidden = !(canFilter && sheetOpen);
-    const total = st.kind === 'all' ? foundAll() : found(st.kind), what = numberOf(st.kind, total);
+    const total = st.kind === 'all' ? foundAll() : found(st.kind), what = numberOf(st.q ? 'all' : st.kind, total);   // with words, "10 results" whichever chip's picked
     said.textContent = '';
     count.textContent = !bar || waiting || phase !== 'ready' ? '' : st.q ? t('search.for', { what, q: st.q }) : what;
     filterBtn.lastChild.textContent = filters() ? t('search.filter_n', { count: filters() }) : t('search.filter');
@@ -3831,6 +3840,7 @@ function searchView(raw, kindArg, fArg) {
     picks.replaceChildren(...(!canFilter ? [] : ['city', 'when', 'linked', 'sort'].filter(k => picked().includes(k)).map(k => { const name = pickName(k, k === 'sort' ? st.sort : st.f[k]);
       return h('button', { type: 'button', class: 'fchip pick', 'aria-label': t('search.take_filter_off', { name }), onclick: () => pick(k, '') }, h('span', { text: name }), icon('x', 12)); })));
     if (onPick) filterBtn.focus({ preventScroll: true });
+    without.textContent = canFilter && !waiting && phase === 'ready' ? leftOut() : ''; without.hidden = !without.textContent;
     drawCities(); fields.sort.value = st.sort; fields.when.value = st.f.when || ''; fields.linked.value = st.f.linked || '';
 
     const lookup = hand && hand.state === 'failed' ? h('div', { class: 'searchbox', role: 'alert' }, h('strong', { text: t('search.handle_failed', { handle: hand.email ? st.q : hand.q }) }), h('p', { i18n: 'search.handle_failed_body' }),
@@ -3841,11 +3851,12 @@ function searchView(raw, kindArg, fArg) {
     if (phase === 'failed') return results.replaceChildren(couldnt(() => { if (hand && hand.state === 'failed') lookUp(true); run(); }));
     if (st.q && !any) { if (!lookup) said.textContent = t(hand && hand.state === 'nobody' ? 'search.nobody' : 'search.none', { q: st.q }); else if (hand.state === 'limit') said.textContent = lookup.textContent; return results.replaceChildren(lookup || nothing()); }   // a handle that couldn't be looked up is never "nothing"
     const p = named(), kinds = st.kind === 'all' ? SEARCH_KINDS : [st.kind];
-    const rows = kinds.map(k => {
+    const rows = kinds.filter(fits).map(k => {
       const list = [...(k === 'people' && p ? [p] : []), ...(st.kind === 'all' ? (ans.results || {})[k] || [] : items)], shown = st.kind === 'all' ? list.slice(0, 3) : list;
       return shown.length ? h('section', {}, head(k, st.kind === 'all' && found(k) > shown.length ? seeAll(k, found(k)) : null), shown.map(row[k])) : null;
     }).filter(Boolean);
     said.textContent = !rows.length && lost() ? t('search.none_filtered') : only ? t('search.for', { what: numberOf('people', 1), q: st.q }) : count.textContent;
+    if (without.textContent) said.textContent += sentenceGap() + without.textContent;
     const left = st.kind !== 'all' && items.length < found(st.kind) - (st.kind === 'people' && p ? 1 : 0);
     results.replaceChildren(lookup, ...(rows.length ? rows : [empty()]),
       more === 'failed' ? couldnt(() => run('more')) : left ? h('button', { type: 'button', class: 'btn ghost block more', i18n: more ? 'common.loading' : 'common.show_more', disabled: !!more, onclick: () => run('more') }) : null);
@@ -3915,7 +3926,7 @@ function searchView(raw, kindArg, fArg) {
   const searchFor = q => { theirs = true; Object.assign(st, { kind: 'all', f: {}, sort: '' }); sf.set(q); remember(); typed(q, true); sf.input.focus({ preventScroll: true }); };
 
   const form = h('form', { role: 'search', onsubmit: e => { e.preventDefault(); theirs = true; remember(); typed(sf.input.value.trim(), true); } }, sf);
-  page(h('section', { class: 'card searchpage' }, h('h1', { i18n: 'search.heading' }), form, said, chips, line, picks, sheet, results));
+  page(h('section', { class: 'card searchpage' }, h('h1', { i18n: 'search.heading' }), form, said, chips, line, picks, without, sheet, results));
   // Whoever was signed in has gone: their words leave the address, and what they found leaves the screen. With nobody signed in
   // now the sign-in screen follows; for another member the page starts again as theirs.
   dropOpen = () => { if (!nav.live()) return; nav.address('#/search'); if (session) nav.run(() => searchView()); };
@@ -4867,13 +4878,30 @@ async function blockedView(from) {
     rows.length ? h('ul', { class: 'plain' }, rows.map(row)) : null));
 }
 
-// The line for a link that matched: which one it is, by its address. What was typed as its name, or a username, doesn't say
+// The site a link is on, when it's one of these
 const LINK_HOSTS = { 'instagram.com': 'Instagram', 'linkedin.com': 'LinkedIn', 't.me': 'Telegram', 'telegram.me': 'Telegram', 'wa.me': 'WhatsApp', 'facebook.com': 'Facebook', 'tiktok.com': 'TikTok',
   'youtube.com': 'YouTube', 'youtu.be': 'YouTube', 'soundcloud.com': 'SoundCloud', 'spotify.com': 'Spotify', 'bandcamp.com': 'Bandcamp', 'x.com': 'X', 'twitter.com': 'X' };
 function whichLink(text) {
-  if (!safeUrl(text)) return t('ct.why_link', { text });
   const host = hostOf(text).toLowerCase(), on = Object.keys(LINK_HOSTS).find(k => host === k || host.endsWith('.' + k));
-  return on ? t('ct.why_site', { name: LINK_HOSTS[on], text }) : t('ct.why_website', { text });
+  return on ? LINK_HOSTS[on] : null;
+}
+// An address as it's read: without https:// and www., whole, and broken after a / before anywhere else
+const readAddress = url => url.trim().replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/^([^/]+)\/$/, '$1').split(/(?<=\/)/).flatMap((part, i) => i ? [h('wbr', {}), part] : [part]);
+// The line for a link that matched. r.named: the link itself, when they typed the contact in (namedLinks). On somebody's card
+// what matched and isn't an address is their WhatsApp: the other ways have lines of their own.
+function linkWhy(r) {
+  const text = r.found_text, l = r.named, url = l ? l.url : text, name = l && (l.label || '').trim();
+  const shown = h('span', {}, safeUrl(url) ? readAddress(url) : url || text);
+  if (name) return withNode('ct.why_site', 'text', shown, { name });
+  if (!safeUrl(url)) return r.kind === 'not_on_app' ? t('ct.why_link', { text }) : t('ct.why_site', { name: t('channel.whatsapp'), text });
+  return whichLink(url) ? withNode('ct.why_site', 'text', shown, { name: whichLink(url) }) : withNode('ct.why_website', 'text', shown);
+}
+// The links behind such lines, for contacts you typed in: what matched is a link's name or its address, never both.
+// A read that fails leaves the lines with what matched alone.
+async function namedLinks(rows, still) {
+  const of = rows.filter(r => r.found_by === 'link' && r.found_text && r.kind === 'not_on_app' && !noLonger(r)); if (!of.length) return;
+  const { data } = await read(s => sb.from('offline_contacts').select('id,links').in('id', of.map(r => r.id)).abortSignal(s), { tries: 1, limitMs: 3000 }, still);   // one try: the list waits for it
+  for (const r of of) r.named = (((data || []).find(o => o.id === r.id) || {}).links || []).find(l => l && (l.label === r.found_text || l.url === r.found_text)) || null;
 }
 
 async function contactsView(kindArg) {
@@ -4895,7 +4923,7 @@ async function contactsView(kindArg) {
     if (!r.found_text || !Object.keys(FOUND).includes(r.found_by)) return null;
     const [col, says] = FOUND[r.found_by] || [];
     if (shows.includes(col) && (!says || String(says(r) || '').includes(r.found_text))) return null;
-    return h('span', { class: 'why', text: r.found_by === 'link' ? whichLink(r.found_text) : t('ct.why_' + r.found_by, { text: r.found_text }) });
+    return h('span', { class: 'why' }, r.found_by === 'link' ? linkWhy(r) : r.found_by === 'linkedin' && safeUrl(r.found_text) ? withNode('ct.why_linkedin', 'text', h('span', {}, readAddress(r.found_text))) : t('ct.why_' + r.found_by, { text: r.found_text }));
   };
   const nameCell = (r, shows) => h('span', { class: 'ct-name' }, marked(r),
     h('span', { class: 'ct-who' },
@@ -4962,7 +4990,9 @@ async function contactsView(kindArg) {
     fetch: async (s, still) => {
       const r = await read(x => sb.rpc('my_contacts_table', { p_kind: 'all', p_q: s.q || null, p_filters: { ...s.filters, choices: true }, p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset }).abortSignal(x),
         null, () => still() && mine());
-      return r.state === 'answered' && mine() ? r.data : null;
+      if (r.state !== 'answered' || !mine()) return null;
+      await namedLinks((r.data || {}).rows || [], () => still() && mine());
+      return mine() ? r.data : null;
     },
     loadPrefs: async () => (await read(s => sb.rpc('my_table_prefs', { p_table: 'contacts' }).abortSignal(s), null, mine)).data,
     savePrefs: p => { sb.rpc('set_table_prefs', { p_table: 'contacts', p_prefs: p }).then(() => {}, () => {}); },
@@ -6896,7 +6926,7 @@ async function passCardView(x) {
   const nav = here();
   const instead = (who, ...kids) => nav.instead(t('member.showing_card', { name: who }), ...kids);
   const given = decodeOr(x) || '', failed = () => instead(given, loadFailedCard(() => nav.run(() => passCardView(x))));
-  const got = await read(s => { const q = sb.from('profiles').select('id,handle,first_name,last_name,aka,city,roles,avatar_path'); return (isUuid(x) ? q.eq('id', x) : q.ilike('handle', exactly(x))).limit(1).abortSignal(s); });
+  const got = await read(s => { const q = sb.from('profiles').select('id,handle,first_name,last_name,aka,city,roles,company,avatar_path'); return (isUuid(x) ? q.eq('id', x) : q.ilike('handle', exactly(x))).limit(1).abortSignal(s); });
   if (got.state !== 'answered') return failed();
   const p = (got.data || [])[0];
   if (!p) {
@@ -6923,7 +6953,7 @@ async function passCardView(x) {
         h('div', { class: 'mycard-id' }, h('h1', { class: 'profname', text: fullName(p) }),
           p.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: p.aka }) }) : null,
           h('p', { class: 'handle', text: '@' + p.handle }),
-          p.roles ? h('p', { class: 'typed', text: p.roles }) : null)),
+          h('div', { class: 'cardlines' }, cardLines(p.roles, p.company, p.city)))),   // as on their own card, the personal one: it's the one passed on
       canvas,
       h('p', { class: 'scanline', text: t('member.pass_scan', { name, me: me.first_name || me.handle }) })),
     shareTools(url, fullName(p), canvas, p.handle + '-card.png', 'card.print', link, ['send'], 'pass'),
@@ -7836,11 +7866,11 @@ const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions
   rpc: askFirst(adminAwake, rpcTwice) };
 function rpcWithin(fn, args, signal) { return sb.rpc(fn, args).abortSignal(signal); }   // for db.js's read and sendSame, which end a slow try
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20270102212123'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20270103003608'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20270102212123'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20270103003608'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
-  areports: { load: () => import('./areports.js?v=20270102212123'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
+  areports: { load: () => import('./areports.js?v=20270103003608'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
     here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {

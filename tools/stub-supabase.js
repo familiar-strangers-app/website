@@ -665,7 +665,8 @@ const derived = {
     const born = r => { const d = (Array.isArray(S.rpc.my_contact_dates) ? S.rpc.my_contact_dates : []).find(k => k.id === r.id && k.birth_day), at = (prof[uid] || {}).locale || 'en';
       return r.kind === 'connected' && d ? new Intl.DateTimeFormat(at === 'en' ? 'en-GB' : at, { day: 'numeric', month: 'long' }).format(new Date(2024, d.birth_month - 1, d.birth_day)) : null; };
     const fieldsOf = r => { const pv = (r.kind === 'connected' && priv[r.id]) || {}, ch = pv.channels || {}, n = (T.contact_notes || []).find(k => k.owner === uid && k.contact === r.id) || {}, o = (T.offline_contacts || []).find(k => k.id === r.id) || {};
-      return [['handle', r.handle && '@' + r.handle], ['aka', r.aka], ['email', r.email], ['phone', r.phone], ['instagram', ch.instagram], ['telegram', ch.telegram], ['role', r.roles], ['business', r.business], ['city', r.city], ['birthday', born(r)],
+      const user = /[\p{L}@_]/u.test(ch.whatsapp || '') ? ch.whatsapp : null;   // WhatsApp holds a number or a username, which comes as a link
+      return [['handle', r.handle && '@' + r.handle], ['aka', r.aka], ['email', r.email], ['phone', user && r.phone === user ? null : r.phone], ['link', user], ['instagram', ch.instagram], ['telegram', ch.telegram], ['role', r.roles], ['business', r.business], ['city', r.city], ['birthday', born(r)],
         ...(o.links || []).flatMap(l => [['link', l.label], ['link', l.url]]),
         ['ext_id', n.ext_id || o.ext_id], ...r.lists.map(g => ['list', g.name]), ['met', n.how_met], ['note', n.note || o.notes]].filter(x => x[1]); };
     if (words.length) rows = rows.filter(r => words.every(w => fold(r.name).includes(w) || fieldsOf(r).some(x => fold(x[1]).includes(w)))).map(r => {

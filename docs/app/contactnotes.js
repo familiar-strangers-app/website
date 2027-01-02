@@ -7,13 +7,13 @@
 //   tagsRow(id, tags, may)        your tags for a member; may: you're connected, so you can change them
 //   typedIn(root)                 is a note or a tag being typed anywhere in root, and not saved?
 //   dropIn(root)                  root is going: nothing more is saved from it
-import { sb, h, icon, land, moreMenu, serverTime } from './lib.js?v=20270102212123';
-import { t } from './i18n.js?v=20270102212123';
-import { read, sendSame, sameMember } from './db.js?v=20270102212123';
-import { track } from './activity.js?v=20270102212123';
-import { dayMonth } from './pubhead.js?v=20270102212123';
-import { renderNote, noteEditor, noteLinks, throwAway } from './notes.js?v=20270102212123';
-import { oneBox } from './person.js?v=20270102212123';
+import { sb, h, icon, land, moreMenu, serverTime } from './lib.js?v=20270103003608';
+import { t } from './i18n.js?v=20270103003608';
+import { read, sendSame, sameMember } from './db.js?v=20270103003608';
+import { track } from './activity.js?v=20270103003608';
+import { dayMonth } from './pubhead.js?v=20270103003608';
+import { renderNote, noteEditor, noteLinks, throwAway } from './notes.js?v=20270103003608';
+import { oneBox } from './person.js?v=20270103003608';
 
 // ctx, from app.js: me() the signed-in member's id; flash(); pop(…) a pop-up about a person, dialogError(error) what it says when its save fails
 let ctx = null;
@@ -305,23 +305,27 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
 
 // The day a new note is about: a button that says it, and the date box it opens, today or earlier. now(): the day picked, or
 // null for today; set(day) picks one. ok() is false, and says why, while the box holds no such day.
+let daySeq = 0;
 const FIRST_DAY = '1900-01-01';   // a year typed with two digits, 26, is the year 26: refused, never kept
 function dayPicker(now, set) {
-  const words = h('strong', {}), input = h('input', { type: 'date', min: FIRST_DAY, 'aria-label': t('notes.day') }), says = h('p', { class: 'error', role: 'alert' });
+  const words = h('strong', {}), input = h('input', { type: 'date', min: FIRST_DAY, 'aria-label': t('notes.day') }), id = 'day-' + (++daySeq), says = h('p', { id, class: 'hint' });
+  input.setAttribute('aria-describedby', id);
+  // grey, "Today or earlier.", until the box holds no such day; then red, and read out again
+  const tell = key => { says.className = key ? 'error' : 'hint'; if (key) says.setAttribute('role', 'alert'); else says.removeAttribute('role'); says.replaceChildren(t(key || 'notes.day_late')); if (key) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid'); };
   const button = h('button', { type: 'button', class: 'link noteday', 'aria-expanded': 'false', onclick: () => box.hidden ? open() : shut() }, words);
   const box = h('div', { class: 'daybox', hidden: true }, input, says);
   const draw = () => { words.textContent = now() ? dayWords(now()) : t('notes.today', { date: dayWords(today()) }); };
   const early = () => !!input.value && input.value < FIRST_DAY, good = () => !!input.value && !early() && input.value <= today();
-  const ok = () => { says.textContent = good() ? '' : t(early() ? 'notes.day_early' : 'notes.day_late'); return box.hidden || good(); };
+  const ok = () => { tell(good() ? '' : early() ? 'notes.day_early' : 'notes.day_late'); return box.hidden || good(); };
   const open = () => {
     if (box.hidden) { input.max = today(); input.value = now() || today(); }
     box.hidden = false; button.setAttribute('aria-expanded', 'true'); input.focus();
   };
-  const shut = () => { box.hidden = true; says.textContent = ''; button.setAttribute('aria-expanded', 'false'); };
-  input.addEventListener('input', () => { if (good()) { set(input.value === today() ? null : input.value); says.textContent = ''; draw(); } });
+  const shut = () => { box.hidden = true; tell(''); button.setAttribute('aria-expanded', 'false'); };
+  input.addEventListener('input', () => { if (good()) { set(input.value === today() ? null : input.value); tell(''); draw(); } });
   input.addEventListener('change', ok);
   input.addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== 'Escape') return; e.preventDefault(); e.stopPropagation(); if (e.key === 'Escape' || ok()) { shut(); button.focus(); } });
-  draw();
+  draw(); tell('');
   return { button, box, ok, open };
 }
 

@@ -94,7 +94,7 @@ with sync_playwright() as p:
         txt = text(pg)
         check(W, 'Work emails Add one for each work address. Each gets its own card. ' in txt, f'page: the heading and its line: {txt[:300]!r}')
         check(W, row(pg, 'tim@old.com').inner_text().split('\n')[-3:] == ['tim@old.com', 'Old Label · Head of sync', 'Edit'], f"page: the row: {row(pg, 'tim@old.com').inner_text()!r}")
-        check(W, 'tim@waiting.com Old Label · Booker Waiting for you to confirm It’s waiting to be confirmed. It gets its own card once it is. Send it again Undo + Add a work email' in txt, f'page: the waiting one: {txt!r}')
+        check(W, 'tim@waiting.com Old Label · Booker Waiting for you to confirm It’s waiting to be confirmed. Open the link we emailed on a device where you’re signed in. It gets its own card once it is. Send it again Undo + Add a work email' in txt, f'page: the waiting one: {txt!r}')
         check(W, pg.locator('.workitem:not(.editsec) button').count() == 0, 'page: a waiting address can be edited')
         shot(pg, W, 'wait')
         pg.locator('.workwait button', has_text='Send it again').click(); pg.wait_for_timeout(400)
@@ -243,7 +243,7 @@ with sync_playwright() as p:
         ctx, pg, dialogs = open_ctx(W, dict(mock(), tables=left)); go(pg); edit(pg, 'tim@old.com')
         pg.evaluate("window.__MOCK.tables.work_email_requests.forEach(r => { r.replaces = null; })")
         pg.locator('button', has_text='Remove this email').click(); pg.locator('dialog[open] .danger').click(); pg.wait_for_timeout(700)
-        check(W, waiting + 'It’s waiting to be confirmed. It gets its own card once it is.' in text(pg), f'its old one removed: {text(pg)!r}')
+        check(W, waiting + 'It’s waiting to be confirmed. Open the link we emailed on a device where you’re signed in. It gets its own card once it is.' in text(pg), f'its old one removed: {text(pg)!r}')
         ctx.close()
 
         # 4. Removing: asked once, by name, the safe button first and only the last one red

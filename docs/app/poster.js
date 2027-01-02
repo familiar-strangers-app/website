@@ -4,12 +4,12 @@
 // With no poster: our template. Pink or black for our own events (businesses with is_house);
 // other hosts pick a background, a highlight and whether their logo shows. Text turns black or white to stay readable.
 // Designs: canvas "Profile and card redesign", boards ImgSide, ImgBand, ImgTall, PosterPink, PosterBlack, PosterHostBW, PosterHostColour.
-import { h, loadQR } from './lib.js?v=20270102212123';
-import { t, locale } from './i18n.js?v=20270102212123';
-import { mediaUrl } from './media.js?v=20270102212123';
+import { h, loadQR } from './lib.js?v=20270103003608';
+import { t, locale } from './i18n.js?v=20270103003608';
+import { mediaUrl } from './media.js?v=20270103003608';
 
 export const PINK = '#f9a8d4';
-const INK = '#111111', WHITE = '#ffffff';
+const INK = '#111111', WHITE = '#ffffff', FACE = '#f3f3f3';   // FACE: behind the letters of a logo there isn't, as on the page
 const HEX = /^#[0-9a-f]{6}$/i;
 const NAMED = { black: INK, white: WHITE, pink: PINK };
 const MONO = '"IBM Plex Mono", "Hiragino Sans", "Noto Sans JP", monospace', RUBIK = 'Rubik, "Hiragino Sans", "Noto Sans JP", sans-serif';
@@ -132,8 +132,8 @@ async function drawTemplate(info, { width = 540, scale = 2, images = true } = {}
   } else {
     // their logo top left (or none), "<host> presents" top right
     if (L.logo && host) {
-      box(x, P, T, 78, 78, WHITE, 3);
       const img = images && host.logo_path ? await loadImg(mediaUrl(host.logo_path)) : null;
+      box(x, P, T, 78, 78, img ? WHITE : FACE, 3);
       if (img) contain(x, img, P + 8, T + 8, 62, 62);
       else { x.fillStyle = INK; x.font = `900 22px ${RUBIK}`; x.textAlign = 'center'; x.textBaseline = 'middle';
         x.fillText(hostName.split(/\s+/).slice(0, 2).map(w => [...w][0] || '').join('').toUpperCase(), P + 39, T + 40); x.textAlign = 'left'; x.textBaseline = 'top'; }

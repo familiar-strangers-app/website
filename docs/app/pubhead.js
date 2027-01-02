@@ -1,7 +1,7 @@
 // What the five pages that open without the app share (card, event, business, email, claim): the header with the logo and
 // the language menu, two small icons, a sentence with a link or a name inside it, and short dates and times.
-import { h } from './lib.js?v=20270102212123';
-import { t, LOCALES, locale } from './i18n.js?v=20270102212123';
+import { h } from './lib.js?v=20270103003608';
+import { t, LOCALES, locale } from './i18n.js?v=20270103003608';
 
 // onLang(code): the page loads that language and draws itself again
 export function pubHeader(onLang) {
@@ -38,6 +38,14 @@ export function shortDay(iso, tz) {
   const p = bits(iso, tz, o);
   return `${p.weekday} ${p.day} ${p.month}`;
 }
+// "Sat 18 Mar 2028", for a day that isn't this year
+export function longDay(iso, tz) {
+  const o = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
+  if (locale() !== 'en') return fmt(iso, tz, o).format(new Date(iso));
+  const p = bits(iso, tz, o);
+  return `${p.weekday} ${p.day} ${p.month} ${p.year}`;
+}
+export const yearOf = (iso, tz) => bits(iso, tz, { year: 'numeric', calendar: 'gregory' }).year;
 const clock = (iso, tz) => { const p = bits(iso, tz, { hour: 'numeric', minute: '2-digit', hour12: true });
   return { time: p.hour + (p.minute === '00' ? '' : ':' + p.minute), half: p.dayPeriod.toLowerCase() }; };
 export function shortTime(iso, tz) {

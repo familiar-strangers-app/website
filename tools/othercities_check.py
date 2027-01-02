@@ -206,6 +206,7 @@ with sync_playwright() as p:
 
         # 8b. the main city and the others are never the same: it isn't found for the others, and one of them that becomes the main one leaves them
         ctx, pg = start(city_id='city-Auckland'); find(pg, 'auck'); check(rows(pg) == [] and EN['cities.nothing'] not in note(pg) and 'Auckland' in note(pg) and EN['cities.main_label'] in note(pg), 'the main city isn’t offered, and why', [rows(pg), note(pg)]); shot(pg, 'Cityfind-ismain')
+        why = pg.locator('.othercity .citynote:visible'); check(why.evaluate('e => getComputedStyle(e).backgroundColor') == 'rgb(238, 238, 238)' and not why.locator('button, a, [role=option]').count(), 'it’s grey, and can’t be picked', why.evaluate('e => e.outerHTML'))
         check(find(pg, 'new zealand') == ['Wellington | New Zealand'], 'nor by its country', rows(pg)); ctx.close()
         ctx, pg = start('profile/cities', others=('city-Tokyo', 'city-Lima'), city_id='city-Auckland'); pg.locator('.maincity button').first.click(); pg.locator('.maincity .cityopt', has_text='Lima').click(); pg.wait_for_timeout(500)
         check(tags(pg) == ['Tokyo, Japan'] and stored(pg) == ['city-Tokyo'] and 'Lima, Peru' in text(pg.locator('.maincity')) and flashes(pg) == 1, 'made the main one: off the others', [tags(pg), stored(pg), flashes(pg)])
@@ -233,6 +234,7 @@ with sync_playwright() as p:
             for what, js in [('fails', "window.__rpcFailIf = n => /other_cit/.test(n);"), ('never answers', "window.__rpcHang = { my_other_cities: true, other_city_remove: true };")]:
                 ctx, pg = start(path, before=js, wait=2400); main = pg.locator('#cities' if path == 'profile' else '.maincity')
                 check('Auckland, New Zealand' in text(main) and pg.locator('.cityfail').count() == 1 and text(pg.locator('.cityfail')) == EN['cities.others_failed'] + ' ' + EN['common.try_again'] and not add(pg).count() and not tags(pg), f'{path}: the list {what}, which isn’t the same as none', text(main))
+                if path == 'profile': check(pg.locator('.cityfail button').evaluate('e => getComputedStyle(e).backgroundColor') == 'rgb(255, 255, 255)', 'its Try again is plain')
                 if what == 'fails': shot(pg, path.replace('/', '-') + '-others-failed')
                 if path != 'profile': pg.locator('.maincity button').click(); pg.locator('.maincity .cityopt', has_text='Wellington').click(); pg.wait_for_timeout(300); check('Wellington, New Zealand' in text(main), 'the main city can still be changed', text(main)); pg.wait_for_timeout(2400); check(not said(pg) and pg.locator('.cityfail').count() == 1, 'and nothing more is said of the others', said(pg))
                 pg.evaluate('window.__rpcFailIf = null; window.__rpcHang = null'); pg.locator('.cityfail button').click(); pg.wait_for_timeout(400); check(tags(pg) == ['Tokyo, Japan'] and not pg.locator('.cityfail').count() and add(pg).count() == 1, f'{path}: Try again', tags(pg)); ctx.close()
