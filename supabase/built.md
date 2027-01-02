@@ -12,7 +12,7 @@ The technical detail of what's built, moved out of `CLAUDE.md`. What to build ne
 - **Before a few hundred members:**
   - Cap or group the network web.
   - Send reminder emails in batches.
-- **Round 2, in this order** (design canvas "Profile and card redesign"; rules in the vault at `App/Usage tracking and in-app support plan.md`):
+- **Round 2, in this order** (design canvas "Profile and card redesign"; rules in the vault at `App/Archive/plans/Usage tracking and in-app support plan.md`, a finished plan):
   1. Per-card codes, the Settings page (including delete account) and share tags. The database side is live (`20261204010653_card_codes_and_shares.sql`, `20261204011453_account_settings.sql`, edge function `account-delete`, pg_cron `account-delete-due`). Pushed as `7c96e11`.
   2. Show a contact's card (pass-on), connections in common, and the public business page `/app/business.html?h=` (`business.js`). Database side live (`20261204014614_pass_on_common_business.sql`, `20261204014547_link_health_hidden.sql`); pushed as `7c96e11`.
   3. The activity log (`activity.js`, `track()`; migration `20261204020039_activity_log.sql`: `visits`, `activity`, `activity_monthly`, `log_activity`, pg_cron `activity-rollup`). Pushed as `7c96e11`. Never log which member a page is about, or search text.
