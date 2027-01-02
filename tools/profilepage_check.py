@@ -82,8 +82,9 @@ with sync_playwright() as p:
               for (const m of s.matchAll(/\\S+/g)) { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); if (new Set([...r.getClientRects()].map(x => Math.round(x.top))).size > 1) bad.push(m[0]); } return bad; })"""
             if lang != 'ja':
                 check(W, pg.evaluate(SPLIT) == [], f'{lang}: a heading broken inside a word', pg.evaluate(SPLIT))
-                pg.evaluate("document.querySelector('#birthday-h').textContent = 'Donaudampfschifffahrtsgesellschaft'"); under = pg.evaluate("() => { const h = document.querySelector('#birthday-h').getBoundingClientRect(), b = document.querySelector('#birthday-edit').getBoundingClientRect(); return b.top >= h.bottom - 1; }")
+                real = pg.evaluate("document.querySelector('#birthday-h').textContent"); pg.evaluate("document.querySelector('#birthday-h').textContent = 'Donaudampfschifffahrtsgesellschaft'"); under = pg.evaluate("() => { const h = document.querySelector('#birthday-h').getBoundingClientRect(), b = document.querySelector('#birthday-edit').getBoundingClientRect(); return b.top >= h.bottom - 1; }")
                 if wide: check(W, under and pg.evaluate(SPLIT) == [], f'{lang}: a heading with no room: the button is not under it', [under, pg.evaluate(SPLIT)])
+                pg.evaluate("w => { document.querySelector('#birthday-h').textContent = w; }", real)
             shot(pg, W, f'waiting-{lang}'); edit(pg, 'ways')
             t2 = pg.evaluate(TAG, '.editp .waittag'); check(W, t2 == tag, f'{lang}: the waiting tag in open ways', t2)
             shot(pg, W, f'ways-{lang}'); row(pg, '18px' if wide else '28px', f'{lang}: ways')

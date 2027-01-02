@@ -1638,6 +1638,7 @@ dialog.setdlg.persondlg.birthask .saybox p{margin:2px 0 0}
 .scancard .handle{margin:0}
 .cardhead .hint{font-size:var(--text-small)}
 :is(.cardhead,.cardlines) :is(.cardrole,.cardbiz,p.cardcity){margin-top:6px}
+.cardlines{overflow-wrap:anywhere}
 .cardcity{color:var(--muted)}
 @media (max-width:599px){.cardbiz .dot{display:none}.cardcity{font-size:var(--text-small)}.cardbiz .cardcity{display:block;margin-top:6px}}
 .scancard .cardrule{border:0;border-top:var(--line) solid var(--ink);margin:20px 0 0}

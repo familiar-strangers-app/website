@@ -61,7 +61,7 @@ SCREENS = {
                   'Slow Lantern: new single out Friday', '28 Dec', 'Claim it and you’ll see who’s into it, choose who gets your next one, and send them yourself.', 'Sign in to claim',
                   'Create your profile', 'This isn’t us', 'The link in our email works for 30 days. Questions? support@familiarstrangers.org']),
     'Shared': (f'card.html?h=timbern&k={TOK}', {'open_card': CARD, 'public_card': CARD},
-               ['Tim Bern', '@timbern', 'Booker · Auckland', 'Works with', 'Box Brats', 'tim@example.com', 'Sign in to connect', 'Join Familiar Strangers', 'Save to my phone', 'Sign in or join, and you’ll come back to Tim’s card.']),
+               ['Tim Bern', '@timbern', 'Booker', 'Auckland', 'Works with', 'Box Brats', 'tim@example.com', 'Sign in to connect', 'Join Familiar Strangers', 'Save to my phone', 'Sign in or join, and you’ll come back to Tim’s card.']),
 }
 # Waiting for a later ticket, so on none of these pages yet
 HELD = ('RSVPs have closed', 'tell them why', 'Latest wire', 'Stop invites from', 'Connect with', 'into it ·', 'people are into it')
