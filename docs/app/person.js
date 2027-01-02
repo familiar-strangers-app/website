@@ -4,14 +4,14 @@
 // Each part reads for itself. One that fails never looks like "none": one box says so, with Try again, under its heading
 // however many under it failed, or under the tabs when nothing could be read. A part with nothing to show isn't there, and
 // neither is the heading over parts with nothing to show.
-import { h, icon, ICONS, fullName, isFormer, channelLink, CHANNELS, noSuchFn, safeUrl, land, field } from './lib.js?v=20270102170754';
-import { t, locale } from './i18n.js?v=20270102170754';
-import { read, sendSame, sameMember } from './db.js?v=20270102170754';
-import { track } from './activity.js?v=20270102170754';
-import { avatar } from './media.js?v=20270102170754';
-import { dayMonth, withNode } from './pubhead.js?v=20270102170754';
-import { badged, detail, startedBy } from './scan.js?v=20270102170754';
-import { roleOf, midLine } from './roles.js?v=20270102170754';
+import { h, icon, ICONS, fullName, isFormer, channelLink, CHANNELS, noSuchFn, safeUrl, land, field } from './lib.js?v=20270102182902';
+import { t, locale } from './i18n.js?v=20270102182902';
+import { read, sendSame, sameMember } from './db.js?v=20270102182902';
+import { track } from './activity.js?v=20270102182902';
+import { avatar } from './media.js?v=20270102182902';
+import { dayMonth, withNode } from './pubhead.js?v=20270102182902';
+import { badged, detail, startedBy } from './scan.js?v=20270102182902';
+import { roleOf, midLine } from './roles.js?v=20270102182902';
 
 // ctx, from app.js: sb(); me() the signed-in member's id; flash(); pop(…) a pop-up about a person, dialogError(error) what it says
 // when its save fails; birthday(day, month) in words; titleOf(event); card(id) one of the member's own work emails, as { name };
