@@ -2,7 +2,7 @@
 
 Tim runs Familiar Strangers. This repo is the website (familiarstrangers.org, served by GitHub Pages from `docs/`) and the invite-only members app at `/app/`. The database is the Supabase project `wbxeqxogzdcguwahoqnp`.
 
-**Read `supabase/MIGRATIONS.md` before writing, testing or applying any migration or edge function,** and before writing a brief for one, or for a ticket that calls an outside service. The story behind a rule (which pull request, what it cost) is in its last section, "Why each rule is there", never here.
+**Read `supabase/MIGRATIONS.md` before writing, testing or applying any migration or edge function,** and before writing a brief for one, or for a ticket that calls an outside service. A rule's story (which pull request, what it cost) goes in `supabase/RULE_STORIES.md`, never here: history, not reading for a build.
 
 ## What the app is for
 Tracking how relationships start, grow and end. So by default, anything that brings people together records who brought whom in, how, through what (card code, share, event, invite, group, board) and when, without being asked. That covers sign-ups, connections, invites, groups, boards and anything new. A chain that wasn't recorded at the time can't be rebuilt later. Members never edit these records. (Tim, 5 Dec 2026.)
