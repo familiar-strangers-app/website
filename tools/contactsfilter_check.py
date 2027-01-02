@@ -168,7 +168,7 @@ with sync_playwright() as p:
     check('a list and an event', names(pg) == ['Ted Bern'] and asked(pg) == {'list': [L2], 'attended': [EV], 'choices': True}, asked(pg))
     check('fits the screen (filter)', nowide(pg))
     # the page opened again: what was picked is still there; an address with a kind is that kind alone
-    pg.evaluate("location.hash='#/contacts/lists'"); pg.wait_for_selector('.card.lists'); pg.evaluate("location.hash='#/contacts'"); pg.wait_for_selector('.contacts7c'); pg.wait_for_timeout(700)
+    pg.evaluate("location.hash='#/contacts/lists'"); pg.wait_for_selector('.mylists .listrows, .mylists .ct-nobody'); pg.evaluate("location.hash='#/contacts'"); pg.wait_for_selector('.contacts7c'); pg.wait_for_timeout(700)
     check('back on the page, the picks are kept', texts(pg, '.pick')[0] == 'Venues and bookers' and names(pg) == ['Ted Bern'], texts(pg, '.pick'))
     pg.evaluate("location.hash='#/contacts/not_on_app'"); pg.wait_for_timeout(1200)
     check('an address with a kind is that kind alone', names(pg) == ['Ben Ortiz'] and texts(pg, '.pick') == ['Not on the app'], [names(pg), texts(pg, '.pick')])
@@ -205,7 +205,7 @@ with sync_playwright() as p:
     if SHEET: pg.keyboard.press('Escape')
     typed(pg, 'venues')
     check('what’s picked is set aside while something’s typed', last()['p_filters'] == {'choices': True} and names(pg) == ['Ben Ortiz', 'Ted Bern'] and not pg.locator('.dt-picks').is_visible() and pg.locator('dialog.pickbox[open]').count() == 0 and focus(pg) == 'dt-search', [last(), names(pg), focus(pg)])
-    pg.evaluate("location.hash='#/contacts/lists'"); pg.wait_for_selector('.card.lists'); pg.evaluate("location.hash='#/contacts'"); pg.wait_for_selector('.contacts7c'); pg.wait_for_timeout(900)
+    pg.evaluate("location.hash='#/contacts/lists'"); pg.wait_for_selector('.mylists .listrows, .mylists .ct-nobody'); pg.evaluate("location.hash='#/contacts'"); pg.wait_for_selector('.contacts7c'); pg.wait_for_timeout(900)
     check('back on the page, the words are kept', pg.input_value('.dt-search') == 'venues' and pg.locator('.dt-found').is_visible() and not chips() and not pg.locator('.waitbox').is_visible())
     pg.locator('.dt-found .btn').click(); pg.wait_for_timeout(600)
     check('and is back after Clear', texts(pg, '.pick') == ['Connected', 'Auckland'] and names(pg) == ['Ana Ruiz', 'Ted Bern'] and texts(pg, '.dt-picks')[0].endswith('2 of 7'), [texts(pg, '.dt-picks'), names(pg)])

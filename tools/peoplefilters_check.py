@@ -129,8 +129,10 @@ with sync_playwright() as p:
         check('each row shows its lists', pills.count() == 2, pills.count())
     ctx.close()
 
-    # 4. Lists: Last invited
-    ctx, pg = open_page(b, mock(), '#/contacts/lists')
+    # 4. A business's lists: Last invited (your own lists say when they last changed: mylists_check.py)
+    m = mock()
+    for x in m['tables']['lists']: x.update(owner=None, business_id=BIZ)
+    ctx, pg = open_page(b, m, '#/contacts/lists/of/' + BIZ)
     rows = rowtext(pg)
     check('lists A to Z', [r.split(' ')[0] for r in rows] == ['Anna', 'Northside', 'Showcase'], rows)
     NOV20, DEC3 = r'(Nov 20, 2026|20 Nov 2026)', r'(Dec 3, 2026|3 Dec 2026)'

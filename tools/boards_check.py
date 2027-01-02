@@ -266,16 +266,16 @@ with sync_playwright() as p:
         return m
     c, pg = ctx_for(with_list(mock()))
     pg.goto(url + 'contacts/list/' + G1); pg.wait_for_timeout(1400)
-    pg.locator('.dt[data-table="list"] [data-id="u2"] input.dt-tick').check(); pg.wait_for_timeout(200)
-    pg.locator('.dt-bar [data-bulk="board"]').click(); pg.wait_for_timeout(300)
+    pg.locator('.g-board').click(); pg.wait_for_timeout(300)
+    check('everyone on the list starts ticked', pg.locator('.dt[data-table="list"] [data-id="u2"] input.dt-tick').is_checked())
+    pg.locator('.g-go').click(); pg.wait_for_timeout(300)
     pg.locator('dialog.appdialog button', has_text='Send invites').click(); pg.wait_for_timeout(800)
     inv = rpcs(pg, 'board_invite_people')
     check('invite the whole list to a board, through the list', inv and inv[0]['p_board'] == BD and inv[0]['p_ids'] is None and inv[0]['p_list'] == G1, inv)
     c.close()
     c, pg = ctx_for(with_list(mock(mod=False)))
     pg.goto(url + 'contacts/list/' + G1); pg.wait_for_timeout(1400)
-    pg.locator('.dt[data-table="list"] [data-id="u2"] input.dt-tick').check(); pg.wait_for_timeout(200)
-    check('no board invite for non-moderators', pg.locator('.dt-bar [data-bulk="board"]').count() == 0 and pg.locator('.dt-bar [data-bulk="takeout"]').count() == 1)
+    check('no board invite for non-moderators', pg.locator('.g-board').count() == 0 and pg.locator('.g-out').count() == 1)
     c.close()
 
     # 9. Tim's additions: tags and privacy, pins, bells, favourites, replies to replies, person bell, library, folded notes

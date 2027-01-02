@@ -9,8 +9,8 @@
 // Sorting, filtering, search and paging happen on the server: `fetch` gets { status, q, filters, sort, dir, limit, offset }
 // (and still(), false once a later pick has asked again) and returns { counts, total, rows }. Everything is drawn with h(),
 // so nothing from the database is put on the page as HTML.
-import { h, icon } from './lib.js?v=20270102182902';
-import { t } from './i18n.js?v=20270102182902';
+import { h, icon } from './lib.js?v=20270102212123';
+import { t } from './i18n.js?v=20270102212123';
 
 const memory = {};    // per table id and member: status, search, filters, sort, dir (kept while the app is open)
 const PHONE = '(max-width: 700px)';
@@ -38,9 +38,13 @@ function savedPrefs(key, cols) {
 //   run answers 'cancel' when nothing was done: the selection is kept; change the array later, then call
 //   table.bulkChanged()),
 //   empty: status => text, failed: retry => node, onData: data => {}, loadPrefs: async () => prefs, savePrefs: prefs => {}, reorder: true, resize: true,
+//   memory: what its search and sort are kept under while the app is open, if not the id. top: the search stands first, on its own line.
+//   ticks: () => { picked: Map of id to row, can: row => bool, changed: () => {} } or null, for a screen that keeps the ticks itself (then no
+//   bar, and a search leaves them alone; call table.redraw() when it turns on or off). phoneSort: false leaves out a phone's Sort by.
+//   showing: (shown, total) => text or null, in place of "5 of 9"
 //   tools: node (shown on the right of the row with search), colsLabel: the columns button's words, colsNote: a line at the menu's foot, and its choices are switches }
 export function dataTable(o) {
-  const mine = o.id + ' ' + (o.user || '');   // what one member picked or searched for isn't there for the next
+  const mine = (o.memory || o.id) + ' ' + (o.user || '');   // what one member picked or searched for isn't there for the next
   const st = memory[mine] = memory[mine] || { status: o.statuses ? o.statuses[0].key : null, q: '', filters: {}, sort: (o.sort || {}).key || null, dir: (o.sort || {}).dir || 'desc' };
   if (o.status) st.status = o.status;
   if (o.startFilters) st.filters = o.startFilters(st.filters, st);
@@ -123,7 +127,7 @@ export function dataTable(o) {
       }
       return item;
     });
-    const reset = o.reorder || o.resize ? h('button', { type: 'button', class: o.colsNote ? 'btn small ghost dt-reset' : 'link dt-reset', i18n: 'table.reset', onclick: () => {
+    const reset = o.reorder || o.resize || o.colsNote ? h('button', { type: 'button', class: o.colsNote ? 'btn small ghost dt-reset' : 'link dt-reset', i18n: 'table.reset', onclick: () => {
       const d = defaultPrefs(o.columns); hidden = new Set(d.hidden); order = []; widths = {}; savePrefs(); draw(); } }) : null;
     colsMenu.replaceChildren(...items, o.colsNote ? h('div', { class: 'dt-colsend' }, h('span', { class: 'hint', text: o.colsNote }), reset) : reset);
   }
@@ -164,14 +168,16 @@ export function dataTable(o) {
   const idOf = r => o.rowId ? o.rowId(r) : r.id;
   const visible = () => ordered().filter(c => c.always || !hidden.has(c.key));
   const bulkFor = r => (o.bulk || []).some(b => !b.applies || b.applies(r));
+  // The tick boxes there are now, if any: the screen's own, or the bar's
+  const ticks = () => o.ticks ? o.ticks() : o.bulk && o.bulk.length ? { picked, can: bulkFor, changed: () => { drawBar(); markRows(); } } : null;
 
   function tick(r) {
-    if (!o.bulk || !o.bulk.length) return null;
-    const id = idOf(r);
-    if (!bulkFor(r)) return h('span', { class: 'dt-tick none' });
-    return h('input', { type: 'checkbox', class: 'dt-tick', checked: picked.has(id), 'aria-label': t('table.select_row', { name: o.rowName ? o.rowName(r) : id }),
+    const k = ticks(), id = idOf(r);
+    if (!k) return null;
+    if (!k.can(r)) return h('span', { class: 'dt-tick none' });
+    return h('input', { type: 'checkbox', class: 'dt-tick', checked: k.picked.has(id), 'aria-label': t('table.select_row', { name: o.rowName ? o.rowName(r) : id }),
       onclick: e => e.stopPropagation(),
-      onchange: e => { if (e.target.checked) picked.set(id, r); else picked.delete(id); drawBar(); markRows(); } });
+      onchange: e => { if (e.target.checked) k.picked.set(id, r); else k.picked.delete(id); k.changed(); const a = body.querySelector('.dt-all'); if (a && o.ticks) a.checked = rows.filter(k.can).every(x => k.picked.has(idOf(x))); } });
   }
   // Nobody stays ticked once the list is no longer the one they were ticked in
   function untick() { if (!picked.size) return; picked.clear(); body.querySelectorAll('.dt-tick').forEach(x => { x.checked = false; }); drawBar(); markRows(); }
@@ -207,22 +213,22 @@ export function dataTable(o) {
 
   function drawTable() {
     const cols = visible(), shows = cols.map(c => c.key);
-    const selectable = rows.filter(bulkFor);
-    const all = selectable.length > 0 && selectable.every(r => picked.has(idOf(r)));
+    const k = ticks(), selectable = k ? rows.filter(k.can) : [];
+    const all = selectable.length > 0 && selectable.every(r => k.picked.has(idOf(r)));
     const head = h('tr', {},
-      o.bulk && o.bulk.length ? h('th', { class: 'dt-tickcol', scope: 'col' }, selectable.length ? h('input', { type: 'checkbox', class: 'dt-tick dt-all', checked: all, 'aria-label': t('table.select_all'),
-        onchange: e => { selectable.forEach(r => { if (e.target.checked) picked.set(idOf(r), r); else picked.delete(idOf(r)); }); draw(); } }) : null) : null,
+      k ? h('th', { class: 'dt-tickcol', scope: 'col' }, selectable.length ? h('input', { type: 'checkbox', class: 'dt-tick dt-all', checked: all, 'aria-label': t('table.select_all'),
+        onchange: e => { selectable.forEach(r => { if (e.target.checked) k.picked.set(idOf(r), r); else k.picked.delete(idOf(r)); }); k.changed(); draw(); } }) : null) : null,
       cols.map(sortHead), o.actions ? h('th', { scope: 'col', class: 'dt-actcol' }, h('span', { class: 'sr', i18n: 'table.actions' })) : null);
     const tr = r => h('tr', { 'data-id': idOf(r), class: (picked.has(idOf(r)) ? 'picked ' : '') + (openId === idOf(r) ? 'open' : ''),
       onclick: e => { if (o.panel && !e.target.closest('a,button,input,select,label')) openPanel(r); } },
-      o.bulk && o.bulk.length ? h('td', { class: 'dt-tickcol' }, tick(r)) : null,
+      k ? h('td', { class: 'dt-tickcol' }, tick(r)) : null,
       cols.map((c, i) => h('td', { class: 'dt-c-' + c.key }, i === 0 && o.panel ? h('button', { type: 'button', class: 'dt-open', onclick: () => openPanel(r) }, c.cell(r, shows)) : c.cell(r, shows))),
       o.actions ? h('td', { class: 'dt-actcol' }, rowActions(r)) : null);
     return h('div', { class: 'tablewrap dt-wrap' }, h('table', { class: 'dt-table' }, h('thead', {}, head), h('tbody', {}, rows.map(tr))));
   }
 
   function drawPhone() {
-    const sortable = o.columns.filter(c => c.sort);
+    const sortable = o.phoneSort === false ? [] : o.columns.filter(c => c.sort);
     const sel = sortable.length ? h('label', { class: 'dt-phonesort' }, h('span', { class: 'hint', i18n: 'table.sort_by' }),
       h('select', { onchange: e => { const [k, d] = e.target.value.split(':'); st.sort = k; st.dir = d; load(true); } },
         sortable.flatMap(c => ['asc', 'desc'].map(d => h('option', { value: c.sort + ':' + d, selected: st.sort === c.sort && st.dir === d,
@@ -273,7 +279,8 @@ export function dataTable(o) {
     else if (!rows.length && seen && o.noneFound) body.replaceChildren(o.noneFound(seen, clearSearch));
     else if (!rows.length) body.replaceChildren(h('p', { class: 'typed dt-empty', text: o.empty ? o.empty(st) : t('table.empty') }));
     else body.replaceChildren(...[].concat(mq.matches ? drawPhone() : drawTable()));
-    more.replaceChildren(rows.length && !(o.picker && rows.length >= total) ? h('span', { class: 'hint', text: t('table.showing', { shown: rows.length, total }) }) : '',
+    const showing = !rows.length ? null : o.showing ? o.showing(rows.length, total) : o.picker && rows.length >= total ? null : t('table.showing', { shown: rows.length, total });
+    more.replaceChildren(showing ? h('span', { class: 'hint', text: showing }) : '',
       rows.length < total ? [' ', h('button', { type: 'button', class: 'btn small ghost', i18n: 'table.more', onclick: () => load(false, true) })] : null);
   }
 
@@ -321,12 +328,13 @@ export function dataTable(o) {
     chips.append(...o.picker.row);
   }
   // with a picker the search comes first, over the chips
-  root.append(...(o.picker ? [find, chips, picks, line] : [chips]).filter(Boolean),
-    h('div', { class: 'dt-tools' }, o.picker ? null : find,
+  root.append(...(o.picker ? [find, chips, picks, line] : o.top ? [find] : [chips]).filter(Boolean),
+    h('div', { class: 'dt-tools' }, o.picker || o.top ? null : find,
       o.tools || null, h('span', { class: 'dt-menuwrap' }, colsBtn, colsMenu)),
     bar, body, more, panel, o.picker ? o.picker.box : '');
   root.reload = () => load(false);
   root.bulkChanged = redrawBar;
+  root.redraw = draw;
   root.state = st;
   load(true);
   return root;
