@@ -343,6 +343,17 @@ with sync_playwright() as p:
             c, pg = start({'search_v2': WINE}, '#/search/' + h_); check(f'the address {h_} opens', len(rows(pg)) >= 2 and asks(pg)[-1]['p_filters'] == {}, (text(pg), asks(pg))); c.close()
         c, pg = start({'search_v2': answer(counts={'notes': 2}, total=2, notes=WINE['results']['notes'])}, '#/search//notes')
         check('a kind with no words lists it all', asks(pg)[-1]['q'] == '' and asks(pg)[-1]['p_kind'] == 'notes' and len(rows(pg)) == 2 and line(pg) == '2 notes' and chips(pg)[:3] == ['All', 'People', 'Notes'], (chips(pg), line(pg))); shot(pg, 'browse'); c.close()
+        # a filter stays as the words are cleared: what it can't be asked of has no chip then either, and the line still says so
+        c, pg = start({'search_v2': NIGHT}, '#/search/night/events/' + f); type_(pg, '')
+        check('the words cleared, a city still on: no chip for what’s left out, and the line', asks(pg)[-1]['q'] == '' and chips(pg) == ['All', 'People', 'Businesses', 'Events'] and pg.locator('.searchout').inner_text() == CITY and heads(pg) == ['Events'], (chips(pg), heads(pg), text(pg))); shot(pg, 'browse-city')
+        pg.get_by_role('button', name='Take off Auckland').click(); pg.wait_for_timeout(300)
+        check('the city off: their chips are back, and the line goes', chips(pg)[:7] == ['All', 'People', 'Notes', 'Businesses', 'Events', 'Wires', 'Boards'] and not pg.locator('.searchout').is_visible(), chips(pg)); c.close()
+        # in Spanish and Japanese: one kind left out, and three
+        for lang, one, three, other in (('es-419', 'No aparecen porque no tienen ciudad: notas.', 'No aparecen porque no tienen ciudad: notas, wires y tableros.', 'Este filtro no se aplica a esto, así que no aparece: notas y eventos.'),
+                                        ('ja', 'メモには都市がないため、表示していません。', 'メモ、ワイヤー、ボードには都市がないため、表示していません。', 'メモ、イベントはこの絞り込みに対応していないため、表示していません。')):
+            for left, picks, want_ in (({'notes': 2}, {'city': 'Auckland'}, one), ({'notes': 2, 'wires': 1, 'boards': 1}, {'city': 'Auckland'}, three), ({'notes': 2, 'events': 3}, {'linked': 'contact'}, other)):
+                c, pg = start({'search_v2': answer(cities=['Auckland'], counts={'people': 1, **left}, people=[BEN])}, '#/search/night/all/' + json.dumps({'f': picks}).replace(' ', ''), lang)
+                check(f'{lang}: the left-out line, {len(left)} kinds', pg.locator('.searchout').inner_text() == want_, pg.locator('.searchout').inner_text()); c.close()
 
         # 10. The database from before part 1
         c, pg = start({'search_v2': before(WINE)}, '#/search/wine')

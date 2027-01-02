@@ -1542,7 +1542,7 @@
  "search.for": "{what} para “{q}”",
  "search.see_all": "Ver todo: {what}",
  "search.none_filtered": "No hay nada aquí con ese filtro.",
- "search.out_city": "{kinds} no tienen ciudad, así que no aparecen.",
+ "search.out_city": "No aparecen porque no tienen ciudad: {kinds}.",
  "search.out_other": "Este filtro no se aplica a esto, así que no aparece: {kinds}.",
  "search.out_people": "personas",
  "search.out_notes": "notas",

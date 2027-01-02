@@ -3747,8 +3747,8 @@ function searchView(raw, kindArg, fArg) {
   // The kinds the words found that a filter can't be asked of, in one line. A city has its own words
   const leftOut = () => {
     const out = SEARCH_KINDS.filter(k => !fits(k) && alone(k) > 0); if (!out.length) return '';
-    const names = andList(out.map(k => t('search.out_' + k))), key = filters() === 1 && st.f.city ? 'search.out_city' : 'search.out_other';
-    return t(key, { kinds: [...names][0].toLocaleUpperCase(locale()) + [...names].slice(1).join('') });
+    const names = andList(out.map(k => t('search.out_' + k))), words = t(filters() === 1 && st.f.city ? 'search.out_city' : 'search.out_other', { kinds: names });
+    return words[0].toLocaleUpperCase(locale()) + words.slice(1);   // the kinds come first in some languages and last in others
   };
   const numberOf = (k, n) => t(k === 'all' ? 'search.count' : 'search.count_' + k, { count: n });
 
@@ -3825,8 +3825,8 @@ function searchView(raw, kindArg, fArg) {
     const bar = !atStart && !!ans && (!st.q || any) && !only;   // the chips and the filter: once the words have found something
     const canFilter = bar && (!!ans.found || st.kind !== 'all');
     const onChip = chips.contains(document.activeElement) && document.activeElement.dataset.kind, onPick = picks.contains(document.activeElement);
-    // with words, a kind with nothing in it has no chip, and nothing found at all has none
-    const has = k => st.q ? (k === 'all' ? foundAll() : found(k)) > 0 : k === 'all' || k === st.kind || k in (ans.counts || {});
+    // with words, a kind with nothing in it has no chip, and nothing found at all has none. What a filter can't be asked of never has one
+    const has = k => st.q ? (k === 'all' ? foundAll() : found(k)) > 0 : k === 'all' || fits(k) && (k === st.kind || k in (ans.counts || {}));
     chips.replaceChildren(...(!bar ? [] : ['all', ...SEARCH_KINDS].filter(has).map(k =>
       h('button', { type: 'button', class: 'fchip', 'data-kind': k, 'aria-pressed': String(st.kind === k), onclick: () => { if (st.kind === k) return; st.kind = k; sync(); run(); } },
         t('search.k_' + k), st.q ? ' ' + (k === 'all' ? foundAll() : found(k)) : null))));
