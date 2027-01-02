@@ -1023,6 +1023,8 @@
  "list.delete_body": "コンタクトからは誰も消えません。消えるのはリストだけです。",
  "list.delete_yes": "リストを削除する",
  "list.delete_no": "残す",
+ "list.rename_ask": "リストの名前を変更",
+ "list.name_hint": "名前は自分だけに表示されます。",
  "lists.rename": "名前を変更",
  "lists.delete": "リストを削除",
  "lists.invite": "イベントに招待",

@@ -1023,6 +1023,8 @@
   "list.delete_body": "Nobody leaves your contacts. Only the list goes.",
   "list.delete_yes": "Delete the list",
   "list.delete_no": "Keep it",
+  "list.rename_ask": "Rename the list",
+  "list.name_hint": "Only you see the name.",
   "lists.rename": "Rename",
   "lists.delete": "Delete list",
   "lists.invite": "Invite to an event",

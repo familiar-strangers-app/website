@@ -352,7 +352,7 @@ export function newTag() {
 
 // One set of line icons, drawn in code (design review, 5 Dec). Star = following, bookmark = save, bell = updates.
 export const ICONS = {
-  pen: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4', share: 'M12 3v12M7 8l5-5 5 5M5 13v7h14v-7', x: 'M6 6l12 12M18 6L6 18', filter: 'M4 6h16M7 12h10M10 18h4',
+  pen: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4', trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', share: 'M12 3v12M7 8l5-5 5 5M5 13v7h14v-7', x: 'M6 6l12 12M18 6L6 18', filter: 'M4 6h16M7 12h10M10 18h4',
   copy: 'M8 8h12v12H8zM16 8V4H4v12h4', download: 'M12 4v11M7 10l5 5 5-5M5 20h14', print: 'M7 9V3h10v6M7 17H4v-8h16v8h-3M7 14h10v7H7z',
   reset: 'M4 12a8 8 0 0 1 14-5.3M18 3v4h-4M20 12a8 8 0 0 1-14 5.3M6 21v-4h4', check: 'M4 12l5 5L20 6', search: 'M16 16l4 4M11 17a6 6 0 1 1 0-12a6 6 0 0 1 0 12', image: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6',
   network: 'M14 5a2 2 0 1 1-4 0a2 2 0 1 1 4 0M7 19a2 2 0 1 1-4 0a2 2 0 1 1 4 0M21 19a2 2 0 1 1-4 0a2 2 0 1 1 4 0M11 7l-5 10M13 7l5 10M7 19h10',

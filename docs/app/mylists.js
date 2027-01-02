@@ -7,12 +7,12 @@
 // A read is tried again before it gives up, and then says so: never "no lists", never an empty list. Renaming a list, deleting
 // it and taking people out leave what sending them once does, so they are sent again when no answer comes, and then what's
 // stored is read. Making one is sent once.
-import { sb, h, icon, field, appDialog, backLink, moreMenu, land } from './lib.js?v=20270102170754';
-import { t } from './i18n.js?v=20270102170754';
-import { read, sendSame, sameMember } from './db.js?v=20270102170754';
-import { track } from './activity.js?v=20270102170754';
-import { dataTable } from './table.js?v=20270102170754';
-import { dayMonth } from './pubhead.js?v=20270102170754';
+import { sb, h, icon, field, backLink, moreMenu, land } from './lib.js?v=20270102182902';
+import { t } from './i18n.js?v=20270102182902';
+import { read, sendSame, sameMember } from './db.js?v=20270102182902';
+import { track } from './activity.js?v=20270102182902';
+import { dataTable } from './table.js?v=20270102182902';
+import { dayMonth } from './pubhead.js?v=20270102182902';
 
 // ctx, from app.js: here(); me() the signed-in member's id; flash(); pop(…) a pop-up that asks first, dialogError(error) what one says
 // when its save fails; tabs() the tabs of Contacts; couldnt(retry) the box for what couldn't be read; people(id) everyone on a list, or null;
@@ -27,6 +27,8 @@ const btn = (label, ic, onclick, cls = '') => h('button', { type: 'button', clas
 const notSaved = r => { const words = ctx.dialogError(r.error); return r.state === 'failed' ? 'settings.not_saved' : words; };
 
 // ---------- saving ----------
+// The box that asks for a list's name: a new one's, or another for one there is
+const askName = (title, name, ok, submit, returnTo) => ctx.pop({ cls: 'listname', title: t(title), ok: t(ok), returnTo, submit, body: field('lists.name_label', name, 'list.name_hint') });
 // had: the ids of the lists already there. With no answer to the one send, a list of that name that wasn't there says it was made.
 async function makeList(had) {
   const mine = sameMember(), name = h('input', { type: 'text', maxlength: 80, autocomplete: 'off' });
@@ -36,7 +38,7 @@ async function makeList(had) {
     const g = (r.data || []).find(x => !had.includes(x.id));
     return g ? g.id : null;
   };
-  const ok = await appDialog({ title: t('lists.new'), ok: t('lists.make'), cls: 'newlist', body: field('lists.name_label', name), submit: async () => {
+  const ok = await askName('lists.new', name, 'lists.make', async () => {
     const nm = name.value.trim();
     if (!nm) { name.focus(); return 'lists.name_needed'; }
     let id = unsure ? await landed(nm) : null;
@@ -50,14 +52,14 @@ async function makeList(had) {
     if (!mine()) return false;
     track('list_new', 'personal'); made = { id, name: nm };
     return true;
-  } });
+  });
   return ok ? made : null;
 }
 
 // Answers true once the new name is saved, and g has it
-function rename(g) {
+function rename(g, returnTo) {
   const mine = sameMember(), name = h('input', { type: 'text', maxlength: 80, autocomplete: 'off', value: g.name });
-  return appDialog({ title: t('list.rename_title'), body: field('lists.name_label', name), ok: t('common.save'), submit: async () => {
+  return askName('list.rename_ask', name, 'common.save', async () => {
     const nm = name.value.trim();
     if (!nm) { name.focus(); return 'lists.name_needed'; }
     if (nm === g.name) return true;
@@ -66,7 +68,7 @@ function rename(g) {
     if (r.state !== 'answered') return notSaved(r);
     g.name = nm; track('list_rename'); ctx.flash(t('common.saved'), 'ok');
     return true;
-  } });
+  }, returnTo);
 }
 
 // Asks first. Answers true once the list has gone
@@ -129,8 +131,8 @@ export async function myListsView(to) {
       h('td', { class: 'l-count' }, h('span', { class: 'n', text: String(g.count) }), h('span', { class: 'people', text: t('lists.n_people', { count: g.count }) })),
       h('td', { class: 'l-changed', text: dates[g.id] ? dayMonth(dates[g.id]) : '' }),
       h('td', { class: 'l-more' }, moreMenu([
-        { label: t('lists.rename'), icon: 'pen', onclick: async () => { if (await rename(g)) again(g.id); } },
-        { label: t('list.delete_open'), onclick: async () => { if (await remove(g, () => menuOf(g.id))) again('new'); } }], t('list.more', { name: g.name }))));
+        { label: t('lists.rename'), icon: 'pen', onclick: async () => { if (await rename(g, () => menuOf(g.id))) again(g.id); } },
+        { label: t('list.delete_open'), icon: 'trash', onclick: async () => { if (await remove(g, () => menuOf(g.id))) again('new'); } }], t('list.more', { name: g.name }), g.name)));   // a sheet on a phone, a dropdown on a computer
     put(h('button', { type: 'button', class: 'btn ghost withicon addone ng-open', onclick: make }, icon('plus', 16), h('span', { i18n: 'lists.new' })),
       h('table', { class: 'dt-table listrows' }, h('thead', {}, h('tr', {}, ['lists.col_name', 'lists.col_people', 'lists.col_changed'].map(k => h('th', { scope: 'col', i18n: k })), h('th', { scope: 'col' }, h('span', { class: 'sr', i18n: 'table.actions' })))),
         h('tbody', {}, lists.map(row))));

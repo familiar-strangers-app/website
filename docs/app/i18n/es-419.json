@@ -1023,6 +1023,8 @@
  "list.delete_body": "Nadie sale de tus contactos. Solo se elimina la lista.",
  "list.delete_yes": "Eliminar la lista",
  "list.delete_no": "Conservarla",
+ "list.rename_ask": "Cambiar el nombre de la lista",
+ "list.name_hint": "Solo tú ves el nombre.",
  "lists.rename": "Cambiar nombre",
  "lists.delete": "Borrar lista",
  "lists.invite": "Invitar a un evento",
