@@ -3,11 +3,11 @@
 //   **bold**  *italic*  - list item  [text](https://…)
 //   @[Name](m:<id>) member   @[Name](o:<id>) not a member   @[Name](b:<id>) business
 //   #[Title](e:<id>) event   #[Title](l:<id>) your logged event
-import { sb, h, icon, appDialog } from './lib.js?v=20270102101145';
-import { t } from './i18n.js?v=20270102101145';
-import { read, sameMember } from './db.js?v=20270102101145';
-import { avatar, logoBox } from './media.js?v=20270102101145';
-import { dayMonth } from './pubhead.js?v=20270102101145';
+import { sb, h, icon, appDialog } from './lib.js?v=20270102170754';
+import { t } from './i18n.js?v=20270102170754';
+import { read, sameMember } from './db.js?v=20270102170754';
+import { avatar, logoBox } from './media.js?v=20270102170754';
+import { dayMonth } from './pubhead.js?v=20270102170754';
 
 const KIND = { m: 'member', o: 'offline', b: 'business', e: 'event', l: 'log' };
 const CODE = Object.fromEntries(Object.entries(KIND).map(([k, v]) => [v, k]));
@@ -147,8 +147,11 @@ export function noteEditor(initial, opts = {}) {
     if (!mine() || !pending || pending.q !== q || pending.trigger !== trigger) return;
     if (r.state !== 'answered') return notRead(asked);
     const d = r.data || {};
+    // two with the same name: a handle tells them apart, and someone not on the app by where they work
+    const named = x => String(x || '').trim().toLowerCase(), twin = p => (d.people || []).filter(x => named(x.title) === named(p.title)).length > 1;
+    const which = p => p.kind === 'member' ? p.handle && '@' + p.handle : p.sub;
     options = trigger === '@'
-      ? [...(d.people || []).map(p => ({ code: p.kind === 'member' ? 'm' : 'o', id: p.id, name: p.title, sub: t(p.kind === 'member' && !p.connected ? 'ct.kind_on_app' : 'notes.contact'), pic: avatar(p, 'sm') })),
+      ? [...(d.people || []).map(p => ({ code: p.kind === 'member' ? 'm' : 'o', id: p.id, name: p.title, sub: twin(p) && which(p) || t(p.kind === 'member' && !p.connected ? 'ct.kind_on_app' : 'notes.contact'), pic: avatar(p, 'sm') })),
          ...(d.businesses || []).map(b => ({ code: 'b', id: b.id, name: b.name, sub: t('notes.business'), pic: logoBox(b.logo_path, b.name, 'sm') }))]
       : (d.events || []).map(e => ({ code: e.kind === 'log' ? 'l' : 'e', id: e.id, name: e.title, sub: [e.at && dayMonth(e.at), e.sub].filter(Boolean).join(' · ') }));
     options = options.slice(0, 8);

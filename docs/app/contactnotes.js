@@ -7,13 +7,13 @@
 //   tagsRow(id, tags, may)        your tags for a member; may: you're connected, so you can change them
 //   typedIn(root)                 is a note or a tag being typed anywhere in root, and not saved?
 //   dropIn(root)                  root is going: nothing more is saved from it
-import { sb, h, icon, land, moreMenu, serverTime } from './lib.js?v=20270102101145';
-import { t } from './i18n.js?v=20270102101145';
-import { read, sendSame, sameMember } from './db.js?v=20270102101145';
-import { track } from './activity.js?v=20270102101145';
-import { dayMonth } from './pubhead.js?v=20270102101145';
-import { renderNote, noteEditor, noteLinks, throwAway } from './notes.js?v=20270102101145';
-import { partFailed } from './person.js?v=20270102101145';
+import { sb, h, icon, land, moreMenu, serverTime } from './lib.js?v=20270102170754';
+import { t } from './i18n.js?v=20270102170754';
+import { read, sendSame, sameMember } from './db.js?v=20270102170754';
+import { track } from './activity.js?v=20270102170754';
+import { dayMonth } from './pubhead.js?v=20270102170754';
+import { renderNote, noteEditor, noteLinks, throwAway } from './notes.js?v=20270102170754';
+import { oneBox } from './person.js?v=20270102170754';
 
 // ctx, from app.js: me() the signed-in member's id; flash(); pop(…) a pop-up about a person, dialogError(error) what it says when its save fails
 let ctx = null;
@@ -78,24 +78,34 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
     let at = list.firstChild;
     for (const n of nodes) if (n === at) at = at.nextSibling; else list.insertBefore(n, at);
   };
+  // What couldn't be read, the notes, your tags or both, is said in one box: over the notes, or by the tags when it's only them
+  const tagged = () => [...box.children].find(x => x.matches('.ppart'));   // asked each time: a page drawn again can put its own here
+  let failBox = null;
+  const fails = oneBox(() => [got && got.state !== 'answered' ? box : null, tagged()].filter(x => x && (x === box || x.failed)), b => {
+    const by = tagged(), over = got && got.state !== 'answered';
+    if (by) by.querySelectorAll('.partfailed').forEach(x => x.remove());
+    failBox = over ? b : null;
+    if (b && !over) by.append(b);
+    if (got) draw();
+  }, were => were.includes(box) ? add : tagged() && tagged().querySelector('button') || add);
+  box.addEventListener('drawn', () => fails());
   const draw = () => {
     const edited = [...forms].filter(([k]) => k !== 'new');
-    if (got.state !== 'answered') return put([partFailed(box.load, true), ...edited.map(([, f]) => f)]);
+    if (got.state !== 'answered') return put([failBox, ...edited.map(([, f]) => f)].filter(Boolean));
     // one that has gone since (deleted on another device) while it's being written stays, on top
-    put([...edited.filter(([k]) => !got.notes.some(n => n.id === k)).map(([, f]) => f), ...got.notes.map(n => forms.get(n.id) || entry(n)), ...(got.notes.length ? [] : [h('p', { class: 'hint nonotes', i18n: 'notes.none' })])]);
+    put([...edited.filter(([k]) => !got.notes.some(n => n.id === k)).map(([, f]) => f), ...got.notes.map(n => forms.get(n.id) || entry(n)), ...(got.notes.length ? [] : [h('p', { class: 'hint nonotes', i18n: 'notes.none_yet' })])]);
   };
   const show = r => {
     got = r;
     if (r.state === 'answered') box.dataset.count = r.notes.length; else delete box.dataset.count;   // for the Notes tab
-    draw();
+    fails(); draw();
     box.dispatchEvent(new Event('counted', { bubbles: true }));
   };
-  box.load = async pressed => {
+  box.load = async () => {
     const at = ++turn, r = await readNotes(self, mine);
     if (at !== turn || !mine()) return;
     if (r.state === 'answered') Object.assign(pins, { now: r.pinned, sure: true }); else console.error(r.error);
     show(r);
-    if (pressed) land(add, pressed);
   };
   const said = r => { const words = ctx.dialogError(r.error); if (on()) ctx.flash(t(r.state === 'failed' ? 'settings.not_saved' : words), 'bad'); };
 
@@ -128,7 +138,7 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
     await box.load(); if (on()) toMenu(c.id);
   };
   const remove = async c => {
-    const yes = await ctx.pop({ cls: 'ask', title: t('notes.delete_confirm'), ok: t('common.delete'), danger: true, returnTo: () => add,
+    const yes = await ctx.pop({ cls: 'ask', title: t('notes.delete_confirm'), ok: t('notes.delete_yes'), cancel: t('notes.delete_no'), danger: true, body: h('p', { i18n: 'notes.delete_body' }), returnTo: () => add,
       submit: async () => {
         const r = await sendSame(s => sb.from('conversations').delete().eq('id', c.id).abortSignal(s));
         if (!mine()) return false;
@@ -139,7 +149,8 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
   };
 
   // ---------- writing one ----------
-  // c: the note being changed; nothing for a new one. Its day, and an event it's from, stay as they are.
+  // c: the note being changed; nothing for a new one. Its day, and an event it's from, stay as they are. A new one is about
+  // today unless an earlier day is picked (happened_on); created_at, the day it was written, is the database's own.
   //
   // A save is steps: the words, what they point at, the pin, and last what they don't point at any more. Any of them can
   // fail, or be stored with no answer, so `at` holds what's known to be stored after each, and the next press sends what
@@ -152,8 +163,9 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
     const tick = h('input', { type: 'checkbox', checked: wasPinned }), err = h('div', { class: 'error' });
     const save = h('button', { type: 'submit', class: 'btn pink' }, icon('sax', 18), h('span', { i18n: 'common.save' }));
     const no = h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => form.shut() });
-    let at = null, isNew = !c, lost = null, over = false, kept = { words: start, tick: wasPinned };
-    // at: { id, made: this form made it, body: null while it isn't known, stay: links it had that its words never named,
+    let at = null, isNew = !c, lost = null, over = false, picked = null, kept = { words: start, tick: wasPinned, day: null };
+    // picked: the day picked for a new note, null while that's today
+    // at: { id, made: this form made it, day: a new note's, as stored, body: null while it isn't known, stay: links it had that its words never named,
     //   sure: the links that are there, maybe: and those that may be }
     // isNew: a note of its own is made. lost: one that was sent and got no answer. over: saved, cancelled or left
     // kept: what was in the form when its words were last stored
@@ -165,19 +177,21 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
       over = true; forms.delete(key); form.remove(); adding();
       if (!got) return;
       if (got.state !== 'answered' || !at || at.body === null || !at.sure.has(own)) return draw();
-      const now = { created_at: new Date().toISOString(), event_id: null, log_event_id: null, happened_on: today(), ...c, id: at.id, body: at.body };
+      const now = { created_at: new Date().toISOString(), event_id: null, log_event_id: null, happened_on: at.day, ...c, id: at.id, body: at.body };
       show({ ...got, pinned: pins.now, notes: inOrder([...got.notes.filter(n => n.id !== at.id && n.id !== (c && c.id)), now], pins.now) });
     };
     // A note made here that isn't known to point at them is on nobody's page, so letting go of it takes it away: sent once, by
     // its id. If that fails, or its id was never answered, it stays among the member's own rows and shows nowhere: accepted
     const alone = () => at && at.made && !at.sure.has(own);
     const letGo = () => { if (alone() && mine()) read(s => sb.from('conversations').delete().eq('id', at.id).abortSignal(s), { tries: 1 }, mine); };
+    const day = c ? null : dayPicker(() => picked, v => { picked = v; });
     const form = h('form', { class: 'convform', novalidate: true, onsubmit: async e => {
       e.preventDefault();
       if (form.inert) return;
       err.textContent = '';
       const body = ed.value();
       if (!body) { err.replaceChildren(h('p', { role: 'alert', i18n: 'notes.empty' })); return ed.focus(); }
+      if (day && !day.ok()) return day.open();
       if (c && !at && body === start && tick.checked === (pins.now === c.id) && pins.sure) return form.shut();
       lock(true);
       const r = await store(c && body === start ? c.body : body, tick.checked);
@@ -189,11 +203,11 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
       if (on()) ctx.flash(t('common.saved'), 'ok');
       const back = () => { if (on()) if (c) toMenu(at.id); else land(add); };
       back(); await box.load(); back();
-    } }, h('div', { class: 'convhead' }, h('strong', { text: c ? dayWords(c.happened_on) : t('notes.today', { date: dayWords(today()) }) }), c ? null : h('span', { class: 'hint', i18n: 'notes.new' })),
+    } }, h('div', { class: 'convhead' }, c ? h('strong', { text: dayWords(c.happened_on) }) : day.button, c ? null : h('span', { class: 'hint', i18n: 'notes.new' })), day && day.box,
       ed, err, h('div', { class: 'noteend' }, h('label', { class: 'pintick' }, tick, h('span', { i18n: 'notes.pin' })),
         h('div', { class: 'btns' }, no, save)));
     ed.addEventListener('input', () => { err.textContent = ''; });
-    form.typed = () => !over && (ed.value() !== kept.words || tick.checked !== kept.tick || !!(at && at.body === null) || !!alone());
+    form.typed = () => !over && (ed.value() !== kept.words || tick.checked !== kept.tick || picked !== kept.day || !!(at && at.body === null) || !!alone());
     form.edit = () => ed.focus();
     // Cancel: what's typed and not stored is asked about first
     form.shut = async () => {
@@ -214,8 +228,8 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
     // Answers nothing once all of it is saved, else the step that failed. Only what can be sent twice is tried twice: a new
     // note is sent once, and when no answer came the notes are read to see if it's there.
     const store = async (body, pinned) => {
-      const have = (id, words) => { at = { id, made: true, body: words, stay: [], sure: new Set(), maybe: new Map() }; lost = null; };
-      if (!at && lost) { const f = await findLost(lost); if (f.state !== 'answered') return f; if (f.data) have(f.data.id, f.data.body); }
+      const on = picked || today(), have = (id, words, day) => { at = { id, made: true, day, body: words, stay: [], sure: new Set(), maybe: new Map() }; lost = null; };
+      if (!at && lost) { const f = await findLost(lost); if (f.state !== 'answered') return f; if (f.data) have(f.data.id, f.data.body, lost.happened_on); }
       if (!at && !isNew) {
         const r = await send(s => links().select('kind,target').eq('conversation_id', c.id).abortSignal(s));
         if (r.state !== 'answered') return r;
@@ -225,23 +239,24 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
       }
       if (!still()) return { state: 'failed' };
       if (!at) {
-        const row = { owner: ctx.me(), body, happened_on: c ? c.happened_on : today(), ...(c ? { event_id: c.event_id || null, log_event_id: c.log_event_id || null } : null) };
+        const row = { owner: ctx.me(), body, happened_on: c ? c.happened_on : on, ...(c ? { event_id: c.event_id || null, log_event_id: c.log_event_id || null } : null) };
         const sent = { ...row, sent: serverTime() ?? Date.now() };
         const r = await read(s => sb.from('conversations').insert(row).select('id').abortSignal(s), { tries: 1 }, mine);
         if (!mine() || r.state === 'refused') return r;
-        if (r.state === 'answered') have(r.data[0].id, body);
-        else { lost = sent; const f = await findLost(sent); if (f.state !== 'answered' || !f.data) return r; have(f.data.id, body); }
+        if (r.state === 'answered') have(r.data[0].id, body, row.happened_on);
+        else { lost = sent; const f = await findLost(sent); if (f.state !== 'answered' || !f.data) return r; have(f.data.id, body, row.happened_on); }
         track('conversation_add');
       }
-      if (at.body !== body) {
+      const moved = !c && at.day !== on;
+      if (at.body !== body || moved) {
         const had = at.body; at.body = null;
-        const r = await send(s => sb.from('conversations').update({ body, updated_at: new Date().toISOString() }).eq('id', at.id).select('id').abortSignal(s));
+        const r = await send(s => sb.from('conversations').update({ body, ...(moved ? { happened_on: on } : null), updated_at: new Date().toISOString() }).eq('id', at.id).select('id').abortSignal(s));
         if (r.state === 'refused') at.body = had;   // so nothing changed
         if (r.state !== 'answered') return r;
         if (!(r.data || []).length) { at = null; isNew = true; return store(body, pinned); }   // deleted since
-        at.body = body;
+        at.body = body; if (moved) at.day = on;
       }
-      kept = { words: ed.value(), tick: pinned };
+      kept = { words: ed.value(), tick: pinned, day: picked };
       const want = new Map([...at.stay, ...wanted(body)].map(l => [linkKey(l), l]));
       if ([...want.keys()].some(k => !at.sure.has(k))) {
         want.forEach((l, k) => at.maybe.set(k, l));
@@ -286,6 +301,28 @@ export function notesBlock(self, { tags, heading, still = () => true } = {}) {
   };
   box.ready = box.load();
   return box;
+}
+
+// The day a new note is about: a button that says it, and the date box it opens, today or earlier. now(): the day picked, or
+// null for today; set(day) picks one. ok() is false, and says why, while the box holds no such day.
+const FIRST_DAY = '1900-01-01';   // a year typed with two digits, 26, is the year 26: refused, never kept
+function dayPicker(now, set) {
+  const words = h('strong', {}), input = h('input', { type: 'date', min: FIRST_DAY, 'aria-label': t('notes.day') }), says = h('p', { class: 'error', role: 'alert' });
+  const button = h('button', { type: 'button', class: 'link noteday', 'aria-expanded': 'false', onclick: () => box.hidden ? open() : shut() }, words);
+  const box = h('div', { class: 'daybox', hidden: true }, input, says);
+  const draw = () => { words.textContent = now() ? dayWords(now()) : t('notes.today', { date: dayWords(today()) }); };
+  const early = () => !!input.value && input.value < FIRST_DAY, good = () => !!input.value && !early() && input.value <= today();
+  const ok = () => { says.textContent = good() ? '' : t(early() ? 'notes.day_early' : 'notes.day_late'); return box.hidden || good(); };
+  const open = () => {
+    if (box.hidden) { input.max = today(); input.value = now() || today(); }
+    box.hidden = false; button.setAttribute('aria-expanded', 'true'); input.focus();
+  };
+  const shut = () => { box.hidden = true; says.textContent = ''; button.setAttribute('aria-expanded', 'false'); };
+  input.addEventListener('input', () => { if (good()) { set(input.value === today() ? null : input.value); says.textContent = ''; draw(); } });
+  input.addEventListener('change', ok);
+  input.addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== 'Escape') return; e.preventDefault(); e.stopPropagation(); if (e.key === 'Escape' || ok()) { shut(); button.focus(); } });
+  draw();
+  return { button, box, ok, open };
 }
 
 // ---------- your tags ----------

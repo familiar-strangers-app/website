@@ -83,7 +83,7 @@ h2{font:700 var(--text-field) var(--head);margin:24px 0 8px}
 .contact summary{cursor:pointer;list-style:none}
 .contact summary::-webkit-details-marker{display:none}
 .contact[open]{background:var(--pale);margin:0 -12px;padding:10px 12px}
-.chip{display:inline-block;border:var(--line-small) solid var(--ink);border-radius:var(--pill);padding:1px 10px;font-size:var(--text-small);margin:2px 4px 2px 0}
+.chip{display:inline-block;border:var(--line-small) solid var(--ink);border-radius:var(--pill);padding:1px 10px;font-size:var(--text-small);font-weight:400;margin:2px 4px 2px 0}
 .search{display:flex;gap:10px;align-items:flex-end}.search .f{flex:1;margin:0}
 .events{display:flex;flex-direction:column;gap:12px}
 .event{display:flex;flex-direction:column;gap:2px;text-decoration:none;border:var(--line) solid var(--ink);padding:12px 14px;background:var(--white)}
@@ -211,6 +211,7 @@ mark{background:var(--pink);color:var(--ink);padding:0 1px}
 .avatar.lg{width:72px;height:72px;font-size:var(--text-head)}
 .avatar.xl{width:120px;height:120px;font-size:var(--text-title);margin:8px auto 4px;display:flex}
 .logo{display:inline-flex;align-items:center;justify-content:center;flex:none;overflow:hidden;background:var(--white);border:var(--line-small) solid var(--ink);font:700 var(--text-note) var(--head);width:40px;height:40px;padding:3px}
+.logo:not(:has(img,svg)){background:#f3f3f3}   /* two letters, where there's no logo */
 .logo img{max-width:100%;max-height:100%;object-fit:contain;display:block}
 .logo.lg{width:84px;height:84px;padding:6px;font-size:var(--text-name)}
 .who{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
@@ -424,7 +425,7 @@ h2.first{margin-top:0}
 .common{display:inline-flex;align-items:center;gap:10px;margin:2px 0 12px;color:var(--ink);text-decoration:none;font-size:var(--text)}
 .common:hover span:last-child{text-decoration:underline}
 .common .faces{display:inline-flex}
-.common .faces .avatar{width:28px;height:28px;font-size:var(--text-label);margin-left:-8px;border-width:var(--line);background:var(--white)}
+.common .faces .avatar{width:28px;height:28px;font-size:var(--text-label);margin-left:-8px;border-width:var(--line)}
 .common .faces .avatar:first-child{margin-left:0}
 ul.people li{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:var(--line-thin) solid var(--grey)}
 /* Showing an event */
@@ -541,7 +542,7 @@ ul.people li{display:flex;gap:10px;align-items:center;padding:8px 0;border-botto
 @media (min-width:600px){.card.withlook>.evlook{margin:0 -40px 22px}}
 .lookbox input[type=color]{width:72px;height:40px;padding:2px;border:var(--line) solid var(--ink);background:var(--white);cursor:pointer}
 .chips{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0}
-button.chip{background:var(--white);cursor:pointer;font:inherit;font-size:var(--text-small);min-height:28px}
+button.chip{background:var(--white);cursor:pointer;font:inherit;font-size:var(--text-small);font-weight:400;min-height:28px}
 .chip.on{background:var(--ink);color:var(--white)}
 .chip.on .hint{color:inherit}
 .btn.pink{background:var(--pink)}
@@ -617,7 +618,7 @@ select{padding-right:22px;-webkit-appearance:none;appearance:none;background:tra
 .segbtn.on,.segbtn[aria-checked=true]{background:var(--ink);color:var(--white)}
 .chiprow{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;margin:10px 0;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .chiprow::-webkit-scrollbar{display:none}
-.fchip{flex:none;border:var(--line-small) solid var(--ink);border-radius:var(--pill);padding:5px 12px;font:500 var(--text-small) var(--mono);background:var(--white);color:var(--ink);text-decoration:none;cursor:pointer;white-space:nowrap}
+.fchip{flex:none;border:var(--line-small) solid var(--ink);border-radius:var(--pill);padding:5px 12px;font:400 var(--text-small) var(--mono);background:var(--white);color:var(--ink);text-decoration:none;cursor:pointer;white-space:nowrap}
 .fchip.on,.fchip[aria-pressed=true]{background:var(--ink);color:var(--white)}
 /* Pills and tags: pill for a status or kind, label-maker tag for subjects, counts as deep-pink text */
 .pills{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
@@ -1014,7 +1015,7 @@ dialog.setdlg.persondlg.ask .btns{border-top:0;margin-top:6px}
 .wrap:has(.dt){max-width:1180px}
 @media (max-width:700px){.dt-tools .dt-menuwrap{display:none}}
 .dt-chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
-.dt-chip{font:inherit;font-size:var(--text-small);border:var(--line-small) solid var(--ink);border-radius:var(--pill);padding:5px 12px;background:var(--white);color:var(--ink);cursor:pointer;white-space:nowrap;margin:0}
+.dt-chip{font:inherit;font-size:var(--text-small);font-weight:400;border:var(--line-small) solid var(--ink);border-radius:var(--pill);padding:5px 12px;background:var(--white);color:var(--ink);cursor:pointer;white-space:nowrap;margin:0}
 .dt-chip.on{background:var(--ink);color:var(--white)}
 .dt-chip.still{border-color:transparent;padding-left:4px;cursor:default}  /* a count to read, nothing to press */
 .dt-filter.on{background:var(--pale);color:var(--ink)}
@@ -1182,7 +1183,7 @@ dialog.newlist .ng-owners legend{font-weight:700;margin-bottom:8px;padding:0}
 dialog.newlist .owneropt{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:var(--line-thin) solid var(--grey);cursor:pointer}
 dialog.newlist .owneropt input{margin-top:3px;accent-color:var(--pink-deep)}
 dialog.newlist .owneropt > span{display:flex;flex-direction:column;gap:2px;min-width:0}
-dialog.newlist .warn{color:var(--pink-deep);margin:8px 0 0}
+dialog.newlist .warn{color:var(--red);margin:8px 0 0}
 /* pick one from a list: the list picker and the board picker on People's bulk bar (ticket 08) */
 dialog.pickone{width:min(420px,92vw);box-sizing:border-box}
 dialog.pickone .pk-list{border:0;margin:0;padding:0;min-width:0;max-height:50vh;overflow-y:auto}
@@ -1190,7 +1191,7 @@ dialog.pickone .owneropt{display:flex;gap:10px;align-items:flex-start;padding:8p
 dialog.pickone .owneropt input{margin-top:3px;accent-color:var(--pink-deep)}
 dialog.pickone .owneropt > span{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
 dialog.pickone .pg-team{margin:10px 0 0}
-dialog.pickone .warn{color:var(--pink-deep);margin:8px 0 0}
+dialog.pickone .warn{color:var(--red);margin:8px 0 0}
 dialog.pickone .pg-failed{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0 0}dialog.pickone .pg-failed p{margin:0}
 .g-sub{display:block;margin-top:2px}
 .listsfailed{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}.listsfailed p{margin:0}
@@ -1198,7 +1199,7 @@ dialog.pickone .pg-failed{display:flex;align-items:center;gap:12px;flex-wrap:wra
 /* app dialogs (lib.js appDialog), and a list's own page (ticket 07) */
 dialog.appdialog{width:min(440px,92vw);box-sizing:border-box}
 dialog.appdialog .f{display:block}dialog.appdialog input[type=text],dialog.appdialog textarea{width:100%;box-sizing:border-box}
-dialog.appdialog .warn{color:var(--pink-deep);margin:8px 0 0}
+dialog.appdialog .warn{color:var(--red);margin:8px 0 0}
 dialog.appdialog [hidden]{display:none!important}
 dialog.appdialog .count{margin-right:8px}
 /* a person's plan on Admin → Member roles, and its pop-up (new-look 81) */
@@ -1594,6 +1595,8 @@ dialog.setdlg.persondlg.birthask .saybox p{margin:2px 0 0}
 .contacts7c .waitbox .lbl{margin:0;border:0;display:block;padding:10px 14px;font:400 var(--text-label)/1.5 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .waitbox li{align-items:flex-start;gap:12px;padding:12px 14px;border-top:var(--line-thin) solid var(--ink)}.waitbox li>div{flex:1;min-width:0}
 .waitbox li>.avatar{width:36px;height:36px;font-size:var(--text-label)}
+/* it steps aside while something's typed in the search under it */
+.contacts7c:has(.dt-sought) .waitbox{display:none}
 .waitbox p{margin:0}.waitbox .hint{font-size:var(--text-small)}
 .waitbox .reqacts .btns{margin:8px 0 0;gap:8px}.waitbox .reqacts .btns .btn{min-height:0}
 .waitfoot:not(:empty){padding:10px 14px;border-top:var(--line-thin) solid var(--ink)}.waitfoot .couldnt{margin:0;border:0;padding:0;background:none}
@@ -2008,9 +2011,9 @@ dialog.rolepick .btn[aria-disabled=true]{opacity:.45;cursor:default}
 .plinked{font-size:var(--text-small)}
 .phead>.actions{grid-column:1/-1;gap:8px;margin:16px 0 0}
 .partfailed.searchbox{margin:8px 0 0;font-size:var(--text)}.partfailed.searchbox p{margin:4px 0 0}
-.phead .partfailed.searchbox{margin-bottom:8px}
+.pabout>.partfailed.searchbox{margin:0 0 20px}.pabout.noneread .psec{display:none}
 .prole .hint{font-size:var(--text-small)}
-.ppart:focus,.psince:focus{outline:none}
+.ppart:focus,.psince:focus,.psec h2:focus{outline:none}
 .pintro .newpanel{margin:16px 0 0}
 .persontabs>.seg{display:flex;margin:18px 0 0;padding:0}
 .persontabs>.seg>.segbtn{flex:1;margin:0;padding:9px 6px;font-size:var(--text-note)}
@@ -2039,7 +2042,6 @@ dialog.rolepick .btn[aria-disabled=true]{opacity:.45;cursor:default}
 .psince{display:flex;align-items:center;gap:10px}
 .psince .badge{position:static;flex:none;width:32px;height:32px}
 .psince.linked strong{color:var(--pink-deep)}
-.psince.linked .partfailed strong{color:inherit}
 .psec a.common{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0;font-size:var(--text-note)}
 .psec a.common .label{display:flex;align-items:center;gap:8px}
 .common .row1{display:flex;align-items:center;gap:8px;margin-top:8px}
@@ -2079,7 +2081,7 @@ dialog.setdlg.extdlg .partfailed{margin-top:10px}
 .addnote.on,.addnote.on:hover{background:var(--ink);color:var(--white)}
 .ctags{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:12px}
 .ctags:empty,.convs .error:empty{display:none}
-.convs>.ppart>.partfailed,.convs>.ppart>.detail{margin-top:12px}
+.convs>.ppart>.partfailed{margin-top:12px}
 .notetag{display:inline-flex;align-items:center;gap:4px;max-width:100%;overflow-wrap:anywhere;border:var(--line-small) solid var(--ink);background:var(--white);padding:2px 6px;font:700 10px/1.5 var(--head);letter-spacing:.12em;text-transform:uppercase}
 .notetag button{display:inline-flex;position:relative;border:0;background:none;color:inherit;padding:2px;cursor:pointer}
 .notetag button::after{content:'';position:absolute;inset:-7px}
@@ -2100,6 +2102,8 @@ dialog.setdlg.extdlg .partfailed{margin-top:10px}
 .convhead strong{font:700 var(--text-note) var(--head)}
 .conv .convhead>p{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-width:0;overflow-wrap:anywhere}
 .convform .convhead .hint{font-size:var(--text-label)}
+.noteday{position:relative;padding:0;text-align:left}.noteday::after{content:'';position:absolute;inset:-10px -6px}
+.daybox{margin-top:10px}.daybox[hidden]{display:none}.daybox input{max-width:100%;min-height:38px;border:var(--line) solid var(--ink);background:var(--white);padding:6px 8px;font:var(--text-field) var(--mono)}.daybox .error{min-height:0;margin-top:4px}
 .pinlabel{display:inline-flex;align-items:center;gap:4px;font-size:var(--text-label);font-weight:700;color:var(--pink-deep)}
 .conv .moremenu .menu-pop{left:auto;right:0}
 .conv .moremenu>summary{position:relative;width:28px;height:28px;border-width:var(--line-small)}
@@ -2159,11 +2163,11 @@ dialog.setdlg.extdlg .partfailed{margin-top:10px}
   .noteend .btns{margin:0;padding:0;border:0}
   .noteend .btn{font-size:var(--text);padding:10px 16px}
 }
-/* on a phone the page has no box of its own; one you've blocked, or who isn't available, does */
+/* on a phone a person's page has no box of its own, whatever its state (personsays: the ones that are only a line or two) */
 @media (max-width:899px){
-  .card.personpage:not(.boxed){border:0;padding:0;background:none}
+  .card.personpage,.card.awayperson,.card.keptcontact,.card.personsays{border:0;padding:0;background:none}
   .pabout>.pask{margin-bottom:28px}
-  .personpage:not(.boxed) .pnotes{margin:18px -16px -48px;padding:14px 16px 32px}
+  .personpage .pnotes{margin:18px -16px -48px;padding:14px 16px 32px}
   /* as drawn: while you're adding a note the tags are away, unless one is being typed */
   .convs:has(>.newnote:not(:empty))>.ppart:not(:has(form)){display:none}
 }
@@ -2207,12 +2211,12 @@ dialog.setdlg.extdlg .partfailed{margin-top:10px}
 .msgline::after{content:'';position:absolute;inset:0}   /* the whole row opens it; its buttons sit above */
 .msgline:hover{color:var(--ink);text-decoration:underline}
 .msgline:focus-visible{outline:none}.msgline:focus-visible::after{outline:var(--line) solid var(--pink-deep);outline-offset:-4px}
-.msgbody .warn,.msgin .warn{margin:6px 0 0;color:var(--pink-deep);font-size:var(--text-small)}
+.msgbody .warn,.msgin .warn{margin:6px 0 0;color:var(--red);font-size:var(--text-small)}
 .msgbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .msgbtns .btn{position:relative;z-index:1}
 .msgdone{margin-left:auto}.msgdone .icon{stroke-width:1.6}
 .msgunder{padding:0 18px}.msgunder>*{margin:14px 0}.msgnote{padding:0 18px}
-.msgempty>p{margin:0;font-size:var(--text-small);color:var(--muted)}.msgempty .link{margin-left:-4px}
+.msgempty>p{margin:0;font-size:var(--text-small);color:var(--muted)}
 .msgpane{padding:0}
 .msgback{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}.msgback .backlink{margin:0}
 .msgwho{display:flex;align-items:center;gap:16px;margin:12px 0 16px}
@@ -2311,7 +2315,7 @@ a.hitrow:hover{color:inherit}a.hitrow:hover strong,.hitrow:has(.btn:hover) stron
 .hittext .pills{margin:0 0 4px}.hittext .pill{padding:1px 9px;font-size:var(--text-label);line-height:1.5}
 .hitrow .btn{flex:none}.hitrow .btn::after{content:'';position:absolute;inset:0}   /* the whole row opens it */
 .hitrow .avatar{width:40px;height:40px;font-size:var(--text-note)}
-.hitrow .logo{padding:0}.hitrow .logo:not(:has(img)){background:#f3f3f3}
+.hitrow .logo{padding:0}
 .hitrow .pubdate{width:48px;line-height:1.35}.hitrow .pubdate>*{padding:0}
 .hitrow .pubdate .mon{font-size:10px;letter-spacing:.1em;line-height:1.35}.hitrow .pubdate .day{font-size:18px;font-weight:700;line-height:1.35}
 .hitrow mark{background:var(--picked);padding:0}

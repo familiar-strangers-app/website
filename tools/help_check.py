@@ -32,7 +32,7 @@ def mock(session=True, lang='en', rows=None):
             'tables':{'profiles':[dict(me, locale=lang)],'profile_private':[],'work_emails':[],'businesses':[],'business_members':[],'help_articles':rows if rows is not None else arts},
             'rpc':{'am_i_admin':False,'my_signup':None,'search_all':{'people':[],'conversations':[],'events':[],'businesses':[]}}}
 # The rows that are true today, by heading. A ticket that builds one of the others adds it here and in docs/app/icons.js
-ICON_ROWS = {'people': 'connected on_app follow new', 'menu': 'menu profile inbox contacts businesses events boards help settings sound_on sound_off',
+ICON_ROWS = {'people': 'connected on_app follow new', 'menu': 'menu search profile inbox contacts businesses events boards wire help settings sound_on sound_off',
              'press': 'sax add edit share filter more save listen close', 'signs': 'place tick pinned info right down'}
 ICON_KEYS = ' '.join(ICON_ROWS.values()).split()
 words = lambda loc: json.load(open(f'docs/app/i18n/{loc}.json'))
@@ -121,10 +121,14 @@ with sync_playwright() as p:
       return [...document.querySelectorAll('.iconspage li')].filter(li => { const d = [...li.querySelectorAll('path')].map(p => p.getAttribute('d'));
         return d.some(x => !Object.values(ICONS).includes(x) || (x === ICONS.more) !== (li.dataset.icon === 'more')) || (!d.length && !li.querySelector('.navdot')); }).map(li => li.dataset.icon); }''')
     check('every icon is from the one set', odd == [], odd)
-    drifted = pg.evaluate('''() => Object.entries({ profile: 'profile', contacts: 'contacts', businesses: 'contacts/businesses', events: 'events', boards: 'boards', help: 'help', settings: 'settings' })
+    drifted = pg.evaluate('''() => Object.entries({ profile: 'profile', contacts: 'contacts', businesses: 'contacts/businesses', events: 'events', boards: 'boards', wire: 'wire', help: 'help', settings: 'settings' })
       .filter(([k, to]) => { const d = s => (document.querySelector(s) || {}).outerHTML, at = (d('#side .nav-item[href="#/' + to + '"] path') || 'none in the menu');
         return at !== d('.iconspage [data-icon=' + k + '] path'); }).map(x => x[0])''')
     check("the menu's icons are the menu's own", drifted == [], drifted)
+    check('the line over them', page.locator('h1 + p').inner_text() == 'The icons you’ll see, and what they’re telling you.', page.locator('h1 + p').inner_text())
+    row = lambda k: ' '.join(page.locator(f'[data-icon={k}]').inner_text().split())
+    check('the ones people meet are there', row('search').startswith('Search.') and row('inbox').startswith('Inbox.') and row('wire').startswith('News wire.') and row('on_app').startswith('On the app. Not connected yet.'), [row(k) for k in ('search', 'inbox', 'wire', 'on_app')] if page.locator('[data-icon=search]').count() else 'no search')
+    check('Filter is three lines that get shorter, as on the filter’s button', page.locator('[data-icon=filter] path').get_attribute('d') == 'M4 6h16M7 12h10M10 18h4')
     same = pg.evaluate('''() => document.querySelector('#side .speaker svg').innerHTML === document.querySelector('.iconspage [data-icon=sound_off] svg').innerHTML''')
     check('the speaker is the one in the menu', same)
     lefts = page.locator('h2').evaluate_all("l => new Set(l.map(x => Math.round(x.getBoundingClientRect().left))).size")

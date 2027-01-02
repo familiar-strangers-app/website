@@ -89,11 +89,11 @@ with sync_playwright() as p:
     look = js(pg, "[...document.querySelectorAll('.conv')].slice(0, 2).map(x => getComputedStyle(x).borderTopStyle)"); check('the pinned one has a solid line, the others a broken one', look == ['solid', 'dashed'], look)
     fits(pg, 'the tab'); shot(pg, 'Contactnotes'); pg.locator('.conv summary').first.click(); go(pg, 150)
     check('a note’s menu: edit, unpin, delete', pg.locator('.conv').first.get_by_role('menuitem').all_inner_texts() == ['Edit', 'Unpin', 'Delete'] and pg.locator('.conv summary').first.get_attribute('aria-label') == 'Note options'); check('and none of them is red: only the last button of a question is', js(pg, "[...document.querySelectorAll('.conv .moremenu[open] [role=menuitem]')].map(x => getComputedStyle(x).color)") == ['rgb(17, 17, 17)'] * 3, js(pg, "[...document.querySelectorAll('.conv .moremenu[open] [role=menuitem]')].map(x => getComputedStyle(x).color)")); fits(pg, 'the menu'); shot(pg, 'Contactnotes_menu'); c.close()
-    c, pg = opened(full(conversations=[], conversation_links=[], contact_tags=[])); check('none: said, with no number', 'Nothing yet.' in text(pg, '.pnotes') and count(pg) == 'Notes' and pg.locator('.partfailed').count() == 0 and btn(pg, 'Tag').count() == 1, text(pg)); shot(pg, 'Contactnotes_empty')
+    c, pg = opened(full(conversations=[], conversation_links=[], contact_tags=[])); check('none: said, with no number', 'No notes yet.' in text(pg, '.pnotes') and count(pg) == 'Notes' and pg.locator('.partfailed').count() == 0 and btn(pg, 'Tag').count() == 1, text(pg)); shot(pg, 'Contactnotes_empty')
     btn(pg, 'Add a note').click(); check('and not over an open box', not pg.locator('.nonotes').is_visible()); c.close()
     for table in ('conversation_links', 'conversations', 'events'):
         c, pg = opened(init=f"window.__tableFail = {{ {table}: true }};"); m = text(pg, '.pnotes')
-        check(f'{table} can’t be read: said, never as none', T['en']['search.failed'] in m and 'Nothing yet.' not in m and count(pg) == 'Notes' and pg.locator('.conv').count() == 0 and btn(pg, 'Add a note').count() == 1, m)
+        check(f'{table} can’t be read: said, never as none', T['en']['search.failed'] in m and 'No notes yet.' not in m and count(pg) == 'Notes' and pg.locator('.conv').count() == 0 and btn(pg, 'Add a note').count() == 1, m)
         if table == 'conversations': shot(pg, 'Contactnotes_failed')
         js(pg, 'window.__tableFail = {}'); pg.locator('.notelist .partfailed button').click(); go(pg); check(f'{table}: Try again brings them', len(notes(pg)) == 3 and count(pg) == 'Notes 3', notes(pg)); c.close()
 
@@ -103,7 +103,7 @@ with sync_playwright() as p:
     check('the button says so', btn(pg, 'Adding a note').get_attribute('aria-pressed') == 'true' and btn(pg, 'Add a note').count() == 0)
     check('five tools, and italic isn’t one', js(pg, "[...document.querySelectorAll('.tool')].map(x => x.getAttribute('aria-label'))") == ['Bold', 'Link', 'List', 'Reference a person or business', 'Reference an event'])
     check('the tags: away on a phone, there on a computer', pg.locator('.ctags').is_visible() == (W >= 900))
-    check('nothing asks where or when', pg.locator(FORM + ' :is(select,input[type=date])').count() == 0); check('the pin isn’t ticked', not pg.locator('.pintick input').is_checked())
+    check('nothing asks where, and the day only once it’s pressed', pg.locator(FORM + ' select').count() == 0 and not pg.locator(FORM + ' input[type=date]').is_visible()); check('the pin isn’t ticked', not pg.locator('.pintick input').is_checked())
     check('Save is the only pink button', pg.locator('main .btn.pink:visible').all_inner_texts() == ['Save']); fits(pg, 'adding'); shot(pg, 'Noteadd_empty')
     btn(pg, 'Adding a note').click(); check('pressed again with nothing typed: closed', pg.locator(FORM).count() == 0 and js(pg, "document.activeElement.matches('.addnote')"))
     btn(pg, 'Add a note').click(); save(pg); check('nothing written: said, and nothing is sent', 'Write something first.' in text(pg, FORM) and not writes(pg, 'conversations'), text(pg, FORM)); shot(pg, 'Noteadd_nothing')
@@ -124,6 +124,36 @@ with sync_playwright() as p:
     js(pg, 'window.__mend = true'); btn(pg, 'Try again', '.mentions').click(); go(pg); check('Try again looks again, with the words still there', pg.locator('.mention-opt').count() == 4 and text(pg, ED).strip() == 'Ask @Fri', text(pg, '.mentions')); c.close()
     x = full(); x['rpc']['search_all'] = {'people': [], 'businesses': [], 'events': []}; c, pg = opened(x); typed(pg, 'Ask #Zzz'); go(pg, 600); check('nothing found: No match', text(pg, '.mentions') == 'No match'); shot(pg, 'Noteadd_nomatch'); c.close()
 
+    # two with one name: the handle tells them apart, and for someone not on the app, where they work
+    twins = dict(FOUND, people=FOUND['people'] + [{'kind': 'member', 'id': uid(0x61), 'title': 'Frieda Lane', 'handle': 'friedalane', 'avatar_path': None, 'connected': True, 'sub': None}, {'kind': 'offline', 'id': uid(0x62), 'title': 'Fritz Reed', 'handle': None, 'avatar_path': None, 'connected': False, 'sub': 'The Wine Cellar'}])
+    x = full(); x['rpc']['search_all'] = twins; c, pg = opened(x); typed(pg, 'Ask @Fri'); go(pg, 600); rows = [' '.join(y.split()) for y in pg.locator('.mention-opt').all_inner_texts()]
+    check('@: two with one name are told apart', rows == ['FL Frieda Lane @frieda', 'FM Frida Marsh On the app', 'FR Fritz Reed Contact', 'FL Frieda Lane @friedalane', 'FR Fritz Reed The Wine Cellar', 'F Frizzle Enterprises Business'], rows); fits(pg, 'two with one name'); shot(pg, 'Noteadd_samename'); c.close()
+
+    # ---------- the day a new note is about ----------
+    day = now - datetime.timedelta(days=40); DAY, DAYSAID = day.strftime('%Y-%m-%d'), f'{day.day} {MON[day.month - 1]}' + ('' if day.year == YEAR else f' {day.year}'); LATER = (now + datetime.timedelta(days=3)).strftime('%Y-%m-%d')
+    daybtn, daybox = (lambda pg: pg.locator(FORM + ' .noteday')), (lambda pg: pg.locator(FORM + ' input[type=date]'))
+    c, pg = opened(); typed(pg, 'Plays bass'); check('the day is a button', daybtn(pg).evaluate('x => x.tagName') == 'BUTTON' and text(pg, FORM + ' .noteday') == 'Today, ' + SAID and daybtn(pg).get_attribute('aria-expanded') == 'false', text(pg, FORM))
+    daybtn(pg).click(); go(pg, 200); check('it opens a date box: today, and nothing later', daybox(pg).is_visible() and daybox(pg).input_value() == TODAY and daybox(pg).get_attribute('max') == TODAY and daybtn(pg).get_attribute('aria-expanded') == 'true'); fits(pg, 'the day'); shot(pg, 'Noteadd_day')
+    daybox(pg).fill(LATER); save(pg); check('a later day is refused, and nothing is sent', 'Today or earlier.' in text(pg, FORM) and not writes(pg, 'conversations') and js(pg, "document.activeElement.type") == 'date', text(pg, FORM)); shot(pg, 'Noteadd_daylate')
+    daybox(pg).fill(DAY); go(pg, 100); check('an earlier one shows in its place', text(pg, FORM + ' .noteday') == DAYSAID and 'Today or earlier.' not in text(pg, FORM), text(pg, FORM)); shot(pg, 'Noteadd_earlier')
+    save(pg); w = writes(pg, 'conversations', 'insert'); check('the note is about that day; when it was written isn’t sent, so the database keeps its own', w == [{'owner': ME, 'body': 'Plays bass', 'happened_on': DAY}], w)
+    check('and the list says that day', any(n.startswith(DAYSAID + ' ') and 'Plays bass' in n for n in notes(pg)), notes(pg)); c.close()
+    # a year typed with two digits is the year 26: refused, with the box still open
+    c, pg = opened(); typed(pg, 'Plays bass'); daybtn(pg).click(); check('no day before 1900', daybox(pg).get_attribute('min') == '1900-01-01', daybox(pg).get_attribute('min'))
+    for early in ('0026-01-01', '1899-12-31'):
+        daybox(pg).fill(early); go(pg, 100); save(pg); check(early + ': refused, says to check the year, and nothing is sent', 'Check the year.' in text(pg, FORM) and daybox(pg).is_visible() and not writes(pg, 'conversations') and text(pg, FORM + ' .noteday') == 'Today, ' + SAID and js(pg, "document.activeElement.type") == 'date', text(pg, FORM))
+        daybox(pg).press('Enter'); go(pg, 100); check(early + ': Enter keeps the box open', daybox(pg).is_visible())
+    fits(pg, 'a year too early'); shot(pg, 'Noteadd_dayearly')
+    daybox(pg).fill('1900-01-01'); save(pg); w = writes(pg, 'conversations', 'insert'); check('the first day there is can be picked', [x['happened_on'] for x in w] == ['1900-01-01'], w); c.close()
+    c, pg = opened(); typed(pg, 'Plays bass'); daybtn(pg).click(); daybox(pg).fill(DAY); daybox(pg).press('Enter'); go(pg, 200); check('Enter there closes the box and saves nothing', not daybox(pg).is_visible() and not writes(pg, 'conversations') and js(pg, "document.activeElement.matches('.noteday')"), text(pg, FORM)); c.close()
+    c, pg = opened(); btn(pg, 'Add a note').click(); daybtn(pg).click(); daybox(pg).fill(DAY); btn(pg, 'Cancel', FORM).click(); go(pg, 600); check('a day picked and not saved is asked about', lost(pg).count() == 1); c.close()
+    # the words saved, what they point at didn't; then the day is changed: one note, with the new day
+    c, pg = opened(); typed(pg, 'Plays bass'); js(pg, 'window.__upsertFail = { conversation_links: true }'); save(pg); js(pg, 'window.__upsertFail = {}'); daybtn(pg).click(); daybox(pg).fill(DAY); save(pg); mine = js(pg, "window.__MOCK.tables.conversations.filter(c => c.body === 'Plays bass').map(c => c.happened_on)")
+    check('the day changed after a save that failed half way: one note, on the new day', mine == [DAY] and pg.locator(FORM).count() == 0, (mine, text(pg, '.pnotes'))); c.close()
+    # sent, and no answer came; then the day is changed
+    c, pg = opened(); typed(pg, 'Plays bass'); js(pg, 'window.__lost = { conversations: 1 }; window.__readFail = { conversations: 3 }'); save(pg); js(pg, 'window.__readFail = {}'); daybtn(pg).click(); daybox(pg).fill(DAY); save(pg); mine = js(pg, "window.__MOCK.tables.conversations.filter(c => c.body === 'Plays bass').map(c => c.happened_on)")
+    check('the day changed after a save with no answer: one note, on the new day', mine == [DAY] and pg.locator(FORM).count() == 0, (mine, text(pg, '.pnotes'))); c.close()
+
     # ---------- changing one, pinning, deleting ----------
     c, pg = opened(); menu(pg, 'small', 'Edit'); m = text(pg, FORM); check('changing one: its own day, and it’s where it was', '3 Jan' in m and 'Today' not in m and 'New note' not in m and pg.locator('.notelist > *').nth(1).evaluate("x => x.matches('.convform')"), m); shot(pg, 'Noteedit')
     save(pg); check('saved with nothing changed: nothing is sent', not writes(pg, 'conversations') and not writes(pg, 'conversation_links') and len(notes(pg)) == 3)
@@ -134,10 +164,10 @@ with sync_playwright() as p:
     c, pg = opened(); menu(pg, 'Said hello', 'Edit'); pg.locator('.pintick input').check(); save(pg); check('a pin ticked while changing one', 'Said hello' in notes(pg)[0] and not writes(pg, 'conversations'), notes(pg))
     menu(pg, 'Said hello', 'Unpin'); check('Unpin: back in its place', 'Said hello' in notes(pg)[2] and pg.locator('.pinnednote').count() == 0, notes(pg)); menu(pg, 'small', 'Pin this note'); check('Pin this note: on top', 'small' in notes(pg)[0], notes(pg))
     check('the focus stays with the note', js(pg, "document.activeElement.closest('.conv')?.innerText.includes('small')"))
-    menu(pg, 'Said hello', 'Delete'); check('Delete asks first, in red, with nothing pink', text(pg, 'dialog h2') == 'Delete this note?' and pg.locator('dialog .btn.danger').count() == 1 and pg.locator('dialog .btn.pink').count() == 0 and not asked); shot(pg, 'Notedelete'); go(pg, 500)   # past the double tap the pop-up ignores
-    btn(pg, 'Cancel', 'dialog').click(); go(pg); check('Cancel leaves it', len(notes(pg)) == 3 and not writes(pg, 'conversations'))
-    menu(pg, 'Said hello', 'Delete'); go(pg, 500); js(pg, 'window.__tableFail = { conversations: true }'); btn(pg, 'Delete', 'dialog').click(); go(pg, 500); check('it can’t be deleted: said, and still there', pg.locator('dialog[open]').count() == 1 and 'That didn’t save. Check your connection and try again.' in text(pg, 'dialog'), text(pg, 'dialog')); shot(pg, 'Notedelete_failed')
-    js(pg, 'window.__tableFail = {}'); btn(pg, 'Delete', 'dialog').click(); go(pg, 500); check('deleted', len(notes(pg)) == 2 and count(pg) == 'Notes 2' and len(stored(pg)) == 2, notes(pg)); c.close()
+    menu(pg, 'Said hello', 'Delete'); check('Delete asks first, in red, with nothing pink', text(pg, 'dialog h2') == 'Delete this note?' and 'You can’t get it back.' in text(pg, 'dialog') and sorted(pg.locator('dialog .btn').all_inner_texts()) == ['Delete it', 'Keep it'] and pg.locator('dialog .btn.danger').count() == 1 and pg.locator('dialog .btn.pink').count() == 0 and not asked); shot(pg, 'Notedelete'); go(pg, 500)   # past the double tap the pop-up ignores
+    btn(pg, 'Keep it', 'dialog').click(); go(pg); check('Keep it leaves it', len(notes(pg)) == 3 and not writes(pg, 'conversations'))
+    menu(pg, 'Said hello', 'Delete'); go(pg, 500); js(pg, 'window.__tableFail = { conversations: true }'); btn(pg, 'Delete it', 'dialog').click(); go(pg, 500); check('what it says then is red', pg.locator('dialog .warn').evaluate('x => getComputedStyle(x).color') == 'rgb(185, 28, 28)'); check('it can’t be deleted: said, and still there', pg.locator('dialog[open]').count() == 1 and 'That didn’t save. Check your connection and try again.' in text(pg, 'dialog'), text(pg, 'dialog')); shot(pg, 'Notedelete_failed')
+    js(pg, 'window.__tableFail = {}'); btn(pg, 'Delete it', 'dialog').click(); go(pg, 500); check('deleted', len(notes(pg)) == 2 and count(pg) == 'Notes 2' and len(stored(pg)) == 2, notes(pg)); c.close()
     c, pg = opened(init="window.__rpcFailIf = n => n === 'note_pin';"); menu(pg, 'small', 'Pin this note'); check('a pin that didn’t save: said, and shown as it is', 'didn’t save' in text(pg, 'body') and 'Books the big' in notes(pg)[0], notes(pg)); c.close()
 
     # ---------- a save that fails ----------
