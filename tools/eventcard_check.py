@@ -28,7 +28,7 @@ with sync_playwright() as p:
         share.first.click(); pg.wait_for_timeout(800)
         check(f'{w}: show view opens', pg.locator('.showmode .showcard').count() == 1 and 'Northside showcase' in pg.locator('.showcard').inner_text())
         tag = pg.locator('.showtop .showname')
-        check(f'{w}: the event keeps its label, without "Screen stays on"', tag.count() == 1 and tag.text_content().strip() == 'Showing event'
+        check(f'{w}: the event keeps its label, without "Screen stays on"', tag.count() == 1 and tag.text_content().strip() == 'Share this event'
               and 'Screen stays on' not in pg.locator('.showmode').text_content(), tag.text_content() if tag.count() else '')
         check(f'{w}: QR points at the public event page', (pg.evaluate('window.__qr') or '').endswith('/app/event.html?id=' + ev['id']), pg.evaluate('window.__qr'))
         pg.screenshot(path=f'/tmp/k/event_card_{w}.png', full_page=True)

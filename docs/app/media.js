@@ -2,9 +2,9 @@
 // Everything is resized on the phone before upload, which also drops hidden
 // location data. Any shape of picture works: croppers let you zoom out to fit
 // the whole thing, and logos and posters keep their own shape.
-import { sb, h, hintFor, safeUrl } from './lib.js?v=20270102170754';
-import { t } from './i18n.js?v=20270102170754';
-import { read, sendSame } from './db.js?v=20270102170754';
+import { sb, h, hintFor, safeUrl, initials } from './lib.js?v=20270102182902';
+import { t } from './i18n.js?v=20270102182902';
+import { read, sendSame } from './db.js?v=20270102182902';
 
 const cfg = window.FS_CONFIG || {};
 export const mediaUrl = p => p && /^[a-z]\/[0-9a-f-]{36}\/[A-Za-z0-9_.-]+$/.test(p) ? cfg.SUPABASE_URL + '/storage/v1/object/public/media/' + p : null;
@@ -12,17 +12,17 @@ export const mediaUrl = p => p && /^[a-z]\/[0-9a-f-]{36}\/[A-Za-z0-9_.-]+$/.test
 // Round photo with initials when there's no photo, or it won't load (removed since this page got its address)
 export function avatar(p, size) {
   const name = (p && (p.first_name ? (p.first_name + ' ' + (p.last_name || '')) : (p.title || p.name))) || '';
-  const initials = name.trim().split(/\s+/).slice(0, 2).map(w => [...w][0] || '').join('').toUpperCase();
+  const letters = name.trim() ? initials(name) : '';
   const url = mediaUrl(p && p.avatar_path);
   const el = h('span', { class: 'avatar ' + (size || 'sm'), 'aria-hidden': 'true' },
-    url ? h('img', { src: url, alt: '', loading: 'lazy', onerror: () => el.replaceChildren(initials) }) : initials);
+    url ? h('img', { src: url, alt: '', loading: 'lazy', onerror: () => el.replaceChildren(letters) }) : letters);
   return el;
 }
-// Logo kept in its own shape inside a box
+// A business's logo, kept in its own shape inside a box; the first letters of its first two words when it has none
 export function logoBox(path, name, size) {
   const url = mediaUrl(path);
   return h('span', { class: 'logo ' + (size || 'sm'), 'aria-hidden': 'true' },
-    url ? h('img', { src: url, alt: '', loading: 'lazy' }) : (([...(name || '?')][0]) || '?').toUpperCase());
+    url ? h('img', { src: url, alt: '', loading: 'lazy' }) : initials(name));
 }
 
 async function loadImage(file) {
@@ -140,8 +140,9 @@ export async function picturesStanding(paths) {
     .filter(f => !f.gone).map(({ path, seen }) => ({ path, seen }));
 }
 
-// A picture field. Nothing uploads until the form is saved: call el.commit(prefix, id).
-export function imageField({ label, path, mode = 'crop', aspect = 1, round = false, max = 1600, keepAlpha = false, hint, shape, choose: chooseKey = 'media.choose', tooBig = 'media.cant_read', cantRead = 'media.cant_read' }) {
+// A picture field. Nothing uploads until the form is saved: call el.commit(prefix, id). add: what the button says while
+// there's no picture, and then Remove is a button beside it.
+export function imageField({ label, path, mode = 'crop', aspect = 1, round = false, max = 1600, keepAlpha = false, hint, shape, choose: chooseKey = 'media.choose', add, tooBig = 'media.cant_read', cantRead = 'media.cant_read' }) {
   let blob = null, removed = false;
   const preview = h('div', { class: 'imgprev ' + (shape || (round ? 'round' : mode === 'fit' ? 'fit' : 'wide')) });
   const none = () => preview.replaceChildren(h('span', { class: 'hint', i18n: 'media.none' }));
@@ -155,11 +156,12 @@ export function imageField({ label, path, mode = 'crop', aspect = 1, round = fal
     try { b = mode === 'crop' ? await cropper(f, { aspect, round, outW: round ? 600 : 1600 }) : await fitImage(f, max, keepAlpha); }
     catch (x) { err.textContent = t(x && x.message === 'too big' ? tooBig : cantRead); return; }   // the 25 MB in media.too_big is loadImage's
     if (!b) return;
-    blob = b; removed = false; show(URL.createObjectURL(b)); rm.hidden = false;
+    blob = b; removed = false; show(URL.createObjectURL(b)); there(true);
     el.dispatchEvent(new CustomEvent('imgchange', { detail: { blob } }));
   } });
-  const rm = h('button', { type: 'button', class: 'link', i18n: 'common.remove', hidden: !path, onclick: () => { blob = null; removed = true; show(null); rm.hidden = true; el.dispatchEvent(new CustomEvent('imgchange', { detail: { blob: null } })); } });
-  const choose = h('button', { type: 'button', class: 'btn small ghost', i18n: chooseKey, onclick: () => input.click() });
+  const there = on => { if (add && !on && document.activeElement === rm) choose.focus(); rm.hidden = !on; if (add) choose.textContent = t(on ? chooseKey : add); };
+  const rm = h('button', { type: 'button', class: add ? 'btn small ghost' : 'link', i18n: 'common.remove', hidden: !path, onclick: () => { blob = null; removed = true; show(null); there(false); el.dispatchEvent(new CustomEvent('imgchange', { detail: { blob: null } })); } });
+  const choose = h('button', { type: 'button', class: 'btn small ghost', i18n: add && !path ? add : chooseKey, onclick: () => input.click() });
   const el = h('div', { class: 'f imgfield' }, label ? h('span', { i18n: label }) : null, preview,
     h('div', { class: 'btns' }, choose, rm, input),
     hint ? hintFor(choose, hint, null, 'p') : null, err);

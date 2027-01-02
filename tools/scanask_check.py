@@ -20,10 +20,8 @@ NOW = datetime.datetime.now(datetime.timezone.utc)
 def ago(**d): return (NOW - datetime.timedelta(**d)).isoformat()
 def ahead(**d): return (NOW + datetime.timedelta(**d)).isoformat()
 MON = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split()
-MONTH = 'January February March April May June July August September October November December'.split()
 def local(iso): return datetime.datetime.fromisoformat(iso).astimezone()
 def short(iso): d = local(iso); return f'{d.day} {MON[d.month-1]}' + ('' if d.year == datetime.date.today().year else f' {d.year}')
-def long(iso): d = local(iso); return f'{d.day} {MONTH[d.month-1]}'
 LINK = f'{BASE}/app/card.html?h=samito&k={CODE}'
 CARD = {'handle': 'samito', 'first_name': 'Sam', 'last_name': 'Ito', 'roles': 'Sound engineer', 'city': 'Auckland', 'email': 'sam@post.example',
         'channels': {'instagram': 'samito.sound'}, 'face': {'id': '00000000-0000-4000-8000-0000000000f1', 'name': 'Night Shift', 'handle': 'nightshift'}, 'member': True}
@@ -86,7 +84,7 @@ with sync_playwright() as p:
     c, pg = opened(mock(), LINK + '&t=' + TAG)
     m = text(pg)
     check('signed in: the card opens inside the app', re.search(r'/app/\?v=\d+#/scan/', pg.url) and pg.locator('.side:visible, .topbar:visible, .phonebar:visible, nav:visible').count() > 0, pg.url)
-    check('the card shows what it shows', all(x in m for x in ['Sam Ito', '@samito', 'Sound engineer · Auckland', 'Night Shift', 'sam@post.example', 'samito.sound']), m)
+    check('the card shows what it shows', all(x in m for x in ['Sam Ito', '@samito', 'Sound engineer', 'Auckland', 'Night Shift', 'sam@post.example', 'samito.sound']), m)
     check('Connect, Save and the line under them', btn(pg, 'Connect with Sam').count() == 1 and btn(pg, 'Save to my phone').count() == 1 and HINT in m, m)
     check('opening asks nobody', not calls(pg, 'ask_by_card') and not calls(pg, 'connect_by_card'))
     st = calls(pg, 'card_state')
@@ -193,7 +191,7 @@ with sync_playwright() as p:
 
     until = ahead(days=30)
     c, pg = opened(mock(waits={SAM: until})); m = text(pg)
-    check('after a cancelled request: from when, and the way that still works', f'You can’t ask Sam again until {long(until)}' in m and 'You cancelled your last request. If you’re with Sam, you can scan the code on Sam’s phone.' in m, m)
+    check('after a cancelled request: from when, and the way that still works', f'You can’t ask Sam again until {short(until)}' in m and 'You cancelled your last request. If you’re with Sam, you can scan the code on Sam’s phone.' in m, m)
     check('after a cancelled request: Save, no Connect', pg.locator('.connect').count() == 0 and btn(pg, 'Save to my phone').count() == 1)
     shot(pg, 'Scancard_phonewait'); fits(pg, 'wait'); c.close()
     c, pg = opened(mock(waits={SAM: until}, screen=True), LINK + '&t=' + TAG)
@@ -270,10 +268,10 @@ with sync_playwright() as p:
         box = pg.locator('.cardhead p', has_text=whole).evaluate("e => ({ cut: e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight, lines: e.getClientRects()[0].height / parseFloat(getComputedStyle(e).lineHeight), over: getComputedStyle(e).textOverflow, city: e.querySelector('.cardcity') ? Math.round(e.querySelector('.cardcity').getClientRects()[0].top - [...e.querySelector('b').getClientRects()].pop().bottom) : 99, in: e.getBoundingClientRect().right <= document.querySelector('.scancard').getBoundingClientRect().right })")
         check(name + ' wraps and is never cut', not box['cut'] and box['lines'] > 1.5 and box['over'] == 'clip' and box['in'], box); check(name + ': the city follows it', box['city'] < 12 and lines(pg)[-1].endswith('Auckland'), (box, lines(pg))); shot(pg, 'Shared_nopage_' + name.replace(' ', '-')); c.close()
     c, pg = opened(mock(card={**TYPED, 'company': None, 'work_email': None}, **out))
-    check('no business at all: what they do and their city on one line, as before', lines(pg) == ['@samito', 'Head of sync · Auckland'] and 'works with' not in text(pg).lower(), text(pg)); c.close()
+    check('no business at all: what they do, and their city on its own line', lines(pg) == ['@samito', 'Head of sync', 'Auckland'] and 'works with' not in text(pg).lower(), text(pg)); c.close()
     for who, kw, to in (('signed out', out, 'business.html?h=nightshift'), ('a member', {}, '#/b/nightshift')):
         c, pg = opened(mock(card={**CARD, 'company': 'Night Shift'}, **kw)); m = text(pg)   # as the database sends it: the page's name in both
-        check(f'a business with a page, {who}: as before', lines(pg) == ['@samito', 'Sound engineer · Auckland'] and 'works with' in m.lower() and m.count('Night Shift') == 1 and link(pg, 'Night Shift').get_attribute('href') == to, m)
+        check(f'a business with a page, {who}: what they do as on a card with no page, then their city', lines(pg) == ['@samito', 'Sound engineer', 'Auckland'] and pg.locator('.cardhead .cardrole').evaluate("e => { const s = getComputedStyle(e); return [s.color, s.fontSize === getComputedStyle(document.querySelector('.cardhead .handle')).fontSize || s.fontSize]; }")[0] == 'rgb(17, 17, 17)' and 'works with' in m.lower() and m.count('Night Shift') == 1 and link(pg, 'Night Shift').get_attribute('href') == to, m)
         shot(pg, 'Shared_page' + ('_out' if kw else '_member')); c.close()
     for name, url in (('with a tag', LINK + '&t=' + TAG), ('a handle that has changed', LINK.replace('samito', 'oldname')), ('a removed work email', LINK + '&f=00000000-0000-4000-8000-0000000000f9')):
         c, pg = opened(mock(card=OWN, **out), url); nopage(pg, 'the link ' + name); c.close()
@@ -488,7 +486,7 @@ with sync_playwright() as p:
     check('what’s to come', 'Contact details will show once you’re connected.' in m, m)
     check('no Ask to connect while it’s out', btn(pg, 'Ask to connect').count() == 0); shot(pg, 'Scansent'); fits(pg, 'your request')
     btn(pg, 'Cancel request').click(); pg.wait_for_selector('dialog[open]'); d = text(pg, 'dialog[open]')
-    from_ = re.search(r'again until (\d+ \w+)\.', d)
+    from_ = re.search(r'again until (\d+ \w{3}(?: \d{4})?)\.', d)
     check('Cancel request asks first, with the date', 'Cancel your request?' in d and from_ and 'If you meet before then, you can still scan the code on Sam’s phone. Sam isn’t told you cancelled.' in d, d)
     check('nothing sent yet', not calls(pg, 'connection_take_back')); shot(pg, 'Scansent_phonecancel')
     btn(pg, 'Keep it').click(); pg.wait_for_timeout(200)
@@ -612,7 +610,7 @@ with sync_playwright() as p:
     check('the limit at Ask to connect: said, and not “requested”', LIMIT in text(pg, 'dialog[open]') and 'Request sent' not in text(pg)); shot(pg, 'limit_dialog'); c.close()
 
     # the wait and the limit at every other Connect button: said, the button stays, nothing says it was sent
-    BUSY = {'the wait': ({'waits': {SAM: until}}, [f'You can’t ask Sam again until {long(until)}', 'You cancelled your last request.']),
+    BUSY = {'the wait': ({'waits': {SAM: until}}, [f'You can’t ask Sam again until {short(until)}', 'You cancelled your last request.']),
             'the limit': ({'requests': {'used': 20, 'resets_at': ahead(hours=5)}}, [LIMIT])}
     SENT = re.compile(r'request sent|we’ve asked|you.re now connected', re.I)
     for what, (more, words) in BUSY.items():

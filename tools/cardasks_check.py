@@ -120,13 +120,13 @@ with sync_playwright() as p:
 
     # ---------- it goes, or is answered elsewhere, while it's up ----------
     c, pg = opened(mock([ask()])); goes(pg, 'c-u3'); go(pg, 5000); m = text(pg)
-    check('taken back while it’s up: it says so, as drawn', all(x in m for x in ['Just scanned your code', 'This request is no longer available', 'Lee Ward', 'You can ask Lee to connect instead.', 'Ask to connect', 'Close']) and 'comfortable' not in m, m)
+    check('taken back while it’s up: it says so, as drawn', 'Just scanned' not in m and all(x in m for x in ['This request is no longer available', 'Lee Ward', 'You can ask Lee to connect instead.', 'Ask to connect', 'Close']) and 'comfortable' not in m, m)
     shot(pg, 'Scanask-gone'); press(pg, 'Ask to connect'); m = text(pg)
-    check('Ask to connect sends an ordinary request', [x.get('p_source') for x in calls(pg, 'connect_request')] == ['app'] and 'Sent' in m and 'We’ve asked Lee. You’re connected as soon as Lee accepts.' in m and 'Ask to connect' not in m, m)
+    check('Ask to connect sends an ordinary request', [x.get('p_source') for x in calls(pg, 'connect_request')] == ['app'] and 'Sent' in m and 'We’ve asked Lee. You’re connected as soon as Lee accepts.' in m and 'Ask to connect' not in m and 'Just scanned' not in m, m)
     shot(pg, 'Scanask-gone-after'); press(pg, 'Close'); check('Close: the card', pg.locator(SHEET).count() == 0); c.close()
-    for say, put in [('Lee isn’t available to connect.', {'blockedBy': [LEE]}), ('You can’t ask Lee again until ', {'waits': {LEE: (T0 + datetime.timedelta(days=9)).isoformat()}})]:
+    for say, put in [('Lee isn’t available to connect.', {'blockedBy': [LEE]}), ('You can’t ask Lee again until ' + (lambda d: f'{d.day} {d:%b}' + ('' if d.year == T0.astimezone().year else f' {d.year}'))((T0 + datetime.timedelta(days=9)).astimezone()), {'waits': {LEE: (T0 + datetime.timedelta(days=9)).isoformat()}})]:
         c, pg = opened(mock([ask()], **put)); goes(pg, 'c-u3'); go(pg, 5000); press(pg, 'Ask to connect'); m = text(pg)
-        check('asked, and it can’t go: “' + say.strip() + '”', say in m and 'Sent' not in m and 'Ask to connect' not in m and 'Close' in m, m); shot(pg, 'Scanask-gone-' + ('blocked' if 'blockedBy' in put else 'wait')); c.close()
+        check('asked, and it can’t go: “' + say.strip() + '”', say in m and 'Just scanned' not in m and 'Sent' not in m and 'Ask to connect' not in m and 'Close' in m, m); shot(pg, 'Scanask-gone-' + ('blocked' if 'blockedBy' in put else 'wait')); c.close()
     c, pg = opened(mock([ask()])); goes(pg, 'c-u3'); go(pg, 5000); pg.evaluate("window.__rpcError = { connect_request: { code: 'FS429', message: 'limit' } }"); press(pg, 'Ask to connect')
     check('the day’s limit is said, and nothing is said to be sent', '20 requests today' in pg.locator('dialog.reqlimitdlg').inner_text() and 'Sent' not in text(pg)); c.close()
     c, pg = opened(mock([ask()])); goes(pg, 'c-u3'); press(pg, 'Accept')

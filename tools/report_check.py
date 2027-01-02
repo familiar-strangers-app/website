@@ -6,6 +6,7 @@
 # FS_SHOTS=<folder> also saves each state's picture there, named after its drawing.
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
+from fake_audio import FAKE, ON, PLAYED
 import json, os, sys, time
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
 SHOTS = os.environ.get('FS_SHOTS')
@@ -68,7 +69,7 @@ with sync_playwright() as p:
     ALSO = 'You can block Sam as well, so they can’t connect with you.'
 
     # ---------- the menu, the form, the thanks ----------
-    c, pg = member(mock([CONN])); before = text(pg); menu(pg)
+    c, pg = member(mock([CONN], sounds={ME: ON})); pg.evaluate(FAKE); before = text(pg); menu(pg)
     got = items(pg); check('the menu ends with Report, under Block, with its hint', [x[0] for x in got][-2:] == ['Block Sam', 'Report Sam'] and got[-1][1:] == ['Tell Familiar Strangers about a problem'], got)
     shot(pg, 'Personmenu'); pg.locator('main .sheetmenu[open] button', has_text='Report Sam').click(); pg.wait_for_selector(DLG + ' textarea')
     says(pg, 'the form', 'Report Sam', 'This goes to Familiar Strangers. Sam isn’t told.', 'If someone’s in danger, call your local emergency number first.')
@@ -88,7 +89,7 @@ with sync_playwright() as p:
     says(pg, 'the thanks', 'Thanks for telling us', THANKS, ALSO, no=['What happened?'])
     k = calls(pg); check('pressed twice: one call, as picked and typed', len(k) == 1 and {x: k[0][x] for x in ('p_member', 'p_reason', 'p_note')} == {'p_member': SAM, 'p_reason': 'unsafe', 'p_note': 'At Night Shift, on Friday'} and len(k[0]['p_id']) == 36, k)
     check('Block Sam is plain, Done is pink', pink(pg) == ['Done'] and [x.strip() for x in pg.locator(DLG + ' .btn').all_inner_texts()] == ['Block Sam', 'Done']); shot(pg, 'Reporting_thanks')
-    btn(pg, 'Done').click(); pg.wait_for_timeout(300)
+    btn(pg, 'Done').click(); pg.wait_for_timeout(300); check('Done is silent, with sound on', pg.evaluate(PLAYED) == 0, pg.evaluate(PLAYED))
     check('Done: back on their page, as it was', closed(pg) and pg.url.endswith('#/m/samito') and text(pg) == before, text(pg))
     check('and on the menu', pg.evaluate("document.activeElement.matches('main .sheetmenu > summary')"))
     pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")

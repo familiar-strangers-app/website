@@ -55,7 +55,7 @@ with sync_playwright() as p:
         check(names(pg) == ALL, 'our main cities only, A to Z', names(pg)); check(box(pg).evaluate('e => e === document.activeElement'), 'the box has the focus')
         check(text(pg.locator('.cityopt', has_text='Auckland')) == 'Auckland New Zealand' and text(pg.locator('.cityopt', has_text='Singapore')) == 'Singapore' and text(pg.locator('.cityopt', has_text='Hong Kong')) == 'Hong Kong', 'each with its country')
         shot(pg, 'Cityfind-open')
-        for typed, want in [('sao', ['São Paulo']), ('BOGOTA', ['Bogotá']), ('los', ['Los Angeles']), ('new', ['Auckland', 'New York City', 'Wellington']), ('washington d.c.', ['Washington DC']), ('auckland, new z', ['Auckland'])]:
+        for typed, want in [('sao', ['São Paulo']), ('BOGOTA', ['Bogotá']), ('los', ['Los Angeles']), ('new', ['New York City', 'Auckland', 'Wellington']), ('japan', ['Osaka', 'Tokyo']), ('washington d.c.', ['Washington DC']), ('auckland, new z', ['Auckland'])]:
             box(pg).fill(typed); check(names(pg) == want, f'typing "{typed}"', names(pg))
         box(pg).fill('nap'); check(names(pg) == ALL and text(pg.locator('.citynote')) == EN['cities.not_ours'] + ' ' + EN['cities.not_ours_add'], 'not one of ours', text(pg.locator('.citynote'))); shot(pg, 'Cityfind-notours')
         pg.keyboard.press('Enter'); check(not sent(pg), 'Enter on nothing saves nothing')
@@ -73,10 +73,18 @@ with sync_playwright() as p:
         check(text(sec) == 'CITIES Add No main city yet' + OTHERS, 'with none', text(sec)); shot(pg, 'Profile-none')
         sec.get_by_role('button', name=EN['cities.add_label']).click(); pg.wait_for_timeout(600); check(names(pg) == ALL, 'Add opens the list'); shot(pg, 'Cityfind-none')
         pg.get_by_role('button', name=EN['cities.close_list']).click(); check(text(pg.locator('.maincity')) == 'No main city yet Add', 'closed again', text(pg.locator('.maincity'))); ctx.close()
+        # one to take off: a plain button under the list, which saves at once. None without one, and none for words typed: those have an X
+        ctx, pg = start('profile/cities'); pg.locator('.maincity button').click(); off = pg.get_by_role('button', name=EN['cities.take_off'], exact=True)
+        check(off.count() == 1 and off.bounding_box()['y'] >= pg.locator('.citypanel').bounding_box()['y'] + pg.locator('.citypanel').bounding_box()['height'], 'Take it off is under the list'); shot(pg, 'Cityfind-takeoff')
+        pg.evaluate('window.__refuse = { profiles: true }'); off.click(); pg.wait_for_timeout(700); check(text(pg.locator('.notsaved')) == EN['settings.not_saved'] and row(pg)['city'] == 'Auckland', 'it didn’t save'); pg.evaluate('window.__refuse = null')
+        n = len(sent(pg)); off.click(); pg.wait_for_timeout(400); check(sent(pg)[n:] == [{'city': None, 'city_id': None}] and text(pg.locator('.maincity')) == 'No main city yet Add' and pg.locator('.flash', has_text='Saved').count() == 1, 'taken off', [sent(pg)[n:], text(pg.locator('.maincity'))])
+        pg.locator('.maincity button').click(); check(not off.count(), 'with none there’s nothing to take off'); ctx.close()
         ctx, pg = start(city='Napier'); sec = pg.locator('#cities')
         check(text(sec) == 'CITIES Change Napier · ' + EN['cities.not_ours_pick'] + OTHERS, 'one that was typed', text(sec)); shot(pg, 'Profile-typed')
         pg.goto(BASE + '/app/#/profile/cities'); pg.wait_for_timeout(600)
-        check(names(pg) == ALL and box(pg).input_value() == '' and text(pg.locator('.citywas')) == 'Napier ' + EN['cities.not_ours_pick'], 'its words beside the open list', text(pg.locator('.citywas'))); shot(pg, 'Cityfind-typed'); ctx.close()
+        check(names(pg) == ALL and box(pg).input_value() == '' and text(pg.locator('.citywas')) == 'Napier ' + EN['cities.not_ours_pick'], 'its words beside the open list', text(pg.locator('.citywas'))); shot(pg, 'Cityfind-typed')
+        check(not pg.get_by_role('button', name=EN['cities.take_off'], exact=True).count(), 'typed words have an X instead'); pg.get_by_role('button', name='Remove Napier').click(); pg.wait_for_timeout(400)
+        check(sent(pg) == [{'city': None, 'city_id': None}] and text(pg.locator('.maincity')) == 'No main city yet Add', 'and its X takes them off at once', sent(pg)); ctx.close()
 
         # 3. a save that fails, one that loses its answer, a list or a row that can't be read
         ctx, pg = start('profile/cities'); pg.locator('.maincity button').click(); pg.evaluate('window.__refuse = { profiles: true }')
@@ -106,19 +114,22 @@ with sync_playwright() as p:
         ctx, pg = start('profile/name'); f = pg.locator('main .f', has=pg.locator('input[name=city]'))
         check(box(pg).input_value() == 'Auckland, New Zealand' and text(f.locator('> span').first).upper() == 'CITY (OPTIONAL)' and EN['cities.closest'] in text(f), 'the City box', text(f)); check(not names(pg), 'its list is shut'); shot(pg, 'Profilename')
         save(pg); check(not sent(pg), 'nothing changed, nothing sent', sent(pg)); pg.goto(BASE + '/app/#/profile/name'); pg.wait_for_timeout(600)
-        box(pg).click(); check(names(pg) == ALL, 'pressed, the whole list'); pg.keyboard.type('Auck'); check(names(pg) == ['Auckland'], 'typing narrows it', names(pg)); shot(pg, 'Profilename-typing')
+        top = lambda: pg.locator('main form button[type=submit]').last.evaluate('e => e.getBoundingClientRect().top + scrollY'); was = top(); box(pg).click(); check(names(pg) == ALL, 'pressed, the whole list')
+        lay = pg.evaluate("(() => { const p = document.querySelector('.citypanel'), r = document.querySelector('.cityopt'); return [getComputedStyle(p).position, p.clientHeight / r.offsetHeight, p.scrollHeight > p.clientHeight]; })()")
+        check(lay[0] == 'static' and 4 < lay[1] < 6 and lay[2] and top() > was + 200, 'it opens in place, about five rows, and the buttons go down', [lay, top() - was]); shot(pg, 'Profilename-list')
+        pg.locator('input[name=aka]').click(); check(names(pg) == ALL, 'pressing elsewhere leaves it, so nothing moves under a finger'); pg.get_by_role('button', name=EN['cities.close_list']).click(); check(not names(pg) and box(pg).input_value() == 'Auckland, New Zealand', 'the X closes it, and nothing else')
+        box(pg).click(); pg.keyboard.press('Tab'); check(not names(pg), 'and so does going on with the keyboard'); box(pg).click(); pg.keyboard.type('Auck'); check(names(pg) == ['Auckland'], 'typing narrows it', names(pg)); shot(pg, 'Profilename-typing')
         save(pg, 300); check(pg.url.endswith('/name') and not sent(pg), 'typed and not picked: it stays open')
         if pg.locator('.citypick .citypanel:visible').count(): check(False, 'the list covers what is wrong')
         err = f.locator('.fielderr'); check(text(err) == EN['cities.pick_one'] and box(pg).get_attribute('aria-invalid') == 'true' and box(pg).evaluate('e => e === document.activeElement'), 'and says so', text(err)); shot(pg, 'Profilename-notpicked')
         box(pg).fill('napier'); check(text(pg.locator('.citynote')) == EN['cities.not_ours_pick'] and names(pg) == ALL and text(err) == '', 'not one of ours'); shot(pg, 'Profilename-notours')
         pg.locator('.cityopt', has_text='São Paulo').click(); check(box(pg).input_value() == 'São Paulo, Brazil' and not names(pg), 'a pick goes in the box', box(pg).input_value())
         pg.locator('input[name=aka]').fill('T'); save(pg); check(sent(pg)[-1] == {'aka': 'T', 'city': 'São Paulo', 'city_id': 'city-São Paulo'}, 'it saves with the form', sent(pg)); check('São Paulo, Brazil' in text(pg.locator('#cities')), 'and shows on the profile')
-        for how in ('typed whole', 'cleared', 'the X'):
+        for how in ('typed whole', 'cleared'):
             pg.goto(BASE + '/app/#/profile/name'); pg.wait_for_timeout(600)
             if how == 'typed whole': box(pg).fill('mexico city'); pg.keyboard.press('Escape')
-            elif how == 'cleared': box(pg).fill(''); pg.keyboard.press('Escape')
-            else: box(pg).click(); box(pg).fill('Lima'); pg.locator('.cityopt').click(); box(pg).focus(); pg.locator('.citybox .cityx').click(); check(box(pg).input_value() == '', 'the X empties the box'); pg.keyboard.press('Escape')
-            n = len(sent(pg)); save(pg); want = [{'city': 'Mexico City', 'city_id': 'city-Mexico City'}] if how == 'typed whole' else [{'city': None, 'city_id': None}] if how == 'cleared' else []
+            else: box(pg).fill(''); pg.keyboard.press('Escape')
+            n = len(sent(pg)); save(pg); want = [{'city': 'Mexico City', 'city_id': 'city-Mexico City'}] if how == 'typed whole' else [{'city': None, 'city_id': None}]
             check(sent(pg)[n:] == want and pg.url.endswith('#/profile'), how, sent(pg)[n:])
         ctx.close()
         # a city that was only ever typed: kept unless another is picked or it's taken away

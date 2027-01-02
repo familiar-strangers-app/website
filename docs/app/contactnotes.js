@@ -7,13 +7,13 @@
 //   tagsRow(id, tags, may)        your tags for a member; may: you're connected, so you can change them
 //   typedIn(root)                 is a note or a tag being typed anywhere in root, and not saved?
 //   dropIn(root)                  root is going: nothing more is saved from it
-import { sb, h, icon, land, moreMenu, serverTime } from './lib.js?v=20270102170754';
-import { t } from './i18n.js?v=20270102170754';
-import { read, sendSame, sameMember } from './db.js?v=20270102170754';
-import { track } from './activity.js?v=20270102170754';
-import { dayMonth } from './pubhead.js?v=20270102170754';
-import { renderNote, noteEditor, noteLinks, throwAway } from './notes.js?v=20270102170754';
-import { oneBox } from './person.js?v=20270102170754';
+import { sb, h, icon, land, moreMenu, serverTime } from './lib.js?v=20270102182902';
+import { t } from './i18n.js?v=20270102182902';
+import { read, sendSame, sameMember } from './db.js?v=20270102182902';
+import { track } from './activity.js?v=20270102182902';
+import { dayMonth } from './pubhead.js?v=20270102182902';
+import { renderNote, noteEditor, noteLinks, throwAway } from './notes.js?v=20270102182902';
+import { oneBox } from './person.js?v=20270102182902';
 
 // ctx, from app.js: me() the signed-in member's id; flash(); pop(…) a pop-up about a person, dialogError(error) what it says when its save fails
 let ctx = null;

@@ -88,7 +88,7 @@ with sync_playwright() as p:
     c, pg = ctx_for(m2)
     c.grant_permissions(['clipboard-read', 'clipboard-write'])
     pg.goto(BASE + '/app/#/card'); pg.wait_for_timeout(1200)
-    check('nor when it is on the card: one line, as drawn (new-look 04)', 'tim@example.com' not in pg.locator('.showcard').inner_text() and pg.locator('.showcard .mycard-id .hint').count() == 1, pg.locator('.showcard').inner_text())
+    check('nor when it is on the card: only the lines other people see', 'tim@example.com' not in pg.locator('.showcard').inner_text() and pg.locator('.showcard .cardlines .cardcity').count() == 1, pg.locator('.showcard').inner_text())
 
     # 2. show view: fresh tag each open; copy, send, save QR and print each get their own
     pg.goto(BASE + '/app/#/card'); pg.wait_for_timeout(1000)
@@ -165,6 +165,7 @@ with sync_playwright() as p:
         sw(n).click(); pg.wait_for_timeout(400)
         check(f'{n}: a failed save goes back and says so', sw(n).locator('input').is_checked() and not_saved_note(sw(n), sw(n).locator('input')), pg.locator('.notsaved').all_inner_texts())
     tick = pg.locator('main .listsettings label.ch'); tick.click(); pg.wait_for_timeout(400)
+    check('only the newest “That didn’t save” is up', pg.locator('.notsaved:visible').count() == 1, pg.locator('.notsaved:visible').count())
     check('the businesses tick: a failed save goes back and says so', tick.locator('input').is_checked() and not_saved_note(tick, tick.locator('input')), pg.locator('.notsaved').all_inner_texts())
     pg.evaluate('window.__rpcFailIf = null'); tick.click(); pg.wait_for_timeout(400)
     check('... and saves the next time', not tick.locator('input').is_checked() and note(tick).count() == 0 and rpcs(pg, 'business_lists_set')[-1] == {'p_on': False}, rpcs(pg, 'business_lists_set'))
@@ -266,9 +267,9 @@ with sync_playwright() as p:
     d = dlg('deletedlg')
     check('hide for 30 days is picked by default', d.locator('input[name=how][value=hide]').is_checked())
     check('delete: the text is the ink colour', not_ink(d) == [], not_ink(d))
-    # the two circles as drawn: a 2px ink ring, and a 5px pink one when it's picked
-    ring = lambda v: d.locator(f'input[name=how][value={v}]').evaluate("el => { const c = getComputedStyle(el), r = el.getBoundingClientRect(); return [c.appearance, c.borderTopWidth, c.borderTopColor, c.borderRadius, r.width, r.height]; }")
-    OPEN, PICKED = ['none', '2px', 'rgb(17, 17, 17)', '50%', 18, 18], ['none', '5px', 'rgb(190, 24, 93)', '50%', 18, 18]
+    # the two circles look as every one in the app: a 2px ink ring, with a pink dot in it when it's picked
+    ring = lambda v: d.locator(f'input[name=how][value={v}]').evaluate("el => { const c = getComputedStyle(el), r = el.getBoundingClientRect(); return [c.appearance, c.borderTopWidth, c.borderTopColor, c.borderRadius, r.width, r.height, /rgb\\(190, 24, 93\\)/.test(c.backgroundImage)]; }")
+    OPEN, PICKED = [['none', '2px', 'rgb(17, 17, 17)', '50%', 18, 18, on] for on in (False, True)]
     check('delete: the circles as drawn', [ring('hide'), ring('now')] == [PICKED, OPEN], [ring('hide'), ring('now')])
     d.locator('input[name=how][value=hide]').focus(); pg.keyboard.press('ArrowDown')
     check('delete: the arrow keys move the pick, and the circles with it', [ring('hide'), ring('now')] == [OPEN, PICKED], [ring('hide'), ring('now')])

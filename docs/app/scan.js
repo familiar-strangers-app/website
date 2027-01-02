@@ -3,11 +3,11 @@
 // Two pages draw a card with scanCard(): card.js (signed out, under the public header) and app.js (signed in, inside
 // the app's frame, at #/scan/<handle>/<code>/<face or ->/<share tag or ->). Both people say yes: a press asks, and
 // nobody is asked by opening a card.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog, land, noSuchFn } from './lib.js?v=20270102170754';
-import { t, locale } from './i18n.js?v=20270102170754';
-import { avatar } from './media.js?v=20270102170754';
-import { read, sendSame, sameMember } from './db.js?v=20270102170754';
-import { dayMonth } from './pubhead.js?v=20270102170754';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog, land, noSuchFn } from './lib.js?v=20270102182902';
+import { t } from './i18n.js?v=20270102182902';
+import { avatar } from './media.js?v=20270102182902';
+import { read, sendSame, sameMember } from './db.js?v=20270102182902';
+import { dayMonth } from './pubhead.js?v=20270102182902';
 
 ICONS.asked = 'M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2';
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -20,13 +20,6 @@ export const cardHash = p => '#/scan/' + [encodeURIComponent(p.handle), p.token,
 // itself, for as long as that address is open. So the two never go in circles, whatever this browser remembers.
 export const cardPage = p => 'card.html?' + new URLSearchParams(Object.entries({ h: p.handle, k: p.token, f: p.face, t: p.tag, stay: '1' }).filter(([, v]) => v));
 
-// "3 February", as a date you can ask again from is said
-export function longDay(iso) {
-  const f = new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long' }), d = new Date(iso);
-  if (locale() !== 'en') return f.format(d);
-  const p = Object.fromEntries(f.formatToParts(d).map(x => [x.type, x.value]));
-  return p.day + ' ' + p.month;
-}
 const callName = p => p.first_name || fullName(p) || p.handle || '';
 
 // ---------- the shared parts ----------
@@ -46,7 +39,7 @@ export const detail = (label, value) => h('div', { class: 'detail' }, h('span', 
 export const REQUEST_LIMIT = 20;
 export const limitSay = name => t('scan.limit', { limit: REQUEST_LIMIT, name });
 const tellOnly = (title, words) => appDialog({ title, body: h('p', { class: 'typed reqlimit', text: words }), ok: t('common.close'), cancel: false, cls: 'reqlimitdlg' });
-const waitTitle = (name, until) => t('scan.wait', { name, date: longDay(until) });
+const waitTitle = (name, until) => t('scan.wait', { name, date: dayMonth(until) });
 // The wait where Connect was, when there's room for it (Scancard_phonewait). data.unblocked: the same press unblocked them.
 export const waitBox = (name, data, cls) => [data.unblocked ? h('p', { class: 'cardsay', text: t('block.is_unblocked', { name }) }) : null,
   sayBox(waitTitle(name, data.until), waitBody(name, data), { cls: 'white' + (cls ? ' ' + cls : ''), live: true })];
@@ -194,15 +187,16 @@ const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener', t
 const mail = a => h('a', { href: 'mailto:' + a, text: a });
 // The business's name, when there's no page to open: a work card's as typed, or a personal card's company. They look the
 // same: under what they do, with their city below it on a phone and beside it on a computer (new-look 103 part 5).
-// One with a page is in details, below
+// One with a page is in details, below. What they do looks the same either way, and your own card has the same lines.
 const plainBiz = card => card.face && card.face.name ? '' : (card.company || '').trim();
+export const cardLines = (role, biz, city) => [role ? h('p', { class: 'cardrole', text: role }) : null,
+  (biz || '').trim() ? h('p', { class: 'cardbiz' }, h('b', { text: biz.trim() }), city ? [h('b', { class: 'dot', text: ' · ' }), h('span', { class: 'cardcity', text: city })] : null)
+    : city ? h('p', { class: 'cardcity', text: city }) : null].filter(Boolean);
 const head = (card, kind) => h('div', { class: 'cardhead' }, badged(avatar(card, 'lg'), kind), h('div', {},
   h('h1', { class: 'name', text: fullName(card) }),
   card.aka ? h('p', { class: 'hint aka', text: t('profile.aka_line', { name: card.aka }) }) : null,
   h('p', { class: 'handle', text: '@' + card.handle }),
-  plainBiz(card) ? [card.roles ? h('p', { class: 'cardrole', text: card.roles }) : null,
-    h('p', { class: 'cardbiz' }, h('b', { text: plainBiz(card) }), card.city ? [h('b', { class: 'dot', text: ' · ' }), h('span', { class: 'cardcity', text: card.city })] : null)]
-    : h('p', { class: 'hint', text: [card.roles, card.city].filter(Boolean).join(' · ') })));
+  cardLines(card.roles, plainBiz(card), card.city)));
 // What's on the card, exactly as open_card gives it
 function details(card, inApp) {
   const f = card.face, biz = x => (inApp ? '#/b/' : 'business.html?h=') + encodeURIComponent(x);

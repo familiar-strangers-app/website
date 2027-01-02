@@ -6,14 +6,14 @@
 // event, and told apart from a missing event (null) and a failed read (loadFailed). A guest link on a hidden event gets
 // the event from guest_invite_view's own `event` key instead, unless the invite is someone else's (hidden events 11): to a
 // signed-in member who isn't a reader it answers private with `not_yours`, and the private page says so in one line.
-import { sb, h, isGone, forgetGoneSession, memberLeft, untilLoaded, land, sessionSoon, asStranger, isOnHold } from './lib.js?v=20270102170754';
-import { t, loadLocale, pickLocale } from './i18n.js?v=20270102170754';
-import { pubHeader, pubIcon, withNode, shortDay, timeSpan, shortTime } from './pubhead.js?v=20270102170754';
-import { avatar, logoBox } from './media.js?v=20270102170754';
-import { posterBlock, titleOf, descOf } from './poster.js?v=20270102170754';
-import { read } from './db.js?v=20270102170754';
-import { waitDialog, unblockDialog, limitDialog, youOnHold } from './scan.js?v=20270102170754';
-import { noteJoinLink } from './doors.js?v=20270102170754';
+import { sb, h, isGone, forgetGoneSession, memberLeft, untilLoaded, land, sessionSoon, asStranger, isOnHold } from './lib.js?v=20270102182902';
+import { t, loadLocale, pickLocale } from './i18n.js?v=20270102182902';
+import { pubHeader, pubIcon, withNode, shortDay, timeSpan, shortTime } from './pubhead.js?v=20270102182902';
+import { avatar, logoBox } from './media.js?v=20270102182902';
+import { posterBlock, titleOf, descOf } from './poster.js?v=20270102182902';
+import { read } from './db.js?v=20270102182902';
+import { waitDialog, unblockDialog, limitDialog, youOnHold } from './scan.js?v=20270102182902';
+import { noteJoinLink } from './doors.js?v=20270102182902';
 
 const root = document.getElementById('app');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -177,14 +177,15 @@ function show() {
   if (priv) return privatePage(top);
   if (!ev) return msg('evpage.removed');
 
-  const short = ev.members_only && !(ev.member ?? ev.signed_in) && !guest; // members-only, seen by someone who isn't a member (an invited guest sees it all)
+  const theirs = !!held && (held.priv || (held.going && ev.members_only));   // on hold, and still going to one that isn't public: the details, and only the calendar to press
+  const short = ev.members_only && !(ev.member ?? ev.signed_in) && !guest && !theirs; // members-only, seen by someone who isn't a member (an invited guest sees it all)
   const ended = ev.cancelled || ev.over;
   const host = ev.host || {};
   const info = { ev, host, house: !!ev.house, url: pageUrl(), noScan: !!held };   // on hold they can't answer, so the poster asks for no scan
   const section = h('section', { class: 'card pinned evpub' });
   const { el: posterEl, layout } = posterBlock(info, { onLayout: l => { section.dataset.layout = l; } });
   section.dataset.layout = layout;
-  const hostNode = host.business && host.handle && !(held && held.priv) ? h('a', { href: 'business.html?h=' + encodeURIComponent(host.handle) }, h('strong', { text: host.name }))
+  const hostNode = host.business && host.handle && !theirs ? h('a', { href: 'business.html?h=' + encodeURIComponent(host.handle) }, h('strong', { text: host.name }))
     : h('strong', { text: host.name || '' });
   const place = [ev.venue, ev.city].filter(Boolean).join(', ');
   const desc = short ? null : descOf(ev);

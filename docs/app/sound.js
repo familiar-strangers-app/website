@@ -10,9 +10,10 @@
 // Done that only closes a pop-up plays as it closes). A form that makes something and goes to it says nothing, so it has to
 // fire 'saved' for the Save pinned at the top (editBar). With the detail 'then says' a message follows, which may be bad, and
 // only that counts. A save that fails does neither, and stays silent.
-import { t } from './i18n.js?v=20270102170754';
+import { t } from './i18n.js?v=20270102182902';
 
 const FINISH = ['common.save', 'common.done', 'log.create', 'wirebiz.save_types', 'wedit.save_changes', 'wedit.save_draft', 'bizn.save', 'biz.inbox_mark_handled', 'reports.mark_done'];
+const FINISH_N = ['biz.inbox_done_n'];   // the same, with how many in it: one flourish for the lot
 const SAVED = ['common.saved'];
 export const SOUND_KINDS = ['80s', 'jazzy', 'funky'];
 
@@ -41,7 +42,7 @@ export async function readSounds() {
 // change: { on } or { kind }. Answers null once it's saved, else the error. Turning sound on plays one flourish.
 export async function saveSounds(change) {
   const who = ctx.member();
-  if (change.on && !still()) wake();   // inside the press, or a phone won't let it play after the save
+  if (change.on) wake();   // inside the press, or a phone won't let it play after the save
   saves++; saving++;
   let r; try { r = await ctx.save(change.on ?? null, change.kind ?? null); } catch (error) { r = { error }; }
   saving--;
@@ -53,10 +54,13 @@ export async function saveSounds(change) {
 }
 
 // ---------- the Done and Save buttons ----------
-const still = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
-function byItself() { const s = sounds(); if (s.on && !still()) hear(s.kind); }   // never with motion turned off
+function byItself() { const s = sounds(); if (s.on) hear(s.kind); }
 let pressed = null, by = null;   // the Done or Save pressed last, until its save has worked or something else is pressed; and who pressed
-const finishes = b => b.matches('button:not([aria-pressed]):not([role=tab]):not([aria-selected])') && FINISH.some(k => t(k) === b.textContent.trim());
+const finishes = b => {
+  if (!b.matches('button:not([aria-pressed]):not([role=tab]):not([aria-selected])')) return false;
+  const words = b.textContent.trim(), n = words.match(/\d+/);
+  return FINISH.some(k => t(k) === words) || !!n && FINISH_N.some(k => t(k, { count: n[0] }) === words);
+};
 const worked = () => { if (pressed) { pressed = null; if (by === ctx.member()) byItself(); } };
 // Every message the app shows comes by here (flash)
 export function said(msg, kind) {
@@ -65,7 +69,7 @@ export function said(msg, kind) {
 function onPress(e) {
   const b = e.target.closest && e.target.closest('button,a,summary,label,select,input[type=checkbox],input[type=radio]');
   if (!b) return;
-  if (e.type === 'click' && finishes(b)) { pressed = b; by = ctx.member(); if (sounds().on && !still()) wake(); return; }
+  if (e.type === 'click' && finishes(b)) { pressed = b; by = ctx.member(); if (sounds().on) wake(); return; }
   const box = pressed && b.closest('dialog');
   if (!(box && !box.contains(pressed))) pressed = null;   // but not in a pop-up that a save asks something in
 }

@@ -6,6 +6,7 @@
 # python3 tools/disconnect_check.py [width]   FS_SHOTS=<folder> also saves a picture of each state
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
+from fake_audio import FAKE, ON, PLAYED
 import json, os, sys
 W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
 PHONE, SHOTS = W < 600, os.environ.get('FS_SHOTS')
@@ -83,6 +84,12 @@ with sync_playwright() as p:
     check('Save to phone is a button', sp.count() == 1 and sp.inner_text() == 'Save to phone')
     with pg.expect_download() as d: sp.click()
     check('Save to phone gives their card', d.value.suggested_filename.endswith('.vcf'), d.value.suggested_filename)
+
+    # with sound on, the Done after a disconnect is silent
+    quiet = open_page('#/m/ted', lambda m: m.update(sounds={'u1': ON})); quiet.evaluate(FAKE); menu(quiet); press(quiet, 'Disconnect', 300)
+    quiet.locator(POP + ' .btns button', has_text='Disconnect').click(); quiet.wait_for_timeout(1500)
+    quiet.locator(POP + ' .btns button', has_text='Done').click(); quiet.wait_for_timeout(500)
+    check('Done after a disconnect is silent, with sound on', quiet.locator(POP).count() == 0 and quiet.evaluate(PLAYED) == 0, quiet.evaluate(PLAYED)); quiet.context.close()
 
     # 2. disconnect: Cancel does nothing; a failure keeps it open; then the page after
     menu(pg); press(pg, 'Disconnect', 300); pg.mouse.move(2, 2); pg.wait_for_timeout(200); shot(pg, '6-disconnect')

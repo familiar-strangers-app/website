@@ -181,11 +181,14 @@ with sync_playwright() as p:
     check('w4: each filter save still sends p_issue_on, empty', len(ws) == 3 and all('p_issue_on' in x and x['p_issue_on'] is None for x in ws), ws)
     check('w4: each filter change saves only its group', [(x['p_types'], x['p_genres'], x['p_territories']) for x in ws]
           == [(['label', 'publisher'], None, None), (None, ['folk', 'soul'], None), (None, ['soul'], None)], ws)
-    # one that didn't save: as it was, with the words under it
+    # one that didn't save: as it was, with the words under it. When two don't, only the newest has them
     pg.evaluate("window.__rpcFailIf = name => name === 'wire_prefs_set'")
-    hf.get_by_role('button', name='Publisher', exact=True).click(); pg.wait_for_timeout(300); hf.get_by_label('Add to Genres').select_option('jazz'); pg.wait_for_timeout(300)
-    check('w4: a filter that did not save stays as it was, and says so under it', hf.locator('.wirefilters .chips + .notsaved[role=alert]').all_inner_texts() == ['That didn’t save. Check your connection and try again.'] * 2
-          and hf.get_by_role('button', name='Publisher', exact=True).get_attribute('aria-pressed') == 'true' and hf.get_by_label('Add to Genres').input_value() == '' and pg.locator('.flash.bad').count() == 0, hf.locator('.wirefilters').inner_text())
+    hf.get_by_role('button', name='Publisher', exact=True).click(); pg.wait_for_timeout(300)
+    unsaved = lambda: hf.locator('.wirefilters .chips + .notsaved[role=alert]').evaluate_all("l => l.map(e => [e.textContent, !!e.previousElementSibling.querySelector('.chip[aria-pressed]')])")
+    WORDS = 'That didn’t save. Check your connection and try again.'; first = unsaved()
+    hf.get_by_label('Add to Genres').select_option('jazz'); pg.wait_for_timeout(300)
+    check('w4: a filter that did not save stays as it was, and says so under it', (first, unsaved()) == ([[WORDS, True]], [[WORDS, False]])
+          and hf.get_by_role('button', name='Publisher', exact=True).get_attribute('aria-pressed') == 'true' and hf.get_by_label('Add to Genres').input_value() == '' and pg.locator('.flash.bad').count() == 0, (first, unsaved(), hf.locator('.wirefilters').inner_text()))
     pg.evaluate('window.__rpcFailIf = null'); hf.get_by_role('button', name='Publisher', exact=True).click(); pg.wait_for_timeout(300)
     check('w4: ... and the words go once it saves', hf.locator('.notsaved').count() == 1 and hf.get_by_role('button', name='Publisher', exact=True).get_attribute('aria-pressed') == 'false')
     # ... and one left before its answer comes is said on the page they're on

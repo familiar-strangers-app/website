@@ -9,12 +9,13 @@
 //   countryName(code)    the browser's own name for a country, in the app's language; '' when it can't say
 //   foldPlace(words)     how typed words and places are compared: no capitals, accents or punctuation
 //   hasPlace(city, words) does the city's name, its country or any word in them start with these words
+//   fitPlaces(cities, words) those that do: the ones found by their name first, then by their country
 //   cityPicker(...)      the box with the list under it, below
 //   cityFinder(...)      the box that finds any city or town, below
 //   otherCities()        the other cities of whoever is signed in, below
-import { sb, h, icon, fieldError } from './lib.js?v=20270102170754';
-import { read, sameMember } from './db.js?v=20270102170754';
-import { t, locale } from './i18n.js?v=20270102170754';
+import { sb, h, icon, fieldError } from './lib.js?v=20270102182902';
+import { read, sameMember } from './db.js?v=20270102182902';
+import { t, locale, sentenceGap } from './i18n.js?v=20270102182902';
 
 let known = null;
 export async function loadCities() {
@@ -34,13 +35,20 @@ export function cityLine({ name, region, country_code: code }, withRegion) {
   const said = !country || code === 'SG' || code === 'HK' || foldPlace(country) === foldPlace(name);
   return [name, withRegion && region, !said && country].filter(Boolean).join(', ');
 }
-export const hasPlace = (city, words) => (' ' + foldPlace(cityLine(city))).includes(' ' + foldPlace(words));
+const starts = (line, words) => (' ' + foldPlace(line)).includes(' ' + foldPlace(words));
+export const hasPlace = (city, words) => starts(cityLine(city), words);
+export function fitPlaces(cities, words) {
+  const fits = cities.filter(c => hasPlace(c, words)), byName = fits.filter(c => starts(c.name, words));
+  return [...byName, ...fits.filter(c => !byName.includes(c))];
+}
 
 // The picker: a box, and our main cities under it. Typing narrows them; words that fit none say so, over the whole list.
 //   value    the city to start from, as a row has it: { city, city_id, country_code }. One with a link is in the box. One
 //            that was only ever typed is shown beside an empty box, and stays unless another is picked or it's taken away.
 //   onPick   for a page of its own, where a pick saves at once: called with the city, and the list stays open. onClose is
-//            its X. Without onPick it's a box in a form: the list floats under it, and value() is what to save.
+//            its X. Without onPick it's a box in a form: the list opens in place under it, until a pick, its X, Escape or Tab
+//            shuts it, and value() is what to save. Pressing elsewhere leaves it open, so no button moves under the finger.
+//   onClear  on that page: called to take the city off, by the X of one that was only typed
 // Answers an element for the page (or for field()), with:
 //   .input     the box
 //   .set(v)    starts from another value, unless something is typed, picked or taken away here already
@@ -51,24 +59,24 @@ export const hasPlace = (city, words) => (' ' + foldPlace(cityLine(city))).inclu
 //              that can wait before check() and value(); the first-time form never does
 //   .check()   true, or false once it has said under the box that letters left in it aren't a pick
 let seq = 0;
-export function cityPicker({ value: start, onPick, onClose }) {
+export function cityPicker({ value: start, onPick, onClose, onClear }) {
   const id = 'cities-' + (++seq), page = !!onPick;
   let list, picked = null, kept = null, had = null, typing = false, touched = false, quiet = false, lines = [], active = null;   // list: undefined while it's read, null when it can't be
   const input = h('input', { type: 'text', name: 'city', role: 'combobox', autocomplete: 'off', spellcheck: 'false', maxlength: 120, placeholder: t('cities.find'),
     'aria-autocomplete': 'list', 'aria-controls': id, 'aria-expanded': 'false', 'aria-label': page ? t('cities.main_label') : null });
-  const x = h('button', { type: 'button', class: 'cityx', 'aria-label': t(page ? 'cities.close_list' : 'common.clear') }, icon('x', 16));
+  const x = h('button', { type: 'button', class: 'cityx', 'aria-label': t('cities.close_list') }, icon('x', 16));
   const note = h('div', { class: 'citynote', role: 'status' });
   const rows = h('div', { id, role: 'listbox', 'aria-label': t('cities.list_label') });
   const panel = h('div', { class: 'citypanel', hidden: !page }, note, rows);
   const was = h('div', { class: 'citywas' });
   const el = h('div', { class: 'citypick' + (page ? ' open' : '') }, h('div', { class: 'citybox' }, icon('search', 16), input, x), panel, was);
 
-  const wrong = words => fieldError(input, words, panel);   // straight under the box: the list floats, and the typed city comes after
+  const wrong = words => fieldError(input, words, panel);   // straight under the list's place: the typed city comes after
   const drawWas = () => {
     was.hidden = !kept || !!picked;
     if (was.hidden) return was.replaceChildren();
-    was.replaceChildren(h('span', { class: 'citytag' }, h('span', { text: kept }), page ? null : h('button', { type: 'button', class: 'cityx', 'aria-label': t('cities.remove', { city: kept }), onclick: e => {
-      e.preventDefault(); kept = null; changed(); drawWas(); quietly(); } }, icon('x', 16))),
+    was.replaceChildren(h('span', { class: 'citytag' }, h('span', { text: kept }), h('button', { type: 'button', class: 'cityx', 'aria-label': t('cities.remove', { city: kept }), onclick: e => {
+      e.preventDefault(); if (page) return onClear(); kept = null; changed(); drawWas(); quietly(); } }, icon('x', 16))),
       list === null ? '' : h('p', { class: 'hint', i18n: 'cities.not_ours_pick' }));
   };
   // the form this is in hears of a pick as it hears of any other change; the list stays shut while the box is given the focus
@@ -97,7 +105,7 @@ export function cityPicker({ value: start, onPick, onClose }) {
   };
   const draw = () => {
     const words = typing ? foldPlace(input.value) : '';
-    const fits = (list || []).filter(c => !words || hasPlace(c, words)), none = !!list && !fits.length;
+    const fits = words ? fitPlaces(list || [], words) : list || [], none = !!list && !fits.length;
     note.hidden = !!list && !none;
     note.replaceChildren(...none ? page ? [h('strong', { i18n: 'cities.not_ours' }), h('p', { i18n: 'cities.not_ours_add' })] : [h('strong', { i18n: 'cities.not_ours_pick' })]
       : list ? [] : [h('span', { class: 'hint', i18n: 'common.loading' })]);
@@ -125,9 +133,9 @@ export function cityPicker({ value: start, onPick, onClose }) {
   input.addEventListener('input', () => { typing = touched = true; picked = null; wrong(); drawWas(); open(); });
   input.addEventListener('focus', () => { if (!page && !quiet && !input.value && !shown()) open(); });
   input.addEventListener('click', () => { if (page || shown()) return; if (picked) { typing = false; input.select(); } open(); });
-  input.addEventListener('blur', shut);
   input.addEventListener('keydown', e => {
     if (e.isComposing) return;   // Enter and the arrows belong to the keyboard's own word list (Japanese)
+    if (e.key === 'Tab' && !page) return shut();
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (!shown()) open();
@@ -143,10 +151,7 @@ export function cityPicker({ value: start, onPick, onClose }) {
   panel.addEventListener('mousedown', e => e.preventDefault());
   el.addEventListener('click', e => { if (e.target !== input) e.preventDefault(); });
   x.addEventListener('mousedown', e => e.preventDefault());
-  x.addEventListener('click', () => {
-    if (page) return onClose();
-    input.value = ''; picked = null; typing = false; drawWas(); changed(); quietly(); open();
-  });
+  x.addEventListener('click', () => { if (page) return onClose(); quietly(); shut(); });
 
   el.input = input;
   el.set = v => { if (touched) had = linked(v); else from(v); };
@@ -197,10 +202,12 @@ const isMain = (main, p) => [main.country_code, FILED[main.country_code]].includ
 // The box, open, with what fits under it: main cities at once, then other cities and towns as they're found, each place once.
 //   onPick   called with the city: a main one as loadCities() has it, or one that was found, with its `osm`
 //   onClose  the box's X, and Escape
+//   main()   the id of their main city: it isn't offered, and when it's all that fits, a line says that's what it is
+// el.rest() takes the highlight off the rows, for a pick that wasn't added.
 // Nothing shows or is asked for one letter. An answer for words no longer in the box is dropped.
-export function cityFinder({ onPick, onClose }) {
+export function cityFinder({ onPick, onClose, main: theirs = () => null }) {
   const id = 'cities-' + (++seq), asker = sameMember();
-  let mains = [], words = '', found = [], state = 'looking', turn = 0, timer = null, lines = [], active = null;   // state: 'looking', 'done' or 'down'
+  let mains = [], words = '', found = [], state = 'looking', turn = 0, timer = null, lines = [], active = null, own = null;   // state: 'looking', 'done' or 'down'. own: their main city, when it fits the words
   const input = h('input', { type: 'text', role: 'combobox', autocomplete: 'off', spellcheck: 'false', maxlength: 120, placeholder: t('cities.other_find'),
     'aria-autocomplete': 'list', 'aria-controls': id, 'aria-expanded': 'false', 'aria-label': t('cities.other_add') });
   const rows = h('div', { id, role: 'listbox', 'aria-label': t('cities.other_list') });
@@ -217,23 +224,27 @@ export function cityFinder({ onPick, onClose }) {
     active.setAttribute('aria-selected', 'true'); input.setAttribute('aria-activedescendant', active.id); active.scrollIntoView({ block: 'nearest' });
   };
   const fits = () => {
-    const ours = mains.filter(c => hasPlace(c, words)), others = [];
+    const ours = fitPlaces(mains, words), others = [];
     for (const p of found) {
       const main = mains.find(c => isMain(c, p));   // ours, whatever kind of place the map calls it (Tokyo is a province there)
       if (main) { if (!ours.includes(main)) ours.push(main); }
       else if (['city', 'town'].includes(p.osm.kind) && !others.some(o => samePlace(o, p))) others.push(p);
     }
-    return [...ours, ...others];
+    own = ours.find(c => c.id === theirs()) || null;
+    return [...ours.filter(c => c !== own), ...others];
   };
   const where = (c, all) => {   // a main city's region shows only beside another of its name in that country
     const line = cityLine(c, c.osm || all.some(o => o !== c && same(o.name, c.name) && o.country_code === c.country_code));
     return line.slice(c.name.length + 2);
   };
+  const kana = () => locale() === 'ja' && /\p{Script=Hiragana}/u.test(words);   // the map has names in kanji, not as they're read
   const say = key => {   // what stands under the rows; said once, however often the rows are drawn
-    if (note.dataset.key === key) return;
-    note.dataset.key = key; note.hidden = !key; note.className = 'citynote under' + (key === 'down' ? '' : ' plain');
+    const as = key + (key === 'nothing' ? words : key === 'main' ? own.id : '');
+    if (note.dataset.key === as) return;
+    note.dataset.key = as; note.hidden = !key; note.className = 'citynote under' + (key === 'down' ? '' : ' plain');
     note.replaceChildren(...key === 'looking' ? [h('span', { class: 'hint', i18n: 'cities.looking' })]
-      : key ? [h('strong', { i18n: 'cities.' + key }), h('p', { i18n: `cities.${key}_text` })] : []);
+      : key === 'main' ? [h('strong', { text: cityLine(own) }), h('p', { i18n: 'cities.main_label' })]
+      : key ? [h('strong', { i18n: 'cities.' + key }), h('p', {}, key === 'nothing' && kana() ? t('cities.kanji') + sentenceGap() : null, t(`cities.${key}_text`))] : []);
   };
   const draw = () => {
     const show = enough(), all = show ? fits() : [], at = lines.indexOf(active);
@@ -243,7 +254,7 @@ export function cityFinder({ onPick, onClose }) {
       return h('div', { role: 'option', class: 'cityopt', id: id + '-' + i, 'aria-selected': 'false', onclick: () => onPick(c) }, h('strong', { text: c.name }), more ? h('span', { class: 'hint', text: more }) : null);
     });
     active = null; rows.replaceChildren(...lines); highlight(lines[at]);
-    say(!show ? '' : state !== 'done' ? state : all.length ? '' : 'nothing');
+    say(!show ? '' : state !== 'done' ? state : all.length ? '' : own ? 'main' : 'nothing');
   };
   const look = async () => {
     const my = turn, still = () => my === turn && el.isConnected && asker();
@@ -272,6 +283,7 @@ export function cityFinder({ onPick, onClose }) {
   panel.addEventListener('mousedown', e => e.preventDefault());   // the box keeps the focus
   loadCities().catch(() => null).then(got => { mains = got || []; draw(); });
   el.input = input;
+  el.rest = () => { highlight(null); lines.forEach(l => { l.classList.add('rest'); l.addEventListener('pointerleave', () => l.classList.remove('rest'), { once: true }); }); };
   return el;
 }
 
@@ -279,9 +291,10 @@ export function cityFinder({ onPick, onClose }) {
 // otherCities() answers the list of whoever is signed in, one for as long as they are:
 //   .list          the cities as last read, less any being removed; null until they have been
 //   .failed        they couldn't be read
-//   .tag(city)     its words, with the region when that country has another city of the name
+//   .tag(city)     its words, with the region unless it's a main city whose name no other there has
 //   .load()        reads the list again
 //   .add(city)     a city from cityFinder
+//   .drop(id)      takes off one that has become the main city, if it's there or the list isn't known: null when it isn't
 //   .remove(city)  gone from .list at once, and back if it didn't save
 //   .drawn         a function to call when any of that changes: the page showing it now
 // add and remove answer { state }: 'ok', 'limit' or 'full' as the database has it; 'failed', with { error }, when it isn't
@@ -300,7 +313,7 @@ function keep(still) {
   const next = job => { const p = last.then(job); last = p.catch(() => {}); return p; };
   const call = (fn, args, own) => still() ? read(s => sb.rpc(fn, args).abortSignal(s), own, still) : { state: 'failed' };
   const whole = r => r.state === 'answered' && !!r.data && Array.isArray(r.data.cities);
-  const nameless = cs => [...new Set(cs.filter(c => c.region && !named.has(c.name)).map(c => c.name))];
+  const nameless = cs => [...new Set(cs.filter(c => c.main && c.region && !named.has(c.name)).map(c => c.name))];
   // Only the names on this list are asked about, and each once until the list is loaded again
   const askNames = async names => {
     const some = names.slice(0, 50);
@@ -326,8 +339,7 @@ function keep(still) {
     }
     return { state: 'failed', error: r.error || new Error('the other cities were not saved') };
   });
-  // One that isn't known to have a twin shows its region all the same, unless it's a main city
-  me.tag = c => cityLine(c, named.has(c.name) || c.main ? [...(named.get(c.name) || []), ...(all || [])].some(o => o.id !== c.id && same(o.name, c.name) && o.country_code === c.country_code) : true);
+  me.tag = c => cityLine(c, !c.main || [...(named.get(c.name) || []), ...(all || [])].some(o => o.id !== c.id && same(o.name, c.name) && o.country_code === c.country_code));
   me.load = () => {
     all = null; me.failed = false; me.drawn();
     return next(async () => {
@@ -348,6 +360,11 @@ function keep(still) {
     going.delete(c.id);
     if (r.state !== 'gone') me.drawn();
     return r;
+  };
+  me.drop = async id => {
+    if (!id || (all && !all.some(c => c.id === id))) return null;
+    const r = await me.remove({ id });
+    return all ? r : null;   // the list isn't known: nothing on screen says it's one of them
   };
   return me;
 }

@@ -1,38 +1,38 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, initials, isHandle, dropSearches, lastSearches, keepSearch, dropSearch, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap, isAddress } from './lib.js?v=20270102170754';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20270102170754';
-import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270102170754';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20270102170754';
-import { iconsCard, iconsRow } from './icons.js?v=20270102170754';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate, sentenceGap } from './i18n.js?v=20270102170754';
-import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270102170754';
-import { placePicker } from './places.js?v=20270102170754';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20270102170754';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20270102170754';
-import { plainNote, refHref, KIND_CODE } from './notes.js?v=20270102170754';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270102170754';
-import { initInbox, inboxView, inboxNumber, inboxAt, countInbox } from './inbox.js?v=20270102170754';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270102170754';
-import { businessWireSection } from './wire_biz.js?v=20270102170754';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270102170754';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270102170754';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270102170754';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20270102170754';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270102170754';
-import { addPeopleButton } from './bizimport.js?v=20270102170754';
-import { noteDoor } from './doors.js?v=20270102170754';
-import { pubHeader, withNode, dayMonth, dayParts, shortTime, deletedOn, fullDay } from './pubhead.js?v=20270102170754';
-import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270102170754';
-import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, GONE } from './roles.js?v=20270102170754';
-import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold, detail as detailRow } from './scan.js?v=20270102170754';
-import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270102170754';
-import { watchAsks } from './asks.js?v=20270102170754';
-import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, failedPart, aboutBoxes, drawnSoon } from './person.js?v=20270102170754';
-import { pickFilter } from './pickfilter.js?v=20270102170754';
-import { initNotes, notesBlock, tagsRow, typedIn, dropIn } from './contactnotes.js?v=20270102170754';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, initials, isHandle, dropSearches, lastSearches, keepSearch, dropSearch, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap, isAddress } from './lib.js?v=20270102182902';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20270102182902';
+import { read, sendSame, sendTurn, sameMember, temporary } from './db.js?v=20270102182902';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20270102182902';
+import { iconsCard, iconsRow } from './icons.js?v=20270102182902';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate, sentenceGap } from './i18n.js?v=20270102182902';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20270102182902';
+import { placePicker } from './places.js?v=20270102182902';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20270102182902';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20270102182902';
+import { plainNote, refHref, KIND_CODE } from './notes.js?v=20270102182902';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20270102182902';
+import { initInbox, inboxView, inboxNumber, inboxAt, countInbox } from './inbox.js?v=20270102182902';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20270102182902';
+import { businessWireSection } from './wire_biz.js?v=20270102182902';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20270102182902';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20270102182902';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20270102182902';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20270102182902';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20270102182902';
+import { addPeopleButton } from './bizimport.js?v=20270102182902';
+import { noteDoor } from './doors.js?v=20270102182902';
+import { pubHeader, withNode, dayMonth, dayParts, shortTime, deletedOn, fullDay } from './pubhead.js?v=20270102182902';
+import { initSounds, sounds, readSounds, saveSounds, hear, said, SOUND_KINDS } from './sound.js?v=20270102182902';
+import { initRoles, profileRolesView, otherRolesLine, readRoles, loadRoles, listed, fitting, say as sayRole, own as ownRole, mainRole, roleOf, roleAt, roleSpot, roleSaves, saveRoleAt, pickAgain, ROLE_MAX, GONE } from './roles.js?v=20270102182902';
+import { cardAt, cardHash, cardPage, scanCard, cardLines, sayBox, sentSay, badged, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold, detail as detailRow } from './scan.js?v=20270102182902';
+import { cityLine, cityPicker, cityFinder, loadCities, otherCities } from './cities.js?v=20270102182902';
+import { watchAsks } from './asks.js?v=20270102182902';
+import { initPerson, personParts, personHead, section, twoTabs, reveal, extItem, extTyped, recordsOf, failedPart, aboutBoxes, drawnSoon } from './person.js?v=20270102182902';
+import { pickFilter } from './pickfilter.js?v=20270102182902';
+import { initNotes, notesBlock, tagsRow, typedIn, dropIn } from './contactnotes.js?v=20270102182902';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20270102170754';
+const STAMP = '20270102182902';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -133,11 +133,8 @@ const navBackRow = () => h('div', { class: 'side-backrow' }, navBack(), speaker(
 const navNav = (...items) => h('nav', { 'aria-label': t('nav.menu'), class: 'side-nav' }, ...items);
 // The end of the member's menu and of the app owner's account's: the language, the account switch, Sign out, small print
 const navEnd = () => [h('div', { class: 'side-meta' }, langPicker(), switchItem(adm), h('button', { class: 'link', onclick: signOut, i18n: 'nav.signout' })), legalLinks()];
-// A business's logo, square; its initials when it has none
-function navLogo(b, size) {
-  return mediaUrl(b.logo_path) ? logoBox(b.logo_path, b.name, size) : h('span', { class: 'logo ' + size, 'aria-hidden': 'true',
-    text: initials(b.name) });
-}
+// A business's logo, square
+const navLogo = (b, size) => logoBox(b.logo_path, b.name, size);
 // The speaker at the top of every menu (new-look 104 part 3): one setting with the switch in Settings. A save that fails
 // leaves it as it was and says so under the row it's in, or by the ordinary message when that's no longer on screen.
 Object.assign(ICONS, { speaker: 'M3 9v6h4l5 4V5L7 9z', speakeroff: 'M3 9v6h4l5 4V5L7 9zM15.5 9l6 6M21.5 9l-6 6', waves: 'M15.5 9.2a4 4 0 0 1 0 5.6M18.3 6.4a8 8 0 0 1 0 11.2' });
@@ -653,11 +650,14 @@ function waitingView() {
 const notKept = error => { if (isGone(error) || (held && isOnHold(error))) { fail(error); return null; } console.error(error); return false; };
 // "That didn’t save" under a switch or a choice, and read out: show(box) puts it there, clear() takes it away. When the
 // row has left the page (they went on before the answer came), the ordinary message says it instead.
+let newestNote = null;   // one at a time: the next one takes it away
 function notSavedNote(row) {
   let note = null, by = null;
   const clear = () => { if (note) { note.remove(); by.removeAttribute('aria-describedby'); note = null; } };
   return { clear, show: box => {
     clear();
+    if (newestNote && newestNote !== clear) newestNote();
+    newestNote = clear;
     if (!row.isConnected) return flash(t('common.error'), 'bad');
     note = hintFor(by = box, 'settings.not_saved', null, 'p'); note.className = 'notsaved'; note.setAttribute('role', 'alert');
     row.after(note);
@@ -783,7 +783,8 @@ function citiesSection(nav, edit) {
     h('h3', { class: 'cityothers', i18n: 'cities.other_heading' }), others.el, others.said, h('p', { class: 'hint', i18n: 'cities.other_hint' }));
 }
 // Your other cities as tags (new-look 103), on the profile and the cities page: only you ever see them. A tag's X takes the
-// city off at once. `add` is the button after the tags. They're read again as the page opens, and nothing waits for them.
+// city off at once. `add` is the button after the tags, there once they've been read: a list that couldn't be read never looks
+// like having none. They're read again as the page opens, and nothing waits for them.
 //   .el, .said   the tags, and the line for what didn't save, each to go where the page has it
 //   .tell(r)     says how a change went (otherCities' answer), here or, once they've left the page, in the bar; true when it saved
 function cityTags(nav, add) {
@@ -793,8 +794,10 @@ function cityTags(nav, add) {
     if (r.state === 'gone') return false;
     if (r.state === 'ok') { flash(t('common.saved')); return true; }
     if (r.error && notKept(r.error) === null) return false;
-    const words = t({ limit: 'cities.limit', full: 'cities.full' }[r.state] || 'settings.not_saved');
-    if (nav.live() && said.isConnected) said.replaceChildren(h('p', { class: 'notsaved', role: 'alert', text: words })); else flash(words, 'bad', 8000);
+    const words = r.state === 'limit' ? t('cities.limit') + sentenceGap() + t('cities.limit_text') : t(r.state === 'full' ? 'cities.full' : 'settings.not_saved');
+    if (!nav.live() || !said.isConnected) flash(words, 'bad', 8000);
+    else if (r.state === 'limit') said.replaceChildren(h('div', { class: 'citynote citylimit', role: 'alert' }, h('strong', { i18n: 'cities.limit' }), h('p', { i18n: 'cities.limit_text' })));   // nothing went wrong, so it isn't red
+    else said.replaceChildren(h('p', { class: 'notsaved', role: 'alert', text: words }));
     return false;
   };
   const remove = async (c, at) => {
@@ -808,13 +811,13 @@ function cityTags(nav, add) {
   const draw = () => {
     const on = document.activeElement, key = on && el.contains(on) && on !== add && on.closest('.citytag') ? on.closest('.citytag').dataset.key : null, was = on === add;
     el.replaceChildren(...own && mine.list ? mine.list.map(tag)
-      : !own || mine.failed ? [h('div', { class: 'cityfail', role: 'alert' }, h('p', { i18n: 'app.load_failed' }), h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => { if (!own) return location.reload(); el.focus({ preventScroll: true }); mine.load(); } }))]
-      : [h('p', { class: 'hint', role: 'status', i18n: 'common.loading' })], add);
+      : !own || mine.failed ? [h('div', { class: 'cityfail', role: 'alert' }, h('p', { i18n: 'cities.others_failed' }), h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => { if (!own) return location.reload(); el.focus({ preventScroll: true }); mine.load(); } }))]
+      : [h('p', { class: 'hint', role: 'status', i18n: 'common.loading' })], own && mine.list ? add : null);
     if (was) add.focus({ preventScroll: true });
     else if (key) { const b = el.querySelector(`[data-key="${CSS.escape(key)}"] .cityx`); if (b) b.focus({ preventScroll: true }); }
   };
   if (own) { mine.drawn = draw; mine.load(); } else draw();
-  return { el, said, tell, add: mine.add };
+  return { el, said, tell, add: mine.add, drop: mine.drop };
 }
 
 // Your profile as it is now: another device may have changed it since the app opened. What answers is the copy from then on.
@@ -852,7 +855,10 @@ const wholeUrl = v => { try { return !!safeUrl(v) && !!new URL(v).host; } catch 
 const wayWrong = (way, v) => way !== 'linkedin' ? (looksLikePhone(v) ? 'profile.phone_rejected' : null)
   : /\s/.test(v) ? 'profile.linkedin_space' : v && !wholeUrl(v) ? 'profile.linkedin_web' : null;
 // What's in the box, as it would be saved: a LinkedIn address typed without https:// (as the drawing has it) gets it
-const wayTyped = (way, box) => way === 'linkedin' ? box.value.trim().replace(/^(?=([a-z0-9-]+\.)*linkedin\.com([/?#]|$))/i, 'https://') : cleanHandle(box.value);
+const wholeLinkedIn = v => v.replace(/^(?=([a-z0-9-]+\.)*linkedin\.com([/?#]|$))/i, 'https://');
+const wayTyped = (way, box) => way === 'linkedin' ? wholeLinkedIn(box.value.trim()) : cleanHandle(box.value);
+// A saved address as the box shows it: without https://, when it's one that gets it back
+const shortLinkedIn = url => { const v = url.replace(/^https:\/\//, ''); return wholeLinkedIn(v) === url ? v : url; };
 
 function waysSection(edit) {
   const uid = me.id, myEmail = (session.user && session.user.email) || '';
@@ -861,16 +867,16 @@ function waysSection(edit) {
   const label = text => h('div', { class: 'label', text });
   // a work email's business is beside the label on a computer and under the address on a phone: a link, or plain words with no page
   const bizNode = w => w.biz ? h('a', { href: '#/b/' + w.biz.handle, text: w.biz.name }) : h('span', { text: workName(w) });
-  const workLineOf = (w, end) => line(
+  const workLineOf = (w, end, under) => line(
     h('div', { class: 'label' }, t('profile.way_work_email'), workName(w) ? h('span', { class: 'waybiz-wide' }, ' · ', bizNode(w)) : null),
-    [w.email, workName(w) ? h('div', { class: 'hint waybiz' }, bizNode(w)) : null], end);
-  const waitTag = () => h('a', { class: 'pill waittag', href: '#/profile/work', i18n: 'profile.work_waiting' });
+    [w.email, workName(w) ? h('div', { class: 'hint waybiz' }, bizNode(w)) : null, under], end);
+  const waitTag = () => h('div', { class: 'waitunder' }, h('a', { class: 'pill waittag', href: '#/profile/work', i18n: 'profile.work_waiting' }));
   const view = () => {
     const shows = priv && priv.card_shows, chans = (priv && priv.channels) || {}, url = me.linkedin;
     return [
       line(label(t('profile.way_email')), myEmail, mark(onMyCard(shows, 'email'))),
       myWork.map(w => workLineOf(w, mark(onMyCard(shows, 'work_email', w.id)))),
-      myWaiting.map(w => workLineOf(w, waitTag())),
+      myWaiting.map(w => workLineOf(w, null, waitTag())),
       CHANNELS.filter(k => chans[k]).map(k => line(label(wayName(k)), chans[k], mark(onMyCard(shows, k)))),
       url ? line(label(wayName('linkedin')), safeUrl(url) ? h('a', { href: safeUrl(url), target: '_blank', rel: 'noopener', text: url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '') }) : url, mark(onMyCard(shows, 'linkedin'))) : null,
       h('p', { class: 'hint', i18n: 'profile.card_note' })];
@@ -893,9 +899,9 @@ function waysSection(edit) {
       const email = toggle('email', t('profile.way_email'), onMyCard(was, 'email'));
       const works = myWork.map(w => ({ w, name: [t('profile.way_work_email'), workName(w)].filter(Boolean).join(' · ') })).map(x => ({ ...x, sw: toggle('work_' + x.w.id, x.name + ', ' + x.w.email, onMyCard(was, 'work_email', x.w.id)) }));
       const change = () => h('div', { class: 'hint' }, h('a', { href: '#/profile/work', i18n: 'profile.change_work' }));
-      const workRows = [...works.map(x => [x.name, x.w, x.sw.el]), ...myWaiting.map(w => [[t('profile.way_work_email'), workName(w)].filter(Boolean).join(' · '), w, waitTag()])];
+      const workRows = [...works.map(x => [x.name, x.w, x.sw.el]), ...myWaiting.map(w => [[t('profile.way_work_email'), workName(w)].filter(Boolean).join(' · '), w, null, waitTag()])];
       const boxes = Object.fromEntries(CARD_WAYS.map(k => {
-        const box = h('input', { name: k, value: saved(k), maxlength: k === 'linkedin' ? 300 : 60, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', inputmode: k === 'linkedin' ? 'url' : null, placeholder: k === 'linkedin' ? 'https://' : null });
+        const box = h('input', { name: k, value: k === 'linkedin' ? shortLinkedIn(linkedWas) : saved(k), maxlength: k === 'linkedin' ? 300 : 60, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', inputmode: k === 'linkedin' ? 'url' : null, placeholder: k === 'linkedin' ? 'linkedin.com/in/' : null });
         const sw = toggle(k, wayName(k), !!saved(k) && onMyCard(was, k));
         return [k, { box, sw, el: row(h('label', { class: 'f' }, h('span', { text: wayName(k) }), box), sw.el) }];
       }));
@@ -914,7 +920,7 @@ function waysSection(edit) {
       return { kids: [
         h('p', { class: 'hint', i18n: 'profile.switch_note' }), h('p', { class: 'hint', i18n: 'profile.reach_hint' }),
         row(fixed(t('profile.way_email'), myEmail), email.el),
-        workRows.map(([name, w, end], i) => row(fixed(name, w.email, i === workRows.length - 1 ? change() : null), end)),
+        workRows.map(([name, w, end, under], i) => row(fixed(name, w.email, [under, i === workRows.length - 1 ? change() : null]), end)),
         CARD_WAYS.filter(k => saved(k)).map(k => boxes[k].el), extra, add],
       check: () => {
         CARD_WAYS.forEach(k => fieldError(boxes[k].box));
@@ -1001,7 +1007,7 @@ function birthdaySection(edit) {
       const day = num('birth_day', pv.birth_day, 2), year = num('birth_year', '', 4);
       const month = h('select', { name: 'birth_month' }, h('option', { value: '', text: '' }), [...Array(12)].map((_, i) => h('option', { value: String(i + 1), selected: pv.birth_month === i + 1, text: monthName(i + 1) })));
       const wrong = h('p', { class: 'fielderr', id: 'birthday-err', role: 'alert' }), all = [day, month, year];
-      const mark = on => { wrong.textContent = on.length ? t('profile.birthday_wrong') : '';
+      const mark = (on, key = 'profile.birthday_wrong') => { wrong.textContent = on.length ? t(key) : '';
         all.forEach(b => { const bad = on.includes(b); if (bad) b.setAttribute('aria-invalid', 'true'); else b.removeAttribute('aria-invalid'); b.setAttribute('aria-describedby', (bad ? wrong.id + ' ' : '') + 'birthday-hint'); }); };
       mark([]);
       const bad = (...on) => ({ show: () => { mark(on); on[0].focus(); } });   // the boxes to look at, which go red
@@ -1032,6 +1038,7 @@ function birthdaySection(edit) {
         const [d, m, y] = typed(), none = d == null && m == null && y == null;
         if (none) return true;
         const off = [!(d >= 1 && d <= 31) && day, !m && month, !(y >= 1900 && y <= 9999) && year].filter(Boolean);   // empty, or no such number
+        if (off.length && typed().every((v, i) => v == null || !off.includes(all[i]))) return { show: () => { mark(off, 'profile.birthday_rest'); off[0].focus(); } };   // only part of it
         if (off.length) return bad(...off);
         if (!realDate(d, m, y)) return bad(day, month);
         if (Date.UTC(y, m - 1, d) > Date.now()) return bad(year);
@@ -1072,7 +1079,7 @@ async function profileNameView() {
     company: box('company', { maxlength: 200, autocomplete: 'organization' })
   };
   const city = cityPicker({ value: p }), cityWas = { city: p.city || null, city_id: p.city_id || null };
-  const photo = imageField({ path: p.avatar_path, mode: 'crop', aspect: 1, round: true, hint: 'profile.photo_frame', choose: 'profile.photo_change', tooBig: 'media.too_big', cantRead: 'media.wrong_kind' });
+  const photo = imageField({ path: p.avatar_path, mode: 'crop', aspect: 1, round: true, hint: 'profile.photo_frame', choose: 'profile.photo_change', add: 'profile.photo_add', tooBig: 'media.too_big', cantRead: 'media.wrong_kind' });
   photo.querySelector('.error').before(hintFor(photo.querySelector('button'), 'profile.photo_size', null, 'p'));
   const said = h('p', { class: 'notsaved', role: 'alert', hidden: true });
   let dirty = false, saving = false, cancelled = false;
@@ -1119,6 +1126,7 @@ async function profileNameView() {
     dirty = false;
     if (!me || me.id !== uid) return;
     Object.assign(me, row); myCards = null;   // what was just saved is the copy now
+    if (row.city_id && row.city_id !== cityWas.city_id) otherCities().drop(row.city_id);   // the main city isn't one of the others too
     const removing = clearPictures(uid, old);   // the save has gone through, so the old file goes, whatever comes of the rest
     // Usually it's gone in a moment. A storage that stalls holds nothing up: the profile says so when it's known
     const inTime = await Promise.race([removing.then(() => true), new Promise(ok => setTimeout(() => ok(false), 2000))]);
@@ -1166,8 +1174,9 @@ async function profileCitiesView(adding) {
     if (land) change.focus();
   };
   const open = land => {
-    const picker = cityPicker({ value: me, onPick: save, onClose: () => shut(true) });
-    spot.replaceChildren(picker);
+    const off = () => save({ name: null, id: null });
+    const picker = cityPicker({ value: me, onPick: save, onClose: () => shut(true), onClear: off });
+    spot.replaceChildren(...[picker, me.city_id ? h('button', { type: 'button', class: 'btn small ghost cityoff', i18n: 'cities.take_off', onclick: off }) : null].filter(Boolean));
     picker.input.parentNode.after(said);   // between the box and the list, where a phone's keyboard doesn't cover it
     if (land) picker.input.focus();
   };
@@ -1183,6 +1192,8 @@ async function profileCitiesView(adding) {
       Object.assign(me, row); myCards = null; unsure = false;
       flash(t('common.saved'));
       if (nav.live()) shut(true);
+      const off = await others.drop(row.city_id);   // it isn't one of the others too
+      if (off && off.state !== 'ok') others.tell(off);
       return;
     }
     const error = r.error || new Error('the city was not saved');
@@ -1196,12 +1207,13 @@ async function profileCitiesView(adding) {
   // Other cities: a pick saves at once and closes the search; one that didn't save leaves it open, with why under it
   const add = h('button', { type: 'button', class: 'btn small ghost', i18n: 'cities.other_add', onclick: () => find() }), found = h('form', { class: 'othercity', onsubmit: e => e.preventDefault() });
   const others = cityTags(nav, add);
-  const close = () => { others.said.replaceChildren(); found.replaceChildren(); add.hidden = false; add.focus({ preventScroll: true }); };
+  const close = () => { others.said.replaceChildren(); found.replaceChildren(); add.hidden = false; (add.isConnected ? add : others.el).focus({ preventScroll: true }); };
   const find = () => {
-    const finder = cityFinder({ onClose: close, onPick: async c => {
+    const finder = cityFinder({ onClose: close, main: () => me && me.city_id, onPick: async c => {
       if (!ours()) return fail(new Error('another member is signed in'));
       others.said.replaceChildren();
-      if (others.tell(await whileLocked(found, () => others.add(c))) && finder.isConnected) close();
+      const r = await whileLocked(found, () => others.add(c));
+      if (others.tell(r)) { if (finder.isConnected) close(); } else if (r.state === 'limit') finder.rest();
     } });
     others.said.replaceChildren(); add.hidden = true; found.replaceChildren(finder); finder.input.focus();
   };
@@ -1508,7 +1520,7 @@ function roleBox(biz, w = {}, adding) {
   let pick = null, touched = false, kept = null, typedHere = '';   // kept: the role shown while it can't be changed
   const now = () => { const b = roleAt(biz.page()); return b && b.at ? { id: b.at.role, words: b.at.name } : { id: w.role_id || null, words: w.title || null }; };
   const said = r => ownRole(r.id, r.words, !biz.page());
-  const box = h('input', { name: 'role', maxlength: 120, value: said(now()), placeholder: t('work.title_ph') });
+  const box = h('input', { name: 'role', maxlength: ROLE_MAX, value: said(now()), placeholder: t('work.title_ph') });
   const el = h('div', { class: 'bizbox' }, field('work.title', box));
   const take = r => { touched = true; pick = r; box.value = r.id ? ownRole(r.id, r.words) : r.words; open(false); box.dispatchEvent(new Event('change', { bubbles: true })); };
   const listRole = i => ({ id: i.role, words: i.name });
@@ -1727,7 +1739,7 @@ async function profileWorkView() {
     const old = w.replaces && myWork.find(x => x.id === w.replaces), about = h('div', { class: 'waitsays' });
     const tell = () => {
       const sent = linkSent.has(w.id), told = { email: w.email, old: old && old.email };
-      about.replaceChildren(...[sent ? h('b', { i18n: 'work.inbox' }) : null, h('p', { text: t(sent ? (old ? 'work.inbox_change' : 'work.inbox_sent') : old ? 'work.waits_change' : 'work.waits', told) })].filter(Boolean));
+      about.replaceChildren(...[sent ? h('b', { i18n: 'work.inbox' }) : null, h('p', { text: t(sent ? (old ? 'work.inbox_change' : 'work.inbox_sent') : old ? 'work.waits_change' : 'work.waits', told) + (sent ? sentenceGap() + t('work.inbox_signed_in') : '') })].filter(Boolean));
     };
     tell();
     const press = (label, run) => { const b = edit.opener(h('button', { type: 'button', class: 'btn small ghost', i18n: label, onclick: async () => {
@@ -1909,7 +1921,7 @@ function profileView() {
     last_name: inp('last_name', { maxlength: 80, autocomplete: 'family-name' }),
     aka: inp('aka', { maxlength: 80, autocomplete: 'nickname' }),
     handle: inp('handle', { required: true, maxlength: 31 }),   // no pattern: a handle that won't do gets our words under the box, not the browser's
-    roles: inp('roles', { maxlength: 500 }),
+    roles: inp('roles', { maxlength: ROLE_MAX }),
     company: inp('company', { maxlength: 200 }),
     linkedin: inp('linkedin', { inputmode: 'url', placeholder: 'https://', maxlength: 300 })   // no type=url: an address that won't do gets our words under the box, not the browser's
   };
@@ -1933,9 +1945,10 @@ function profileView() {
   // First time: fill in what they already told us on the join form
   sb.rpc('my_signup').then(({ data: su }) => {
     if (!su) return;
-    const fill = (el, v) => { if (v && !el.value) { el.value = String(v).slice(0, Number(el.getAttribute('maxlength')) || 1000); el.dispatchEvent(new Event('input')); } };
+    const fill = (el, v, most = Number(el.getAttribute('maxlength')) || 1000) => { if (v && !el.value) { el.value = String(v).slice(0, most); el.dispatchEvent(new Event('input')); } };
     fill(f.first_name, su.first_name); fill(f.last_name, su.last_name); city.set(su);
-    fill(f.roles, su.roles); fill(f.company, su.company); fill(f.linkedin, su.linkedin);
+    fill(f.roles, su.roles, 500);   // what they wrote then stays whole
+    fill(f.company, su.company); fill(f.linkedin, su.linkedin);
     if (su.work_email) workReady.then(w => w.prefill(su.work_email));
     const suggestion = ((su.first_name || '') + (su.last_name || '')).toLowerCase().normalize('NFKD').replace(/[^a-z0-9_]/g, '').slice(0, 30);
     if (suggestion.length >= 2) fill(f.handle, suggestion);
@@ -2068,11 +2081,11 @@ function faceTabs(face, folded, redraw) {
     ...myWork.map(w => row(w.id, w.biz ? navLogo(w.biz, 'sm') : h('span', { class: 'logo sm nopage', 'aria-hidden': 'true' }, icon('mail', 18)), workNameOrAddress(w), address(w))));
   return h('div', { class: 'cardfaces', role: 'group', 'aria-label': t('card.faces') }, chosen, list);
 }
-// The one line under your handle: which card this is, or what you do and where, then your city
+// The lines under your handle, as other people see them: what you do, the business, then your city. A card with no role
+// says the business and the city; with neither, only the city (the tab above says which card it is)
 function cardLine(face) {
-  const role = () => face && me && (workRole(face) || mainRole()), at = face && (face.biz || (face.business_typed || '').trim()) ? workNameOrAddress(face) : null;
-  const what = r => !face ? t('card.personal') : r && at ? t('card.role_at', { role: r, business: at }) : r || at || t('settings.work_card');
-  return roleSpot('p', { class: 'hint' }, () => [what(role()), me && me.city].filter(Boolean).join(' · '));
+  const biz = () => !face ? me.company : face.biz ? face.biz.name : face.business_typed;
+  return roleSpot('div', { class: 'cardlines' }, () => me ? cardLines(face && workRole(face) || mainRole(), biz(), me.city) : []);
 }
 // A QR, drawn once the QR library has loaded (lib.js loadQR). The canvas is shown at once, blank and the QR's size;
 // if the library can't load, it tries again every few seconds for as long as the canvas is on screen.
@@ -2424,7 +2437,7 @@ async function workEmailsEditor() {
   const { data } = await allBusinesses(), wrap = h('div', { class: 'workrows' });
   const addRow = first => {
     const email = h('input', { type: 'email', maxlength: 200, value: first || '', placeholder: 'you@company.com' });
-    const biz = businessBox(() => data || []), title = h('input', { maxlength: 120, placeholder: t('work.title_ph') });
+    const biz = businessBox(() => data || []), title = h('input', { maxlength: ROLE_MAX, placeholder: t('work.title_ph') });
     const row = h('div', { class: 'workrow' }, field('work.email', email), h('div', { class: 'row' }, biz, field('work.title', title)),
       h('button', { type: 'button', class: 'link', i18n: 'common.remove', onclick: () => { row.remove(); wrap.dispatchEvent(new Event('change', { bubbles: true })); } }));
     row.read = () => ({ email: email.value.trim(), title: title.value.trim() || null, ...(biz.value() || { id: null, name: null }) });
@@ -2557,7 +2570,7 @@ async function disconnectFrom(who, connection, nav, redraw) {
   // by id: someone who isn't listed can stop being found by their handle once you aren't connected
   nav.address('#/m/' + encodeURIComponent(who.member));
   redraw(who.member);
-  const done = await personPop({ title: t('member.disconnected_title'), ok: t('common.done'), cancel: false, body: h('p', { text: t('member.disconnected_body', { name }) }) });
+  const done = await personPop({ title: t('member.disconnected_title'), ok: t('common.done'), quiet: true, cancel: false, body: h('p', { text: t('member.disconnected_body', { name }) }) });
   if (done) nav.go('#/contacts');
 }
 // ---------- blocking a person (new-look 58 part 2) ----------
@@ -2600,7 +2613,7 @@ async function blockPerson(who, nav, redraw) {
   redraw(who.member);
   if (!yes) return;
   let report = false;
-  const done = await personPop({ title: t('block.you_blocked', { name }), ok: t('common.done'), cancel: false,
+  const done = await personPop({ title: t('block.you_blocked', { name }), ok: t('common.done'), quiet: true, cancel: false,
     body: h('p', {}, withNode('block.change_mind', 'where', h('a', { href: '#/contacts/blocked/' + who.member, i18n: 'block.where', onclick: e => e.currentTarget.closest('dialog').close() }))),
     buttons: shut => [h('button', { type: 'button', class: 'btn small ghost', text: t('report.too', { name }), onclick: e => { report = true; shut(e); } })] });
   if (report) return reportPerson(who, nav, redraw, true);
@@ -2637,7 +2650,7 @@ async function reportPerson(who, nav, redraw, blocked) {
     if (r) flash(r === true ? t('report.left_sent') : r.left, r === true ? 'ok long' : 'bad long', 6000);
     return;
   }
-  await personPop({ title: t('report.thanks'), ok: t('common.done'), cancel: false,
+  await personPop({ title: t('report.thanks'), ok: t('common.done'), quiet: true, cancel: false,
     body: [h('p', { i18n: 'report.thanks_body' }), blocked ? null : h('p', { class: 'more', text: t('report.block_too', { name }) })],
     buttons: shut => blocked ? [] : [h('button', { type: 'button', class: 'btn small ghost', text: t('block.menu', { name }), onclick: e => { block = true; shut(e); } })] });
   if (block && nav.live()) await blockPerson(who, nav, redraw);
@@ -2834,7 +2847,7 @@ const sentBox = (p, at, redraw) => sayBox(t('scan.sent'), t('ask.on', { date: da
 async function cancelAsk(p, at, redraw) {
   const name = callName(p), id = at.conn.id, mine = sameMember();
   const yes = await appDialog({ cls: 'setdlg persondlg cancelask', title: t('ask.cancel_title'), ok: t('ask.cancel'), okLast: true, cancel: false,
-    body: [h('p', { text: t('ask.cancel_until', { name, date: longDay(at.mine.ask_again_from) }) }), h('p', { text: t('ask.cancel_scan', { name }) })],
+    body: [h('p', { text: t('ask.cancel_until', { name, date: dayMonth(at.mine.ask_again_from) }) }), h('p', { text: t('ask.cancel_scan', { name }) })],
     buttons: [h('button', { type: 'button', class: 'btn ghost', i18n: 'ask.keep', onclick: e => { const d = e.currentTarget.closest('dialog'); if (!d.querySelector('[aria-busy]')) d.close(); } })],
     submit: async () => {
       const r = await sendSame(s => sb.rpc('connection_take_back', { p_connection: id }).abortSignal(s));
@@ -6694,7 +6707,7 @@ function businessTeamView(b, team, people, offices, handle) {
   }));
   // Ticket 12: nobody goes on the team without saying yes. The admin invites with a proposed role; the member answers in
   // the inbox. Invites still waiting are listed with Withdraw invite.
-  const th = h('input', { placeholder: '@handle', maxlength: 31 }), tt = h('input', { maxlength: 120, placeholder: t('biz.title') });
+  const th = h('input', { placeholder: '@handle', maxlength: 31 }), tt = h('input', { maxlength: ROLE_MAX, placeholder: t('biz.title') });
   let adding = false;   // one invite at a time
   const said = { invited: ['team.invite_sent', 'ok'], waiting: ['team.invite_already', 'bad'], on_team: ['team.invite_on_team', 'bad'],
     daily_limit: ['team.invite_daily_limit', 'bad'], unavailable: ['team.invite_unavailable', 'bad'] };
@@ -7815,11 +7828,11 @@ const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions
   rpc: askFirst(adminAwake, rpcTwice) };
 function rpcWithin(fn, args, signal) { return sb.rpc(fn, args).abortSignal(signal); }   // for db.js's read and sendSame, which end a slow try
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20270102170754'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20270102182902'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20270102170754'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20270102182902'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
-  areports: { load: () => import('./areports.js?v=20270102170754'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
+  areports: { load: () => import('./areports.js?v=20270102182902'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
     here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {

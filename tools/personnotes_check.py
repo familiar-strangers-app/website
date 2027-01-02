@@ -108,7 +108,7 @@ with sync_playwright() as p:
     btn(pg, 'Adding a note').click(); check('pressed again with nothing typed: closed', pg.locator(FORM).count() == 0 and js(pg, "document.activeElement.matches('.addnote')"))
     btn(pg, 'Add a note').click(); save(pg); check('nothing written: said, and nothing is sent', 'Write something first.' in text(pg, FORM) and not writes(pg, 'conversations'), text(pg, FORM)); shot(pg, 'Noteadd_nothing')
     pg.keyboard.type('Wants to bring @Fri'); go(pg, 600); rows = [' '.join(x.split()) for x in pg.locator('.mention-opt').all_inner_texts()]
-    check('@: people and businesses, each with what it is and a picture', rows == ['FL Frieda Lane Contact', 'FM Frida Marsh On the app', 'FR Fritz Reed Contact', 'F Frizzle Enterprises Business'], rows)
+    check('@: people and businesses, each with what it is and a picture', rows == ['FL Frieda Lane Contact', 'FM Frida Marsh On the app', 'FR Fritz Reed Contact', 'FE Frizzle Enterprises Business'], rows)
     r = js(pg, "(() => { const a = document.querySelector('.mentions').getBoundingClientRect(), e = document.querySelector('.editor').getBoundingClientRect(), f = document.querySelector('.convform').getBoundingClientRect(); return [a.top > e.top, a.top < e.bottom, a.left >= f.left, a.right <= f.right]; })()")
     check('it’s under the words, inside the box', all(r), r); check('the first is picked out', pg.locator('.mention-opt.on').count() == 1 and 'Frieda' in text(pg, '.mention-opt.on')); fits(pg, 'the look-up'); shot(pg, 'Noteadd')
     pg.keyboard.press('ArrowDown'); check('the arrows move it', 'Frida Marsh' in text(pg, '.mention-opt.on')); pg.keyboard.press('ArrowUp'); pg.keyboard.press('Enter'); go(pg, 100)
@@ -127,7 +127,7 @@ with sync_playwright() as p:
     # two with one name: the handle tells them apart, and for someone not on the app, where they work
     twins = dict(FOUND, people=FOUND['people'] + [{'kind': 'member', 'id': uid(0x61), 'title': 'Frieda Lane', 'handle': 'friedalane', 'avatar_path': None, 'connected': True, 'sub': None}, {'kind': 'offline', 'id': uid(0x62), 'title': 'Fritz Reed', 'handle': None, 'avatar_path': None, 'connected': False, 'sub': 'The Wine Cellar'}])
     x = full(); x['rpc']['search_all'] = twins; c, pg = opened(x); typed(pg, 'Ask @Fri'); go(pg, 600); rows = [' '.join(y.split()) for y in pg.locator('.mention-opt').all_inner_texts()]
-    check('@: two with one name are told apart', rows == ['FL Frieda Lane @frieda', 'FM Frida Marsh On the app', 'FR Fritz Reed Contact', 'FL Frieda Lane @friedalane', 'FR Fritz Reed The Wine Cellar', 'F Frizzle Enterprises Business'], rows); fits(pg, 'two with one name'); shot(pg, 'Noteadd_samename'); c.close()
+    check('@: two with one name are told apart', rows == ['FL Frieda Lane @frieda', 'FM Frida Marsh On the app', 'FR Fritz Reed Contact', 'FL Frieda Lane @friedalane', 'FR Fritz Reed The Wine Cellar', 'FE Frizzle Enterprises Business'], rows); fits(pg, 'two with one name'); shot(pg, 'Noteadd_samename'); c.close()
 
     # ---------- the day a new note is about ----------
     day = now - datetime.timedelta(days=40); DAY, DAYSAID = day.strftime('%Y-%m-%d'), f'{day.day} {MON[day.month - 1]}' + ('' if day.year == YEAR else f' {day.year}'); LATER = (now + datetime.timedelta(days=3)).strftime('%Y-%m-%d')

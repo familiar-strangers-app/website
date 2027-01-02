@@ -3,7 +3,7 @@
 #    the same setting: either one moves the other, and what's stored is the member's own, read again when the app opens.
 #  - Off to start with. On: turning it on, a Save and a Done that worked each play one. A save that failed, a switch,
 #    moving about, and a Save in another pop-up play nothing. Each kind plays a different one each time.
-#  - "Hear it" plays its own kind with sound on or off. With motion turned off nothing plays by itself; Hear it still does.
+#  - "Hear it" plays its own kind with sound on or off. Motion turned off changes nothing: it is about movement, not sound.
 #  - A browser with no audio, or that refuses it or never answers: silent, no errors, and saves go through.
 #  - Nothing is made before the first press. Signed out, on hold and on a card's or event's own page: no speaker.
 #  - Every sound is drawn by the browser's own audio, and isn't silence.
@@ -225,12 +225,12 @@ with sync_playwright() as p:
     check('nothing is kept in the browser', not pg.evaluate("Object.keys(localStorage).concat(Object.keys(sessionStorage)).filter(k => /sound/i.test(k))"))
     c.close()
 
-    # 6. motion turned off: nothing by itself, and Hear it still plays
+    # 6. motion turned off is about movement: the sounds play all the same
     c, pg = ctx_for(mock(), still=True)
     press(pg); shut(pg); edit(pg).click(); pg.wait_for_timeout(900)
-    check('with motion turned off, turning it on and a Save are silent', n(pg) == 0 and name(pg) == 'Turn sound off', played(pg))
+    check('with motion turned off, turning it on and a Save each play one', n(pg) == 2 and name(pg) == 'Turn sound off', played(pg))
     go(pg, '#/settings'); hearit(pg, 1)
-    check('... and Hear it still plays', n(pg) == 1); c.close()
+    check('... and Hear it plays', n(pg) == 3); c.close()
 
     # 7. audio that isn't there, throws, refuses, stays asleep or never answers
     for audio in ('none', 'throws', 'refuses', 'stays', 'stalls'):
@@ -352,10 +352,18 @@ with sync_playwright() as p:
         pg.evaluate('k => window.__release(k)', hold); pg.wait_for_timeout(900)
         check(f'{what}: answered after someone else signed in, it is silent', held >= 1 and on == 'Turn sound off' and n(pg) == 0 and pg.locator('.flash').count() == 0, (held, on, n(pg), pg.locator('.flash').all_inner_texts())); c.close()
 
-    # 9c. the rings: Who can find you's thick, Sounds' thin, both as drawn
+    # 9c. the rings: one look for every one in the app, a 2px black ring with a pink dot in the picked one
     c, pg = ctx_for(mock())
     ring = lambda sel: pg.evaluate("s => { const c = getComputedStyle(document.querySelector(s)); return [c.appearance, c.width, c.borderTopWidth]; }", sel)
-    check('the rings', ring('main .findctl input[type=radio]') == ['none', '18px', '2px'] and ring('main .soundkind input')[0] == 'auto' and ring('main .soundkind input')[1] == '18px', (ring('main .findctl input[type=radio]'), ring('main .soundkind input')))
+    RING = ['none', '18px', '2px']
+    check('the rings', ring('main .findctl input[type=radio]') == RING and ring('main .soundkind input') == RING, (ring('main .findctl input[type=radio]'), ring('main .soundkind input')))
+    PLACES = ('label.ch', 'label.radiorow', 'label.coverpick', 'label.roleopt', 'dialog.setdlg label.setopt', 'dialog.newlist label.owneropt', 'dialog.pickone label.owneropt', 'dialog.plandlg label.radiorow', 'div.reportform label.radiorow', 'div.findctl label.ch', 'div.soundkind label')
+    got = pg.evaluate("""places => places.map(x => { const box = document.createElement('div'); let at = box;
+      for (const s of x.split(' ')) { const [tag, c] = s.split('.'), e = document.createElement(tag); if (c) e.className = c; if (tag === 'dialog') e.setAttribute('open', ''); at.append(e); at = e; }
+      at.innerHTML = '<input type="radio" name="t" checked><input type="radio" name="t">'; document.querySelector('main').append(box);
+      const look = [...at.children].map(r => { const s = getComputedStyle(r); return [s.appearance, s.width, s.height, s.borderTopWidth, s.borderTopColor, s.borderTopLeftRadius, s.backgroundImage === 'none' ? 'empty' : 'dot']; }); box.remove(); return [x, look]; })""", PLACES)
+    LOOK = ['none', '18px', '18px', '2px', 'rgb(17, 17, 17)', '50%']
+    check('wherever a ring is, it looks the same', all(l == [[*LOOK, 'dot'], [*LOOK, 'empty']] for _, l in got), [g for g in got if g[1] != [[*LOOK, 'dot'], [*LOOK, 'empty']]])
     c.close()
 
     # 10. the other languages

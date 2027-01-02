@@ -77,6 +77,14 @@ with sync_playwright() as p:
                 got = pg.evaluate(HEADS); story = [x[1:] for x in got if x[0]]; rest = [x[1:] for x in got if not x[0]]
                 check(W, len(story) == 1 and story[0][1:] == (['30px', '8px', '7px'] if wide else ['24px', '10px', '6px']) and (not wide or story[0][0] in [x[0] for x in rest]), 'the story heading, as the others', got)
             tag = pg.evaluate(TAG, '#ways .waittag'); check(W, len(tag) == 1 and tag[0][:2] == ['11px', 'none'] and tag[0][2] <= 22 and tag[0][3:] == ['9px', 'rgb(17, 17, 17)', True, True], f'{lang}: the waiting tag', tag)
+            # a heading beside a button is never broken inside a word: with no room for both, the button goes under it
+            SPLIT = """() => [...document.querySelectorAll('.mypage .sechead h2')].filter(e => e.getClientRects().length).flatMap(e => { const n = e.firstChild, s = n.textContent, bad = [];
+              for (const m of s.matchAll(/\\S+/g)) { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); if (new Set([...r.getClientRects()].map(x => Math.round(x.top))).size > 1) bad.push(m[0]); } return bad; })"""
+            if lang != 'ja':
+                check(W, pg.evaluate(SPLIT) == [], f'{lang}: a heading broken inside a word', pg.evaluate(SPLIT))
+                real = pg.evaluate("document.querySelector('#birthday-h').textContent"); pg.evaluate("document.querySelector('#birthday-h').textContent = 'Donaudampfschifffahrtsgesellschaft'"); under = pg.evaluate("() => { const h = document.querySelector('#birthday-h').getBoundingClientRect(), b = document.querySelector('#birthday-edit').getBoundingClientRect(); return b.top >= h.bottom - 1; }")
+                if wide: check(W, under and pg.evaluate(SPLIT) == [], f'{lang}: a heading with no room: the button is not under it', [under, pg.evaluate(SPLIT)])
+                pg.evaluate("w => { document.querySelector('#birthday-h').textContent = w; }", real)
             shot(pg, W, f'waiting-{lang}'); edit(pg, 'ways')
             t2 = pg.evaluate(TAG, '.editp .waittag'); check(W, t2 == tag, f'{lang}: the waiting tag in open ways', t2)
             shot(pg, W, f'ways-{lang}'); row(pg, '18px' if wide else '28px', f'{lang}: ways')
@@ -89,8 +97,12 @@ with sync_playwright() as p:
             pg.goto(BASE + '/app/#/profile/name'); wait(pg, 700); row(pg, '18px', f'{lang}: You')
             got = pg.evaluate("""() => { const b = s => document.querySelector('.namephoto ' + s).getBoundingClientRect(), p = b('.imgprev'), c = b('.imgfield .btns .btn'), hs = [...document.querySelectorAll('.namephoto .imgfield > .hint')].map(x => x.getBoundingClientRect());
               return [Math.round((c.top + hs.at(-1).bottom) / 2 - (p.top + p.bottom) / 2), Math.round(hs[0].top - c.bottom), Math.round(c.left - p.right), hs.length, Math.round(hs[1].top - hs[0].bottom)]; }""")
-            check(W, abs(got[0]) <= 1 and got[1:] == [8, 18, 2, 4], f'{lang}: the words beside the photo', got); shot(pg, W, f'You-{lang}')
+            check(W, abs(got[0]) <= 1 and got[1:] == [8, 18 if wide else 12, 2, 4], f'{lang}: the words beside the photo', got); shot(pg, W, f'You-{lang}')
             ctx.close()
+            ctx, pg = open_page(W, path='#/profile/name', me={'locale': lang, 'avatar_path': 'u/u1/a.jpg'}, first=f"localStorage.setItem('fs_lang', '{lang}');")
+            two = [[e.inner_text(), e.bounding_box()] for e in pg.locator('.namephoto .btns .btn:visible').all()]
+            check(W, [x for x, _ in two] == [T['profile.photo_change'], T['common.remove']] and abs(two[0][1]['y'] - two[1][1]['y']) < 1 and two[1][1]['x'] >= two[0][1]['x'] + two[0][1]['width'] + 8, f'{lang}: Remove is beside Change photo', two)
+            shot(pg, W, f'You-photo-{lang}'); ctx.close()
         T = json.load(open('docs/app/i18n/ja.json'))
         check(W, not [k for k, v in T.items() if '仕事のメール' in v or '個人のカード' in v], 'ja: one word for a work email, and one for the personal card')
     for W in widths:
@@ -194,7 +206,7 @@ with sync_playwright() as p:
         ctx, pg = open_page(W, me={'linkedin': None}, priv={**PRIV, 'card_shows': {'channels': True}})
         pg.evaluate("a => { const T = window.__MOCK.tables; T.profiles[0].linkedin = a; T.profile_private[0].card_shows = { channels: true, linkedin: true }; }", A)
         edit(pg, 'ways')
-        check(W, pg.locator('.editp input[name=linkedin]').input_value() == A and pg.locator('.editp input[name=on_linkedin]').is_checked(), 'the section opens without the LinkedIn added on another device')
+        check(W, pg.locator('.editp input[name=linkedin]').input_value() == A.replace('https://', '') and pg.locator('.editp input[name=on_linkedin]').is_checked(), 'the section opens without the LinkedIn added on another device')
         pg.evaluate("a => { window.__MOCK.tables.profiles[0].linkedin = a; }", B)
         pg.locator('.editp input[name=signal]').fill('new.2'); save(pg)
         check(W, stored(pg, 'profile_private')[0]['card_shows'].get('linkedin') is True and stored(pg, 'profile_private')[0]['channels']['signal'] == 'new.2' and stored(pg, 'profiles')[0]['linkedin'] == B and sent(pg, 'profiles') == [], 'changing Signal alone', [stored(pg, 'profile_private')[0], sent(pg, 'profiles')])
@@ -210,8 +222,12 @@ with sync_playwright() as p:
             edit(pg, 'ways'); n = len(sent(pg, 'profiles')); pg.locator('.editp input[name=linkedin]').fill(v); save(pg)
             check(W, sent(pg, 'profiles')[n:] == ([{'linkedin': full}] if full else []) and pg.locator('.editp').count() == 0, f'LinkedIn typed as {v}', [sent(pg, 'profiles')[n:], alert(pg)])
             if pg.locator('.editp').count(): pg.locator('.editp').get_by_text('Cancel', exact=True).click(); wait(pg)
-        edit(pg, 'ways'); check(W, pg.locator('.editp input[name=linkedin]').input_value().startswith('https://'), 'the full address is not in the box')
+        edit(pg, 'ways'); check(W, pg.locator('.editp input[name=linkedin]').input_value() == 'LinkedIn.com/in/d', 'LinkedIn is not shown without https://', pg.locator('.editp input[name=linkedin]').input_value())
         ctx.close()
+        # an address that isn't at LinkedIn needs its https://, so it keeps it; opened and saved as it is, neither sends anything
+        for had, shows in (('https://tim.example/about', 'https://tim.example/about'), ('http://linkedin.com/in/old', 'http://linkedin.com/in/old'), ('https://linkedin.com/in/timbern', 'linkedin.com/in/timbern')):
+            ctx, pg = open_page(W, me={'linkedin': had}); edit(pg, 'ways'); got = pg.locator('.editp input[name=linkedin]').input_value(); save(pg)
+            check(W, got == shows and sent(pg, 'profiles') == [] and pg.locator('.editp').count() == 0, f'LinkedIn saved as {had}: shown as {got}', sent(pg, 'profiles')); ctx.close()
 
         # two work emails, one waiting, a typed name; and none at all
         two = WORK + [{'id': 'w2', 'profile_id': 'u1', 'email': 'tim@harbour.nz', 'business_id': None, 'business_typed': 'Harbour Sounds', 'position': 1}]
@@ -220,7 +236,9 @@ with sync_playwright() as p:
         check(W, pg.locator('#ways .wayline', has_text='tim@harbour.nz').locator('a').count() == 0 and 'Harbour Sounds'.lower() in pg.locator('#ways').inner_text().lower(), 'a typed name is not plain words')
         check(W, pg.locator('#ways .wayline', has_text='new@koze.nz').locator('a.pill').get_attribute('href') == '#/profile/work' and pg.locator('#ways a.pill').inner_text() == 'Waiting for you to confirm', 'a waiting address')
         shot(pg, W, 'Profile-waiting')
-        edit(pg, 'ways')
+        UNDER = """s => { const a = document.querySelector(s + ' .waittag'), b = a.closest(s), r = document.createRange(), v = b.querySelector('.wayval'); r.selectNodeContents(v.firstChild); const t = r.getBoundingClientRect(), g = a.getBoundingClientRect(); return [g.top >= t.bottom - 1, Math.abs(g.left - t.left) < 2, v.firstChild.textContent]; }"""
+        check(W, pg.evaluate(UNDER, '#ways .wayline') == [True, True, 'new@koze.nz'], 'the waiting tag is not under the address', pg.evaluate(UNDER, '#ways .wayline'))
+        edit(pg, 'ways'); check(W, pg.evaluate(UNDER, '.editp .wayrow') == [True, True, 'new@koze.nz'], 'the waiting tag is not under the address in the open section', pg.evaluate(UNDER, '.editp .wayrow'))
         check(W, pg.locator('.editp a:visible', has_text='Change your work emails').count() == 1 and pg.locator('.editp input[name^=on_work_]').count() == 2, 'a switch for each work email, one link')
         shot(pg, W, 'Profileedit-twowork')
         pg.locator('label.wayswitch:has(input[name=on_work_w2])').click(); save(pg)
@@ -246,8 +264,10 @@ with sync_playwright() as p:
                          (('31', '12', str(year + 1)), ['year']), (('x', '5', '1988'), ['day']), (('31', '2', '1988'), ['day', 'month'])):
             if not pg.locator('.editp').count(): edit(pg, 'birthday')   # it closed on the one before: that's said already
             bd(*v); save(pg)
-            check(W, alert(pg) == [EN['profile.birthday_wrong']] and red(pg) == marks and pg.evaluate("document.activeElement.name.replace('birth_', '')") == marks[0], f'a date that cannot be: {v}', [alert(pg), red(pg)])
+            check(W, alert(pg) == [EN['profile.birthday_rest' if '' in v else 'profile.birthday_wrong']] and red(pg) == marks and pg.evaluate("document.activeElement.name.replace('birth_', '')") == marks[0], f'a date that cannot be: {v}', [alert(pg), red(pg)])
         shot(pg, W, 'Profileedit-birthdayerror')
+        bd('45', '', '1988'); save(pg); check(W, alert(pg) == [EN['profile.birthday_wrong']] and red(pg) == ['day', 'month'], 'a number that cannot be, and an empty box: about the number', [alert(pg), red(pg)])
+        bd('3', '', '1988'); save(pg); check(W, alert(pg) == ['Fill in the rest of the date, or clear it.'], 'half a date', alert(pg)); shot(pg, W, 'Profileedit-birthdayhalf')
         rpcs = lambda: [r for r in pg.evaluate('window.__rpcs || []') if 'birthday_save' in json.dumps(r)]
         check(W, rpcs() == [], 'a date that cannot be was sent', rpcs())
         check(W, sent(pg, 'profile_private')[1:] == [], 'half a date was saved', sent(pg, 'profile_private'))
@@ -344,7 +364,10 @@ with sync_playwright() as p:
         # "You": the handle's errors, a failed save, the photo's words, leaving
         ctx, pg = open_page(W, path='#/profile/name')
         pg.locator('input[name=handle]').fill('a b'); save(pg); check(W, alert(pg) == [EN['profile.handle_invalid']], 'a handle that will not do', alert(pg))
+        hline = pg.locator('.f:has(input[name=handle]) > .hint'); check(W, not hline.is_visible(), 'the error does not take the place of the line under the handle'); shot(pg, W, 'You-handle-error')
         pg.locator('input[name=handle]').fill('timbern2')
+        two = pg.locator('.namephoto .btns .btn:visible'); mine = pg.evaluate("window.__MOCK.tables.profiles[0].avatar_path || null")
+        check(W, not mine and two.all_inner_texts() == ['Add a photo'], 'no photo: Add a photo, and no Remove', two.all_inner_texts())
         pg.evaluate("location.hash = '#/contacts'"); wait(pg); check(W, len(pg.asked) == 1 and pg.url.endswith('#/profile/name'), 'leaving "You" does not ask', pg.asked)
         f = pg.locator('.imgfield input[type=file]')
         f.set_input_files({'name': 'a.jpg', 'mimeType': 'image/jpeg', 'buffer': b'\0' * (25 * 1024 * 1024 + 1)}); wait(pg, 600)

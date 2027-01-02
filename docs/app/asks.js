@@ -3,13 +3,13 @@
 // (Scanyes), or that the request has gone (Scanask_phonegone). One at a time, oldest first.
 // Only a scan of the code on this screen, a moment ago, comes up here: the sheet says "Just scanned your code". Every other
 // request, and one closed without an answer, waits where requests wait (Contacts).
-import { h, icon, fullName, land, noSuchFn, serverTime } from './lib.js?v=20270102170754';
-import { t } from './i18n.js?v=20270102170754';
-import { avatar } from './media.js?v=20270102170754';
-import { read, sameMember } from './db.js?v=20270102170754';
-import { sayBox, badged, detail, startedBy, waitBox, unavailableBox } from './scan.js?v=20270102170754';
-import { throwAway } from './notes.js?v=20270102170754';
-import { dropIn, typedIn } from './contactnotes.js?v=20270102170754';
+import { h, icon, fullName, land, noSuchFn, serverTime } from './lib.js?v=20270102182902';
+import { t } from './i18n.js?v=20270102182902';
+import { avatar } from './media.js?v=20270102182902';
+import { read, sameMember } from './db.js?v=20270102182902';
+import { sayBox, badged, detail, startedBy, waitBox, unavailableBox } from './scan.js?v=20270102182902';
+import { throwAway } from './notes.js?v=20270102182902';
+import { dropIn, typedIn } from './contactnotes.js?v=20270102182902';
 
 // How long after an answer the next check goes; after one that failed it's twice as long each time, up to `slowest`. A
 // check is one try, given up after db.js's limit (8 seconds), and never sent while another is unanswered.
@@ -135,7 +135,7 @@ export function watchAsks(o) {
   }
   function draw(kind, a, title, ...kids) {
     if (!sheet) open();
-    const eyebrow = kind !== 'yes' ? h('p', { class: 'askwhy', i18n: 'ask.just_scanned' }) : null, head = h('h2', { id: 'asktitle', tabindex: '-1', text: title });
+    const eyebrow = kind === 'ask' ? h('p', { class: 'askwhy', i18n: 'ask.just_scanned' }) : null, head = h('h2', { id: 'asktitle', tabindex: '-1', text: title });
     Object.assign(sheet, { kind, ask: a, busy: false, drawn: performance.now(), view: {} });
     o.changed();   // the page behind was drawn before this
     sheet.box.replaceChildren(...[eyebrow, kind === 'yes' ? h('div', { class: 'asktop' }, head, h('button', { type: 'button', class: 'iconbtn', 'aria-label': t('common.close'), onclick: leave }, icon('x', 18))) : head,
