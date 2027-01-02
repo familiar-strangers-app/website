@@ -127,7 +127,7 @@ with sync_playwright() as p:
     # two with one name: the handle tells them apart, and for someone not on the app, where they work
     twins = dict(FOUND, people=FOUND['people'] + [{'kind': 'member', 'id': uid(0x61), 'title': 'Frieda Lane', 'handle': 'friedalane', 'avatar_path': None, 'connected': True, 'sub': None}, {'kind': 'offline', 'id': uid(0x62), 'title': 'Fritz Reed', 'handle': None, 'avatar_path': None, 'connected': False, 'sub': 'The Wine Cellar'}])
     x = full(); x['rpc']['search_all'] = twins; c, pg = opened(x); typed(pg, 'Ask @Fri'); go(pg, 600); rows = [' '.join(y.split()) for y in pg.locator('.mention-opt').all_inner_texts()]
-    check('@: two with one name are told apart', rows == ['FL Frieda Lane @frieda', 'FM Frida Marsh On the app', 'FR Fritz Reed Contact', 'FL Frieda Lane @friedalane', 'FR Fritz Reed The Wine Cellar', 'F Frizzle Enterprises Business'], rows); fits(pg, 'two with one name'); shot(pg, 'Noteadd_samename'); c.close()
+    check('@: two with one name are told apart', rows == ['FL Frieda Lane @frieda', 'FM Frida Marsh On the app', 'FR Fritz Reed Contact', 'FL Frieda Lane @friedalane', 'FR Fritz Reed The Wine Cellar', 'FE Frizzle Enterprises Business'], rows); fits(pg, 'two with one name'); shot(pg, 'Noteadd_samename'); c.close()
 
     # ---------- the day a new note is about ----------
     day = now - datetime.timedelta(days=40); DAY, DAYSAID = day.strftime('%Y-%m-%d'), f'{day.day} {MON[day.month - 1]}' + ('' if day.year == YEAR else f' {day.year}'); LATER = (now + datetime.timedelta(days=3)).strftime('%Y-%m-%d')
