@@ -167,7 +167,7 @@ with sync_playwright() as p:
         c, pg = open_at(mock([A]), page + '/card')
         check(f'{name}: opened from its own address', says in show(pg) and wide_open(pg) == WIDE and (not WIDE or pg.locator('main .mypage').count() == 1), show(pg))
         if name == 'business': check('business: no logo: two letters on light grey', pg.evaluate("(e => [e.textContent, getComputedStyle(e).backgroundColor])(document.querySelector('.showcard .logo'))") == ['BB', 'rgb(243, 243, 243)'])
-        if name == 'passed-on': lines = pg.locator('.showcard .cardlines > *'); check('passed-on: the role, the business and the city, on lines of their own', lines.all_inner_texts() == ['A&R', 'Northside', 'Seoul'] and len(set(lines.evaluate_all('l => l.map(x => x.getBoundingClientRect().top)'))) == 3, pg.locator('.showcard').inner_text())
+        if name == 'passed-on': lines = pg.locator('.showcard .cardlines').locator('.cardrole, .cardbiz > b:first-child, .cardcity'); tops = lines.evaluate_all('l => l.map(x => Math.round(x.getBoundingClientRect().bottom))'); check('passed-on: the role, the business and the city, set as on your own card', lines.all_inner_texts() == ['A&R', 'Northside', 'Seoul'] and tops[1] - tops[0] >= 20 and (abs(tops[2] - tops[1]) < 4 if WIDE else tops[2] - tops[1] >= 20), (tops, pg.locator('.showcard').inner_text()))
         else: shot(pg, f'Showcard-{name}-ownaddress')
         pg.locator('.showtop a.iconbtn').click(); pg.wait_for_timeout(900)
         check(f'{name}: and closed', pg.url.endswith('#/profile' if WIDE else page) and pg.locator('.showmode').count() == 0, pg.url); c.close()

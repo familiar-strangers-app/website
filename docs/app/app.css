@@ -2110,7 +2110,7 @@ dialog.setdlg.extdlg .partfailed{margin-top:10px}
 .conv .convhead>p{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-width:0;overflow-wrap:anywhere}
 .convform .convhead .hint{font-size:var(--text-label)}
 .noteday{position:relative;padding:0;text-align:left}.noteday::after{content:'';position:absolute;inset:-10px -6px}
-.daybox{margin-top:10px}.daybox[hidden]{display:none}.daybox input{max-width:100%;min-height:38px;border:var(--line) solid var(--ink);background:var(--white);padding:6px 8px;font:var(--text-field) var(--mono)}.daybox :is(.hint,.error){min-height:0;margin:4px 0 0;font-size:var(--text-small)}
+.daybox{margin-top:10px}.daybox[hidden]{display:none}.daybox input{max-width:100%;min-height:38px;border:var(--line) solid var(--ink);background:var(--white);padding:6px 8px;font:var(--text-field) var(--mono)}.daybox p:is(.hint,.error){min-height:0;margin:4px 0 0;font-size:var(--text-small)}
 .pinlabel{display:inline-flex;align-items:center;gap:4px;font-size:var(--text-label);font-weight:700;color:var(--pink-deep)}
 .conv .moremenu .menu-pop{left:auto;right:0}
 .conv .moremenu>summary{position:relative;width:28px;height:28px;border-width:var(--line-small)}
@@ -2304,7 +2304,7 @@ dialog.setdlg.extdlg .partfailed{margin-top:10px}
 .searchpage .searchfield input::placeholder{color:var(--muted);opacity:1}
 .searchpage .hint{font-size:var(--text-small)}
 .searchpage .chiprow{flex-wrap:wrap;gap:8px;overflow:visible;margin:14px 0 0;padding:0}
-.searchpage .chiprow.picks{margin-top:10px}.searchpage .chiprow:empty{display:none}
+.searchpage .chiprow.picks{margin-top:10px}.searchout{margin:8px 0 0}.searchpage .chiprow:empty{display:none}
 .searchpage .fchip{line-height:1.2;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .searchpage .fchip.pick{display:inline-flex;align-items:center;gap:6px;background:var(--pale)}.fchip.pick .icon{flex:none}
 .searchline{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-top:14px}
