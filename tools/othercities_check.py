@@ -80,6 +80,7 @@ with sync_playwright() as p:
     def box(pg): return pg.locator('.othercity input')
     def add(pg): return pg.locator('main').get_by_role('button', name=EN['cities.other_add'], exact=True)
     def said(pg): l = pg.locator('.citytags ~ div > .notsaved:visible'); return text(l) if l.count() else ''
+    def limit(pg): l = pg.locator('.citylimit:visible'); return text(l) if l.count() else ''
     def focused(l): return l.evaluate('e => e === document.activeElement')
     def off(pg, name): return pg.get_by_role('button', name=EN['cities.remove'].replace('{city}', name), exact=True)
     def find(pg, words, wait=380): box(pg).fill(words); pg.wait_for_timeout(wait); return rows(pg)
@@ -113,10 +114,10 @@ with sync_playwright() as p:
         pg.locator('.othercity .cityopt', has_text='Colorado').click(); pg.wait_for_timeout(400)
         want = FOUND['welling'][2]['properties']
         check(sent(pg) == [('other_city_add_searched', {'p_name': 'Wellington', 'p_region': 'Colorado', 'p_country': 'US', 'p_osm_type': 'R', 'p_osm_id': want['osm_id'], 'p_kind': 'town'})], 'one that was found, as the map has it', sent(pg))
-        check(tags(pg) == ['Tokyo, Japan', 'Wellington, United States'] and flashes(pg) == 1 and not box(pg).count() and focused(add(pg)), 'it’s a tag, and the search closes', tags(pg)); shot(pg, 'Cityfind-added')
+        check(tags(pg) == ['Tokyo, Japan', 'Wellington, Colorado, United States'] and flashes(pg) == 1 and not box(pg).count() and focused(add(pg)), 'it’s a tag, and the search closes', tags(pg)); check(pg.locator('.citytag').last.inner_text().strip().startswith('Wellington, Colorado'), 'with its region'); shot(pg, 'Cityfind-added')
         add(pg).click(); find(pg, 'Lima'); pg.keyboard.press('ArrowDown'); pg.keyboard.press('Enter'); pg.wait_for_timeout(400)
         check(sent(pg)[-1] == ('other_city_add', {'p_city': 'city-Lima'}) and tags(pg)[-1] == 'Lima, Peru', 'a main one, by the keyboard', sent(pg)[-1])
-        add(pg).click(); find(pg, 'tokyo'); pg.locator('.othercity .cityopt').click(); pg.wait_for_timeout(400); check(tags(pg) == ['Tokyo, Japan', 'Wellington, United States', 'Lima, Peru'], 'one already there changes nothing', tags(pg))
+        add(pg).click(); find(pg, 'tokyo'); pg.locator('.othercity .cityopt').click(); pg.wait_for_timeout(400); check(tags(pg) == ['Tokyo, Japan', 'Wellington, Colorado, United States', 'Lima, Peru'], 'one already there changes nothing', tags(pg))
         add(pg).click(); find(pg, 'lima'); pg.keyboard.press('Escape'); check(not box(pg).count() and focused(add(pg)), 'Escape closes it'); add(pg).click(); pg.locator('.othercity .cityx').click(); check(not box(pg).count() and focused(add(pg)) and len(sent(pg)) == 3, 'and so does the X'); ctx.close()
 
         # 3. what is sent to the map service: the words, and nothing that says who is asking
@@ -148,13 +149,13 @@ with sync_playwright() as p:
         how['fail'] = 2; check(find(pg, 'mel') == ['Melbourne | Australia'] and note(pg) == DOWN, 'main cities stand over the words', [rows(pg), note(pg)]); shot(pg, 'Cityfind-down-main')
         pg.locator('.othercity .cityopt').click(); pg.wait_for_timeout(400); check(tags(pg) == ['Tokyo, Japan', 'Melbourne, Australia'], 'and can be added', tags(pg)); ctx.close()
 
-        # 6. regions on tags: only where that country has another city of the name, on this list or not
-        ctx, pg = start('profile/cities', others=('sp-oh', 'ham-on', 'city-Portland')); check(tags(pg) == ['Springfield, Ohio, United States', 'Hamilton, Canada', 'Portland, United States'], 'a region where it’s needed', tags(pg))
+        # 6. regions on tags: on every city that isn't a main one, and on a main one where that country has another of the name
+        ctx, pg = start('profile/cities', others=('sp-oh', 'ham-on', 'city-Portland')); check(tags(pg) == ['Springfield, Ohio, United States', 'Hamilton, Ontario, Canada', 'Portland, United States'], 'a region on all but the main ones', tags(pg))
         add(pg).click(); find(pg, 'portland'); pg.locator('.othercity .cityopt', has_text='Maine').click(); pg.wait_for_timeout(400)
-        check(tags(pg) == ['Springfield, Ohio, United States', 'Hamilton, Canada', 'Portland, Oregon, United States', 'Portland, Maine, United States'], 'a second of one name: both say which', tags(pg))
+        check(tags(pg) == ['Springfield, Ohio, United States', 'Hamilton, Ontario, Canada', 'Portland, Oregon, United States', 'Portland, Maine, United States'], 'a second of one name: both say which', tags(pg))
         reads = pg.evaluate("(window.__fromCalls || []).filter(x => x === 'cities').length"); check(reads <= 3, 'the cities list isn’t read each time', reads); ctx.close()
         ctx, pg = start('profile/cities', others=('ham-on', 'city-Portland'), before="window.__readFail = { cities: false };"); pg.evaluate("location.hash = '#/profile'"); pg.wait_for_timeout(400)
-        pg.evaluate("window.__readFail = { cities: true }; location.hash = '#/profile/cities'"); pg.wait_for_timeout(500); check(tags(pg) == ['Hamilton, Ontario, Canada', 'Portland, United States'], 'when that can’t be asked, the region shows', tags(pg)); ctx.close()
+        pg.evaluate("window.__readFail = { cities: true }; location.hash = '#/profile/cities'"); pg.wait_for_timeout(500); check(tags(pg) == ['Hamilton, Ontario, Canada', 'Portland, United States'], 'when that can’t be asked, the same', tags(pg)); ctx.close()
 
         # 7. saves that fail: the list as it stood, and why
         ctx, pg = start(); FAILS = "window.__rpcFailIf = (n) => /^(other_city_|my_other)/.test(n)"; pg.evaluate(FAILS); find(pg, 'lima'); pg.locator('.othercity .cityopt').click(); pg.wait_for_timeout(500)
@@ -165,7 +166,7 @@ with sync_playwright() as p:
         pg.evaluate('window.__rpcError = null'); pg.locator('.othercity .cityopt').click(); pg.wait_for_timeout(300); check(tags(pg) == ['Tokyo, Japan', 'Lima, Peru'] and not said(pg), 'and then it works'); ctx.close()
         # no answer to an add or a remove: it's sent once, and the list, read with retries, says whether it was saved
         LOST, NEVER, LIST = '__hold', '__rpcHang', "window.__rpcFailIf = (n => { let left = 2; return f => f === n && left-- > 0; })('my_other_cities');"
-        for words, fn, name in [('napier', 'other_city_add_searched', 'Napier, New Zealand'), ('lima', 'other_city_add', 'Lima, Peru')]:
+        for words, fn, name in [('napier', 'other_city_add_searched', "Napier, Hawke's Bay, New Zealand"), ('lima', 'other_city_add', 'Lima, Peru')]:
             ctx, pg = start(); pg.evaluate(f"window.{LOST} = {{ {fn}: true }}; {LIST}"); find(pg, words); pg.locator('.othercity .cityopt').click(); pg.wait_for_timeout(1200)
             check(tags(pg) == ['Tokyo, Japan', name] and not said(pg) and flashes(pg) == 1 and len(sent(pg)) == 1, f'{fn}: saved though no answer came', [tags(pg), said(pg), len(sent(pg))]); ctx.close()
             ctx, pg = start(); pg.evaluate(f"window.{NEVER} = {{ {fn}: 1 }}; {LIST}"); find(pg, words); pg.locator('.othercity .cityopt').click(); pg.wait_for_timeout(1200)
@@ -183,8 +184,10 @@ with sync_playwright() as p:
         pg.evaluate('window.__rpcFailIf = null'); pg.locator('.othercity .cityopt').click(); pg.wait_for_timeout(300); check(tags(pg) == ['Tokyo, Japan', 'Lima, Peru'] and not said(pg), 'pressed again', tags(pg)); ctx.close()
         # the day's limit, and 200
         ctx, pg = start(before="window.__MOCK.cityAdds = { u1: 10 };"); find(pg, 'napier'); pg.locator('.othercity .cityopt').click(); pg.wait_for_timeout(300)
-        check(said(pg) == EN['cities.limit'] == 'You’ve added a few cities today. Pick the closest one for now, or try again tomorrow.' and tags(pg) == ['Tokyo, Japan'] and box(pg).count() == 1, 'the day’s limit', said(pg)); shot(pg, 'Cityfind-limit')
-        check(said(pg) and pg.locator('.citytags ~ div > .notsaved').bounding_box()['y'] > pg.locator('.othercity').bounding_box()['y'], 'under the box'); find(pg, 'lima'); pg.locator('.othercity .cityopt').click(); pg.wait_for_timeout(300); check(tags(pg)[-1] == 'Lima, Peru' and not said(pg), 'a main one still goes on')
+        check(limit(pg) == EN['cities.limit'] + ' ' + EN['cities.limit_text'] == 'You’ve added a few cities today. Pick the closest one for now, or try again tomorrow.' and not said(pg) and tags(pg) == ['Tokyo, Japan'] and box(pg).count() == 1, 'the day’s limit', limit(pg)); shot(pg, 'Cityfind-limit')
+        look = pg.evaluate("(() => { const c = getComputedStyle(document.querySelector('.citylimit')), r = getComputedStyle(document.querySelector('.othercity .cityopt')); return [c.backgroundColor, c.color, r.backgroundColor]; })()")
+        check(look == ['rgb(238, 238, 238)', 'rgb(17, 17, 17)', 'rgb(255, 255, 255)'], 'in the grey box, not red, and the row is white again', look)
+        check(limit(pg) and pg.locator('.citylimit').bounding_box()['y'] > pg.locator('.othercity').bounding_box()['y'], 'under the box'); find(pg, 'lima'); pg.locator('.othercity .cityopt').click(); pg.wait_for_timeout(300); check(tags(pg)[-1] == 'Lima, Peru' and not said(pg) and not limit(pg), 'a main one still goes on')
         pg.evaluate("for (let i = 0; i < 198; i++) { window.__MOCK.tables.cities.push({ id: 'x' + i, name: 'Town ' + i, region: null, country_code: 'NZ', main: null }); window.__MOCK.otherCities.u1.push('x' + i); }"); add(pg).click(); find(pg, 'osaka'); pg.locator('.othercity .cityopt').click(); pg.wait_for_timeout(400)
         check(said(pg) == EN['cities.full'] and len(tags(pg)) == 200, 'two hundred', [said(pg), len(tags(pg))]); ctx.close()
 
@@ -201,6 +204,17 @@ with sync_playwright() as p:
         ctx, pg = start(others=()); pg.evaluate("window.__hold = { other_city_add: 1 }; window.__rpcError = { other_city_add: { code: '22023', message: 'no', status: 400 } }"); find(pg, 'lima'); pg.locator('.othercity .cityopt').click(); pg.wait_for_timeout(50); pg.locator('main .backlink').click(); pg.wait_for_timeout(100); pg.evaluate("window.__release('other_city_add')"); pg.wait_for_timeout(400)
         check(pg.locator('.flash', has_text=EN['settings.not_saved']).count() == 1, 'left before it failed: the bar says so'); ctx.close()
 
+        # 8b. the main city and the others are never the same: it isn't found for the others, and one of them that becomes the main one leaves them
+        ctx, pg = start(city_id='city-Auckland'); find(pg, 'auck'); check(rows(pg) == [] and EN['cities.nothing'] not in note(pg) and 'Auckland' in note(pg) and EN['cities.main_label'] in note(pg), 'the main city isn’t offered, and why', [rows(pg), note(pg)]); shot(pg, 'Cityfind-ismain')
+        check(find(pg, 'new zealand') == ['Wellington | New Zealand'], 'nor by its country', rows(pg)); ctx.close()
+        ctx, pg = start('profile/cities', others=('city-Tokyo', 'city-Lima'), city_id='city-Auckland'); pg.locator('.maincity button').first.click(); pg.locator('.maincity .cityopt', has_text='Lima').click(); pg.wait_for_timeout(500)
+        check(tags(pg) == ['Tokyo, Japan'] and stored(pg) == ['city-Tokyo'] and 'Lima, Peru' in text(pg.locator('.maincity')) and flashes(pg) == 1, 'made the main one: off the others', [tags(pg), stored(pg), flashes(pg)])
+        n = len(sent(pg)); pg.locator('.maincity button').first.click(); pg.locator('.maincity .cityopt', has_text='Osaka').click(); pg.wait_for_timeout(500); check(len(sent(pg)) == n, 'one that wasn’t there: nothing to take off', sent(pg)); ctx.close()
+        ctx, pg = start('profile/cities', others=('city-Tokyo', 'city-Lima'), city_id='city-Auckland'); pg.evaluate("window.__rpcFailIf = n => /^(other_city_|my_other)/.test(n)"); pg.locator('.maincity button').first.click(); pg.locator('.maincity .cityopt', has_text='Lima').click(); pg.wait_for_timeout(600)
+        check('Lima, Peru' in text(pg.locator('.maincity')) and tags(pg) == ['Tokyo, Japan', 'Lima, Peru'] and said(pg) == EN['settings.not_saved'], 'it couldn’t be taken off: it’s there, and that’s said', [tags(pg), said(pg)]); ctx.close()
+        ctx, pg = start('profile/name', others=('city-Tokyo', 'city-Lima'), city_id='city-Auckland'); pg.locator('input[name=city]').fill('lima'); pg.locator('.cityopt').click(); pg.locator('main form button[type=submit]').click(); pg.wait_for_timeout(900)
+        check(tags(pg) == ['Tokyo, Japan'] and stored(pg) == ['city-Tokyo'], 'from the page for your name too', [tags(pg), stored(pg)]); ctx.close()
+
         # 9. somebody else signs in: nothing more is sent, and nothing of the one who left shows or is said
         OUT = "window.__MOCK.session = null; window.__authCb('SIGNED_OUT', null);"
         IN = "window.__MOCK.session = { user: { id: 'u2', email: 'nell@example.com' } }; window.__authCb('SIGNED_IN', window.__MOCK.session);"
@@ -216,13 +230,13 @@ with sync_playwright() as p:
 
         # 10. the list can't be read: the main city still shows and works, and Try again reads it
         for path in ('profile', 'profile/cities'):
-            for what, js in [('fails', "window.__rpcFailIf = n => n === 'my_other_cities';"), ('never answers', "window.__rpcHang = { my_other_cities: true };")]:
+            for what, js in [('fails', "window.__rpcFailIf = n => /other_cit/.test(n);"), ('never answers', "window.__rpcHang = { my_other_cities: true, other_city_remove: true };")]:
                 ctx, pg = start(path, before=js, wait=2400); main = pg.locator('#cities' if path == 'profile' else '.maincity')
-                check('Auckland, New Zealand' in text(main) and pg.locator('.cityfail').count() == 1 and EN['app.load_failed'] in text(pg.locator('.cityfail')) and add(pg).count() == 1 and not tags(pg), f'{path}: the list {what}', text(main))
+                check('Auckland, New Zealand' in text(main) and pg.locator('.cityfail').count() == 1 and text(pg.locator('.cityfail')) == EN['cities.others_failed'] + ' ' + EN['common.try_again'] and not add(pg).count() and not tags(pg), f'{path}: the list {what}, which isn’t the same as none', text(main))
                 if what == 'fails': shot(pg, path.replace('/', '-') + '-others-failed')
-                if path != 'profile': pg.locator('.maincity button').click(); pg.locator('.maincity .cityopt', has_text='Wellington').click(); pg.wait_for_timeout(300); check('Wellington, New Zealand' in text(main), 'the main city can still be changed', text(main))
-                pg.evaluate('window.__rpcFailIf = null; window.__rpcHang = null'); pg.locator('.cityfail button').click(); pg.wait_for_timeout(400); check(tags(pg) == ['Tokyo, Japan'] and not pg.locator('.cityfail').count(), f'{path}: Try again', tags(pg)); ctx.close()
-        ctx, pg = start('profile', before="window.__rpcHang = { my_other_cities: true };", wait=0); pg.wait_for_selector('.citytags'); check(EN['common.loading'] in text(pg.locator('.citytags')) and 'Auckland, New Zealand' in text(pg.locator('#cities')), 'nothing waits for the list'); ctx.close()
+                if path != 'profile': pg.locator('.maincity button').click(); pg.locator('.maincity .cityopt', has_text='Wellington').click(); pg.wait_for_timeout(300); check('Wellington, New Zealand' in text(main), 'the main city can still be changed', text(main)); pg.wait_for_timeout(2400); check(not said(pg) and pg.locator('.cityfail').count() == 1, 'and nothing more is said of the others', said(pg))
+                pg.evaluate('window.__rpcFailIf = null; window.__rpcHang = null'); pg.locator('.cityfail button').click(); pg.wait_for_timeout(400); check(tags(pg) == ['Tokyo, Japan'] and not pg.locator('.cityfail').count() and add(pg).count() == 1, f'{path}: Try again', tags(pg)); ctx.close()
+        ctx, pg = start('profile', before="window.__rpcHang = { my_other_cities: true };", wait=0); pg.wait_for_selector('.citytags'); check(EN['common.loading'] in text(pg.locator('.citytags')) and not add(pg).count() and 'Auckland, New Zealand' in text(pg.locator('#cities')), 'nothing waits for the list'); ctx.close()
         # changed on another device: opening the page reads it again
         ctx, pg = start('profile'); pg.evaluate("window.__MOCK.otherCities.u1 = ['city-Lima']; location.hash = '#/profile/cities'"); pg.wait_for_timeout(500); check(tags(pg) == ['Lima, Peru'], 'read again as the page opens', tags(pg)); ctx.close()
 
@@ -235,8 +249,11 @@ with sync_playwright() as p:
         long = [city('San Cristóbal de las Casas', 'MX', 'Chiapas', False, 'l1'), city('Wellington', 'GB', 'Somerset', False, 'l2'), city('Wellington', 'GB', 'Shropshire', False, 'l3'), city('Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch', 'GB', 'Wales', False, 'l4')]
         for path in ('profile', 'profile/cities'):
             ctx, pg = start(path, others=('l1', 'l2', 'l4'), before='window.__MOCK.tables.cities.push(...' + json.dumps(long) + ');')
-            check(tags(pg)[:2] == ['San Cristóbal de las Casas, Mexico', 'Wellington, Somerset, United Kingdom'], 'long names whole', tags(pg)); shot(pg, path.replace('/', '-') + '-long')
+            check(tags(pg)[:2] == ['San Cristóbal de las Casas, Chiapas, Mexico', 'Wellington, Somerset, United Kingdom'], 'long names whole', tags(pg)); shot(pg, path.replace('/', '-') + '-long')
             check(pg.evaluate("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.citytag')].every(x => x.scrollWidth <= x.clientWidth + 1 && x.getBoundingClientRect().right <= x.parentElement.getBoundingClientRect().right + 1)"), f'{path}: a long name sticks out'); ctx.close()
+        # only in Japanese, and only for words in hiragana: try the kanji
+        for lang, words, want in [('ja', 'とうきょう', True), ('ja', 'Napeir', False), ('ja', 'ナゴヤシ', False), ('en', 'とうきょう', False)]:
+            ctx, pg = start(locale=lang); find(pg, words); check((WORDS['ja']['cities.kanji'] in note(pg)) == want and WORDS[lang]['cities.nothing'] in note(pg), f'{lang} “{words}”: try it in kanji', note(pg)); shot(pg, 'Cityfind-kanji') if want else None; ctx.close()
         for lang, words in [('ja', 'メルボルン'), ('es-419', 'mel')]:
             ctx, pg = start('profile', locale=lang); check(WORDS[lang]['cities.other_heading'] in text(pg.locator('#cities')), lang); shot(pg, f'Profile-others-{lang}')
             pg.evaluate("location.hash = '#/profile/cities/add'"); pg.wait_for_timeout(500); find(pg, words); shot(pg, f'Cityfind-others-{lang}'); check(pg.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'{lang}: too wide'); ctx.close()

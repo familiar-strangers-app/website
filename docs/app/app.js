@@ -783,7 +783,8 @@ function citiesSection(nav, edit) {
     h('h3', { class: 'cityothers', i18n: 'cities.other_heading' }), others.el, others.said, h('p', { class: 'hint', i18n: 'cities.other_hint' }));
 }
 // Your other cities as tags (new-look 103), on the profile and the cities page: only you ever see them. A tag's X takes the
-// city off at once. `add` is the button after the tags. They're read again as the page opens, and nothing waits for them.
+// city off at once. `add` is the button after the tags, there once they've been read: a list that couldn't be read never looks
+// like having none. They're read again as the page opens, and nothing waits for them.
 //   .el, .said   the tags, and the line for what didn't save, each to go where the page has it
 //   .tell(r)     says how a change went (otherCities' answer), here or, once they've left the page, in the bar; true when it saved
 function cityTags(nav, add) {
@@ -793,8 +794,10 @@ function cityTags(nav, add) {
     if (r.state === 'gone') return false;
     if (r.state === 'ok') { flash(t('common.saved')); return true; }
     if (r.error && notKept(r.error) === null) return false;
-    const words = t({ limit: 'cities.limit', full: 'cities.full' }[r.state] || 'settings.not_saved');
-    if (nav.live() && said.isConnected) said.replaceChildren(h('p', { class: 'notsaved', role: 'alert', text: words })); else flash(words, 'bad', 8000);
+    const words = r.state === 'limit' ? t('cities.limit') + sentenceGap() + t('cities.limit_text') : t(r.state === 'full' ? 'cities.full' : 'settings.not_saved');
+    if (!nav.live() || !said.isConnected) flash(words, 'bad', 8000);
+    else if (r.state === 'limit') said.replaceChildren(h('div', { class: 'citynote citylimit', role: 'alert' }, h('strong', { i18n: 'cities.limit' }), h('p', { i18n: 'cities.limit_text' })));   // nothing went wrong, so it isn't red
+    else said.replaceChildren(h('p', { class: 'notsaved', role: 'alert', text: words }));
     return false;
   };
   const remove = async (c, at) => {
@@ -808,13 +811,13 @@ function cityTags(nav, add) {
   const draw = () => {
     const on = document.activeElement, key = on && el.contains(on) && on !== add && on.closest('.citytag') ? on.closest('.citytag').dataset.key : null, was = on === add;
     el.replaceChildren(...own && mine.list ? mine.list.map(tag)
-      : !own || mine.failed ? [h('div', { class: 'cityfail', role: 'alert' }, h('p', { i18n: 'app.load_failed' }), h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => { if (!own) return location.reload(); el.focus({ preventScroll: true }); mine.load(); } }))]
-      : [h('p', { class: 'hint', role: 'status', i18n: 'common.loading' })], add);
+      : !own || mine.failed ? [h('div', { class: 'cityfail', role: 'alert' }, h('p', { i18n: 'cities.others_failed' }), h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => { if (!own) return location.reload(); el.focus({ preventScroll: true }); mine.load(); } }))]
+      : [h('p', { class: 'hint', role: 'status', i18n: 'common.loading' })], own && mine.list ? add : null);
     if (was) add.focus({ preventScroll: true });
     else if (key) { const b = el.querySelector(`[data-key="${CSS.escape(key)}"] .cityx`); if (b) b.focus({ preventScroll: true }); }
   };
   if (own) { mine.drawn = draw; mine.load(); } else draw();
-  return { el, said, tell, add: mine.add };
+  return { el, said, tell, add: mine.add, drop: mine.drop };
 }
 
 // Your profile as it is now: another device may have changed it since the app opened. What answers is the copy from then on.
@@ -1119,6 +1122,7 @@ async function profileNameView() {
     dirty = false;
     if (!me || me.id !== uid) return;
     Object.assign(me, row); myCards = null;   // what was just saved is the copy now
+    if (row.city_id && row.city_id !== cityWas.city_id) otherCities().drop(row.city_id);   // the main city isn't one of the others too
     const removing = clearPictures(uid, old);   // the save has gone through, so the old file goes, whatever comes of the rest
     // Usually it's gone in a moment. A storage that stalls holds nothing up: the profile says so when it's known
     const inTime = await Promise.race([removing.then(() => true), new Promise(ok => setTimeout(() => ok(false), 2000))]);
@@ -1166,8 +1170,9 @@ async function profileCitiesView(adding) {
     if (land) change.focus();
   };
   const open = land => {
-    const picker = cityPicker({ value: me, onPick: save, onClose: () => shut(true) });
-    spot.replaceChildren(picker);
+    const off = () => save({ name: null, id: null });
+    const picker = cityPicker({ value: me, onPick: save, onClose: () => shut(true), onClear: off });
+    spot.replaceChildren(...[picker, me.city_id ? h('button', { type: 'button', class: 'btn small ghost cityoff', i18n: 'cities.take_off', onclick: off }) : null].filter(Boolean));
     picker.input.parentNode.after(said);   // between the box and the list, where a phone's keyboard doesn't cover it
     if (land) picker.input.focus();
   };
@@ -1183,6 +1188,8 @@ async function profileCitiesView(adding) {
       Object.assign(me, row); myCards = null; unsure = false;
       flash(t('common.saved'));
       if (nav.live()) shut(true);
+      const off = await others.drop(row.city_id);   // it isn't one of the others too
+      if (off && off.state !== 'ok') others.tell(off);
       return;
     }
     const error = r.error || new Error('the city was not saved');
@@ -1196,12 +1203,13 @@ async function profileCitiesView(adding) {
   // Other cities: a pick saves at once and closes the search; one that didn't save leaves it open, with why under it
   const add = h('button', { type: 'button', class: 'btn small ghost', i18n: 'cities.other_add', onclick: () => find() }), found = h('form', { class: 'othercity', onsubmit: e => e.preventDefault() });
   const others = cityTags(nav, add);
-  const close = () => { others.said.replaceChildren(); found.replaceChildren(); add.hidden = false; add.focus({ preventScroll: true }); };
+  const close = () => { others.said.replaceChildren(); found.replaceChildren(); add.hidden = false; (add.isConnected ? add : others.el).focus({ preventScroll: true }); };
   const find = () => {
-    const finder = cityFinder({ onClose: close, onPick: async c => {
+    const finder = cityFinder({ onClose: close, main: () => me && me.city_id, onPick: async c => {
       if (!ours()) return fail(new Error('another member is signed in'));
       others.said.replaceChildren();
-      if (others.tell(await whileLocked(found, () => others.add(c))) && finder.isConnected) close();
+      const r = await whileLocked(found, () => others.add(c));
+      if (others.tell(r)) { if (finder.isConnected) close(); } else if (r.state === 'limit') finder.rest();
     } });
     others.said.replaceChildren(); add.hidden = true; found.replaceChildren(finder); finder.input.focus();
   };

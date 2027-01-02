@@ -1941,6 +1941,7 @@ dialog.rolepick .btn[aria-disabled=true]{opacity:.45;cursor:default}
 .citysec{max-width:520px;margin-top:18px}
 .citysec>.label{margin:0;font-size:var(--text-label);font-weight:400}
 .citysec>.hint{margin:2px 0 0;font-size:var(--text-small)}
+.citynote.citylimit{margin-top:8px;border:var(--line) solid var(--ink)}.cityopt.rest:hover{background:var(--white)}.citysec .cityoff{margin-top:10px}
 .citysec .notsaved{margin:8px 0}.citysec .notsaved:not([hidden])+.citypanel{border-top:var(--line) solid var(--ink)}
 .citypick>.fielderr:not(:empty){display:block;margin-top:6px;font-size:var(--text-note);font-weight:700}
 .cityrow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;margin-top:6px;padding:6px 8px 6px 12px;border:var(--line) solid var(--ink);background:var(--white)}
@@ -1956,15 +1957,14 @@ dialog.rolepick .btn[aria-disabled=true]{opacity:.45;cursor:default}
 .cityopt:last-child{border-bottom:0}
 .cityopt strong{display:block}.citypick .cityopt .hint{display:block;margin:0;font-size:var(--text-small)}
 .cityopt:hover,.cityopt[aria-selected=true]{background:var(--pale)}
-/* in a form: the list floats, so nothing under it moves, and the glass and the X are there while the box is in use */
-.citypick:not(.open)>.citypanel{position:absolute;left:0;right:0;margin-top:-2px;z-index:15}
-.citypick:not(.open)>.citypanel:not([hidden])~.citywas{visibility:hidden}
+/* in a form: the list opens in place, about five rows, and what's under it goes down. The glass is there while the box is in use, the X while the list is open */
+.citypick:not(.open)>.citypanel{margin-top:-2px;max-height:310px}
 .citypick:not(.open) .citybox{position:relative}
 .citypick:not(.open) .citybox>.icon{position:absolute;left:8px;pointer-events:none}
 .citypick:not(.open) .citybox>.cityx{position:absolute;right:0}
-.citypick:not(.open) .citybox:focus-within>.icon,.citypick:not(.open) .citybox:has([aria-invalid=true])>.icon{display:block}
-.citypick:not(.open) .citybox:focus-within:not(:has(input:placeholder-shown))>.cityx{display:inline-flex}
-.f .citypick:not(.open) .citybox:focus-within input,.f .citypick:not(.open) .citybox:has([aria-invalid=true]) input{padding-left:32px;padding-right:40px}
+.citypick:not(.open):has(>.citypanel:not([hidden])) .citybox>.icon,.citypick:not(.open) .citybox:focus-within>.icon,.citypick:not(.open) .citybox:has([aria-invalid=true])>.icon{display:block}
+.citypick:not(.open):has(>.citypanel:not([hidden])) .citybox>.cityx{display:inline-flex}
+.f .citypick:not(.open):has(>.citypanel:not([hidden])) .citybox input,.f .citypick:not(.open) .citybox:focus-within input,.f .citypick:not(.open) .citybox:has([aria-invalid=true]) input{padding-left:32px;padding-right:40px}
 /* on the cities page: the drawn box, with the list always open under it */
 .citypick.open .citybox{gap:8px;min-height:48px;margin-top:6px;padding-left:12px;border:var(--line) solid var(--ink);background:var(--white)}
 .citypick.open .citybox>.icon{display:block}.citypick.open .citybox>.cityx{display:inline-flex}

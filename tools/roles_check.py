@@ -106,7 +106,7 @@ with sync_playwright() as p:
         check(W, calls(pg)[-1] == ['role_business_set', {'p_business': 'b2', 'p_role': 'ir1'}] and page_of(pg)['at each business'][1] == 'Northside Records | A&R | Change', 'the role at a business', page_of(pg))
         n = len(pg.evaluate('window.__fromCalls'))
         pg.locator('.backlink').click(); wait(pg, 500); shot(pg, W, 'profile-others')
-        check(W, pg.locator('.mypage-role').inner_text() == 'Music supervisor · Box Brats' and pg.locator('.mypage-others').inner_text() == 'Also music producer · Change roles', 'the profile has them without a reload', main(pg)[:300])
+        check(W, pg.locator('.mypage-role').inner_text() == 'Music supervisor · Box Brats' and pg.locator('.mypage-others').inner_text() == 'Also Music producer · Change roles', 'the profile has them without a reload', main(pg)[:300])
         check(W, not writes(pg, 'profiles') and not writes(pg, 'work_emails'), 'no role is saved as bare words', writes(pg, 'profiles'))
         pg.locator('#roles-change').click(); wait(pg, 500); check(W, pg.evaluate('location.hash') == '#/profile/roles', 'the link opens the page')
         ctx.close()
@@ -119,11 +119,11 @@ with sync_playwright() as p:
         ctx, pg = open_page(W, work=WORK + [KOZE]); got = page_of(pg)['at each business']; shot(pg, W, 'roles-work-email')
         check(W, got == ['Box Brats | Biz builder | Change', 'Northside Records | Not said yet | Add', t['myroles.at_hint'], 'Koze Music | Booker | Change', t['myroles.at_card_hint']], 'a business with only a work email', got); ctx.close()
         ctx, pg = open_page(W, '#/profile', others=()); check(W, pg.locator('.mypage-others').inner_text() == '' and pg.locator('#roles-change').count() == 0 and pg.locator('.mypage-others').bounding_box() is None, 'no other roles: no line'); ctx.close()
-        ctx, pg = open_page(W, '#/profile', others=(SUPER, TOUR)); check(W, 'Also music supervisor and Tour manager' in main(pg), 'two others', pg.locator('.mypage-others').inner_text()); ctx.close()
+        ctx, pg = open_page(W, '#/profile', others=(SUPER, TOUR)); check(W, 'Also Music supervisor and Tour manager' in main(pg), 'two others, as they’re written', pg.locator('.mypage-others').inner_text()); ctx.close()
 
         # ---- 5. what can't be read or saved
         ctx, pg = open_page(W, first="window.__rpcFailIf = n => n === 'my_roles' && !window.__ok;"); wait(pg, 500); shot(pg, W, 'roles-failed')
-        check(W, t['app.load_failed'] in main(pg) and pg.locator('.rolerow').count() == 0 and pg.locator('.backlink').count() == 1, 'a page that can’t load says so', main(pg))
+        check(W, pg.locator('main [role=alert]').inner_text().split('\n\n')[0].split('\n')[0] == 'Couldn’t load this' and 'It’s probably your connection. Nothing’s been lost.' in main(pg) and pg.locator('h1').inner_text() == 'What you do' and pg.locator('.rolerow').count() == 0 and pg.locator('.backlink').count() == 1, 'a page that can’t load says so', main(pg))
         pg.evaluate('window.__ok = true'); pg.locator('main [role=alert] button').click(); wait(pg, 500); check(W, pg.locator('.rolerow').count() == 4, 'Try again', main(pg))
         pg.evaluate("window.__rpcFailIf = n => /^role_/.test(n)"); pg.locator('#role-off-o1').click(); wait(pg, 700); shot(pg, W, 'roles-not-saved')
         check(W, 'Music supervisor' in main(pg) and pg.locator('.rolerow:has(#role-off-o1) + .notsaved').inner_text() == t['settings.not_saved'], 'one that didn’t come off is there, and says so', main(pg))
@@ -131,8 +131,8 @@ with sync_playwright() as p:
         check(W, dlg(pg).locator('[role=alert]').inner_text() == t['settings.not_saved'] and dlg(pg).locator('input:checked').count() == 1, 'the box stays, with the pick', dlg(pg).inner_text())
         pg.evaluate("window.__rpcFailIf = null"); ok_btn(pg).click(); wait(pg); check(W, 'A&R' in page_of(pg)['main role'][0], 'and Save again works', page_of(pg)); ctx.close()
         ctx, pg = open_page(W, '#/profile', first="window.__rpcFailIf = n => n === 'my_roles' && !window.__ok;"); wait(pg, 500)
-        check(W, t['app.load_failed'] in pg.locator('.mypage-others').inner_text(), 'the profile’s line says it couldn’t load', main(pg)[:300]); shot(pg, W, 'profile-others-failed')
-        pg.evaluate('window.__ok = true'); pg.locator('.mypage-others button').click(); wait(pg, 500); check(W, 'Also music supervisor' in main(pg), 'and Try again there'); ctx.close()
+        check(W, pg.locator('.mypage-others').inner_text() == 'Couldn’t load your other roles. Try again', 'the profile’s line says it couldn’t load', main(pg)[:300]); shot(pg, W, 'profile-others-failed')
+        pg.evaluate('window.__ok = true'); pg.locator('.mypage-others button').click(); wait(pg, 500); check(W, 'Also Music supervisor' in main(pg), 'and Try again there'); ctx.close()
 
         # ---- 6. "You": the drawn row, and Save sends no role
         ctx, pg = open_page(W, '#/profile/name'); shot(pg, W, 'name-role'); ends(pg, W, 'You')

@@ -5,10 +5,11 @@
 //
 // The member sees a role from the list in their own language, and a typed one as they typed it (say() and own()). Where someone
 // else's role shows, the words that are kept show, as they always have.
-import { h, icon, backLink, loadFailedCard, appDialog } from './lib.js?v=20270102101145';
-import { t, locale } from './i18n.js?v=20270102101145';
+import { h, icon, backLink, appDialog } from './lib.js?v=20270102101145';
+import { t, locale, sentenceGap } from './i18n.js?v=20270102101145';
 import { read, sendTurn, sameMember } from './db.js?v=20270102101145';
 import { track } from './activity.js?v=20270102101145';
+import { partFailed } from './person.js?v=20270102101145';
 
 // ctx, from app.js: here(); member() the signed-in member's id, or null; sb(); main() { id, words } as their profile has it;
 // got(state, business) puts an answer in the app's own copies (business: the one whose role was just set); flash(); failed(error)
@@ -53,7 +54,7 @@ export function own(id, words, open) {
 // their main role, and the role beside a person's name: the member's own in their language, anyone else's as it's kept
 export const mainRole = () => { const m = ctx.main(); return own(m.id, m.words); };
 export const roleOf = p => { const id = p.profile_id || p.id; return id && id === ctx.member() ? mainRole() : p.roles; };
-// a listed role in the middle of a line starts small, unless its first word is all capitals ("DSP pitcher")
+// a listed role in the middle of a line starts small, unless its first word is all capitals ("DSP pitcher"): a person's page
 export const midLine = r => { const w = say(r); return r.names && /^\p{Lu}\p{Ll}/u.test(w) ? w[0].toLowerCase() + w.slice(1) : w; };
 
 // Anything on screen that shows one of the member's roles: drawn again when a role changes or the list arrives
@@ -110,13 +111,15 @@ export async function pickAgain(w, still) {
 }
 
 // ---------- the box to pick one ----------
+// The most letters a role someone types can have. A longer one kept from before stays as it is, and wraps
+export const ROLE_MAX = 60;
 // The words typed find roles on the list, in any of the three languages; last comes what was typed, unless it is one of them.
 // save(pick) answers null, or the error. taken: the roles they have, for one more. back: the id of the button to go back to
 const FIRST = 6, MOST = 8;
 let boxes = 0;
 function pickRole({ title, taken = [], save, back }) {
   const n = ++boxes, name = 'role-' + n, has = i => taken.some(r => (r.role ? r.role === i.role : flat(r.name) === flat(i.name)));
-  const box = h('input', { type: 'text', maxlength: 120, autocomplete: 'off', placeholder: t('myroles.find'), 'aria-label': title, 'aria-controls': name });
+  const box = h('input', { type: 'text', maxlength: ROLE_MAX, autocomplete: 'off', placeholder: t('myroles.find'), 'aria-label': title, 'aria-controls': name });
   const opts = h('div', { class: 'roleopts', id: name, role: 'radiogroup', 'aria-label': title });
   const count = h('p', { class: 'hint', role: 'status' });
   let pick = null, ok = null;
@@ -151,7 +154,7 @@ export async function profileRolesView() {
   page(back(), h('section', { class: 'card pinned readpage' }, h('h1', { i18n: 'profile.roles' }), h('p', { class: 'hint', role: 'status', i18n: 'common.loading' })));
   const [got, all] = await Promise.all([readRoles(), loadRoles()]);
   if (!nav.live() || ctx.member() !== who) return;
-  if (got.state !== 'answered' || all.state !== 'answered') return page(back(), loadFailedCard(() => nav.run(profileRolesView)));
+  if (got.state !== 'answered' || all.state !== 'answered') return page(back(), h('section', { class: 'card pinned readpage' }, h('h1', { i18n: 'profile.roles' }), partFailed(() => nav.run(profileRolesView), true)));
 
   let note = null, wrong = null;   // note: the role that has just become the main one. wrong: the row whose save failed
   const button = (id, key, go, more) => h('button', { type: 'button', class: 'btn small ghost', id, i18n: key, onclick: go, ...more });
@@ -201,14 +204,15 @@ export async function profileRolesView() {
 }
 
 // ---------- on the profile ----------
-// The other roles, under the main one, with the way to change them. With none the line is left out.
+// The other roles, under the main one, as they're written, with the way to change them. With none the line is left out; when
+// they couldn't be read it says so.
 export function otherRolesLine() {
   let failed = false, busy = false;
   const link = () => h('a', { href: '#/profile/roles', id: 'roles-change', i18n: 'myroles.change' });
   const el = roleSpot('div', { class: 'hint mypage-others' }, () => {
     const s = roles();
-    if (!s && failed) return [t('app.load_failed') + ' · ', h('button', { type: 'button', class: 'link', i18n: 'common.try_again', onclick: load })];
-    return s && s.others.length ? [t('myroles.also', { roles: ctx.names(s.others.map(midLine)) }) + ' · ', link()] : [];
+    if (!s && failed) return [t('myroles.others_failed') + sentenceGap(), h('button', { type: 'button', class: 'link', i18n: 'common.try_again', onclick: load })];
+    return s && s.others.length ? [t('myroles.also', { roles: ctx.names(s.others.map(say)) }) + ' · ', link()] : [];
   });
   async function load() {
     if (busy) return;
