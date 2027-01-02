@@ -48,7 +48,7 @@ Agreed with Tim, Dec 2026, while there are few members:
 - Ask Tim before building only when a choice is his to make (privacy, the order of features). Pick sensible defaults for the rest and list them in the changelog's "Decided".
 
 ## Docs and changelog
-The background doc, changelog, wireframes and public support center live in Tim's Obsidian vault on his Mac: `~/HD docs/Obsidian Vault/Familiar Strangers` (`Changelog.md`, `Background.md`, `App/`, `Website/`, `Support center/`).
+The background doc, changelog, wireframes and public support center live in Tim's Obsidian vault on his Mac: `~/HD docs/Obsidian Vault/Familiar Strangers` (`Changelog.md`, `Background.md`, `App/`, `Support center/`).
 - After any meaningful change, add an entry to the top of `Changelog.md` with three headings: built, decided, bugs (with the cause).
 
 ## Where things are
