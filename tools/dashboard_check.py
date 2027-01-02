@@ -277,8 +277,8 @@ with sync_playwright() as p:
     ctx.close()
     ctx, pg = open_page(b, mock(role=None), f'#/contacts/lists/of/{BIZ}')
     pg.wait_for_timeout(500)
-    names = pg.locator('.dt[data-table="lists"] [data-id] strong').all_inner_texts()
-    check('outside the team: its lists address lands on your own lists', hsh(pg) == '#/contacts/lists' and 'Northside VIPs' not in names and pg.locator('main .listsof').count() == 0, [hsh(pg), names])
+    names = pg.locator('main').inner_text()
+    check('outside the team: its lists address lands on your own lists', hsh(pg) == '#/contacts/lists' and pg.locator('main .mylists').count() == 1 and 'Northside VIPs' not in names and pg.locator('main .listsof').count() == 0, [hsh(pg), names])
     ctx.close()
     # a Familiar Strangers admin outside the team keeps Promos and Stats on the public page
     ctx, pg = open_page(b, mock(role=None, app_admin=True), '#/b/northside')
